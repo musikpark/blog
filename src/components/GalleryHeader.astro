@@ -17,7 +17,7 @@ const relatedSites = gallery?.data.relatedSites ?? [];
   <h1>
     <a href={href}>
       <span class="gallery-title-name">{title}</span>
-      <span class="gallery-title-kind">ギャラリー</span>
+      <span class="gallery-title-kind">&nbsp;ギャラリー</span>
       {isMinor && <span class="gallery-title-minor" aria-label="マイナー">ⓜ</span>}
     </a>
     {postCount !== undefined && <small>({postCount}件)</small>}
@@ -110,15 +110,13 @@ const relatedSites = gallery?.data.relatedSites ?? [];
   }
   .gallery-title-kind {
     flex-shrink: 0;
-    padding-left: 0.25em;
     white-space: nowrap;
   }
   .gallery-header h1 a:hover,
   .gallery-header h1 a:focus-visible {
     color: var(--color-link);
     outline: none;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    box-shadow: inset 0 -1px currentColor;
   }
 
   /* actions */
