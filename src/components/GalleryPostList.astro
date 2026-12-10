@@ -20,13 +20,13 @@ const { gallery, posts, currentPage = 1, totalPages = 1, currentPostId,
 
   <div class="post-list-header">
     <div class="post-list-group">
-      <button type="button" aria-pressed="true">全体</button>
-      <button type="button" aria-pressed="false">人気</button>
-      <button type="button" aria-pressed="false">お知らせ</button>
+      <button type="button" aria-pressed="true">전체</button>
+      <button type="button" disabled title="준비 중" aria-label="인기 게시글 (준비 중)">인기</button>
+      <button type="button" disabled title="준비 중" aria-label="공지 게시글 (준비 중)">공지</button>
     </div>
-    <div class="post-list-group" role="group" aria-label="記事一覧の表示形式">
-      <button type="button" data-list-view-option="compact" aria-pressed="false">簡易</button>
-      <button type="button" data-list-view-option="images" aria-pressed="true">画像</button>
+    <div class="post-list-group" role="group" aria-label="게시글 목록 표시 방식">
+      <button type="button" data-list-view-option="compact" aria-pressed="false">간략</button>
+      <button type="button" data-list-view-option="images" aria-pressed="true">이미지</button>
     </div>
   </div>
 
@@ -142,7 +142,11 @@ const { gallery, posts, currentPage = 1, totalPages = 1, currentPostId,
     color: var(--color-on-brand);
     font-weight: 700; 
   }
-  .post-list-group button:hover,
+  .post-list-group button:disabled {
+    color: var(--color-disabled);
+    cursor: default;
+  }
+  .post-list-group button:not(:disabled):hover,
   .post-list-group button:focus-visible {
     border-color: var(--color-accent-border);
     color: var(--color-link);

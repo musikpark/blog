@@ -17,18 +17,18 @@ for (const gallery of galleries) {
   group.push(gallery);
 }
 for (const entries of grouped.values()) entries.sort((a, b) =>
-  (a.data.yomi || a.data.title).localeCompare(b.data.yomi || b.data.title, 'ja') || a.id.localeCompare(b.id));
+  (a.data.yomi || a.data.title).localeCompare(b.data.yomi || b.data.title, 'ko') || a.id.localeCompare(b.id));
 const previews = new Map(await Promise.all(galleries.map(async (gallery) => [gallery.id,
   gallery.data.thumbnail ? (await getImage({ src: gallery.data.thumbnail, width: 144, height: 96, fit: 'cover', format: 'webp' })).src : undefined,
 ] as const)));
 groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 ---
 
-<BaseLayout title="マイナーギャラリー | musik.gallery" description="細かなテーマから記事を探せるマイナーギャラリーの一覧です。">
+<BaseLayout title="마이너 갤러리 | musik.gallery" description="세부 테마별로 게시글을 찾을 수 있는 마이너 갤러리 목록입니다.">
   <section class="minor-directory" aria-labelledby="minor-directory-title">
     <header class="directory-header">
-      <h1 id="minor-directory-title" class="visually-hidden">マイナーギャラリー一覧</h1>
-      <p>各<span>マイナーギャラリー</span>では、細かなテーマ別に記事をまとめて見ることができます。</p>
+      <h1 id="minor-directory-title" class="visually-hidden">마이너 갤러리 목록</h1>
+      <p>각 <span>마이너 갤러리</span>에서는 세부 카테고리별로 게시글을 정리하여 볼 수 있습니다.</p>
     </header>
     <hr class="separator" />
     <div class="minor-groups">
@@ -42,7 +42,7 @@ groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
                 <li>
                   <a class="minor-link" href={getGalleryHref(gallery)}>
                     <span class="minor-name">{gallery.data.title}</span>
-                    <small class="minor-count" aria-label={`${counts.get(gallery.id) ?? 0}件の記事`}>{counts.get(gallery.id) ?? 0}</small>
+                    <small class="minor-count" aria-label={`${counts.get(gallery.id) ?? 0}개 글`}>{counts.get(gallery.id) ?? 0}</small>
                     {previews.get(gallery.id) && <span class="minor-preview" aria-hidden="true">
                       <img data-preview-src={previews.get(gallery.id)} alt="" width="144" height="96" decoding="async" />
                     </span>}

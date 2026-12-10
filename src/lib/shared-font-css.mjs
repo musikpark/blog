@@ -1,51 +1,81 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 
-const pretendardCssUrl = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.min.css';
+const fontBase = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/';
+// Kana, Han (including extensions), CJK punctuation and Japanese width variants.
+const japaneseRanges = [
+  [0x2e80, 0x303f], [0x3040, 0x30ff], [0x3190, 0x319f], [0x31c0, 0x31ff],
+  [0x3200, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xf900, 0xfaff],
+  [0xfe30, 0xfe4f], [0xff01, 0xff9f], [0x1aff0, 0x1afff], [0x1b000, 0x1b16f],
+  [0x20000, 0x323af],
+];
+
+function codePoints(range) {
+  const [start, end = start] = range.slice(2).split('-').map((hex) => parseInt(hex, 16));
+  return [start, end];
+}
+
+function japaneseCoverage(range) {
+  const [start, end] = codePoints(range);
+  return japaneseRanges.filter(([lo, hi]) => lo <= end && hi >= start).map(([lo, hi]) => {
+    const first = Math.max(start, lo).toString(16);
+    const last = Math.min(end, hi).toString(16);
+    return first === last ? `U+${first}` : `U+${first}-${last}`;
+  });
+}
 
 /** Register the official subsets with Astro's font downloading and fallback optimization. */
-export function pretendardJp() {
+export function pretendard() {
   /** @type {Parameters<NonNullable<import('astro').FontProvider['init']>>[0]['storage'] | undefined} */
   let storage;
 
   return /** @satisfies {import('astro').FontProvider} */ ({
-    name: 'pretendard-jp',
-    config: { url: pretendardCssUrl },
+    name: 'pretendard',
+    config: { fontBase },
     init(context) {
       storage = context.storage;
     },
     async resolveFont({ familyName }) {
-      if (familyName !== 'Pretendard JP Variable') return;
-      if (!storage) throw new Error('Pretendard JP provider was not initialized.');
+      if (familyName !== 'Pretendard Variable') return;
+      if (!storage) throw new Error('Pretendard provider was not initialized.');
 
-      const fonts = await storage.getItem(pretendardCssUrl, async () => {
-        const response = await fetch(pretendardCssUrl, { signal: AbortSignal.timeout(30_000) });
-        if (!response.ok) throw new Error(`Pretendard JP CSS: HTTP ${response.status}`);
-        const css = await response.text();
-        const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, block]) => {
-          const source = /src:\s*url\(([^)]+)\)/.exec(block)?.[1]?.replace(/["']/g, '');
-          const range = /unicode-range:\s*([^;}]+)/.exec(block)?.[1];
-          const weight = /font-weight:\s*([^;}]+)/.exec(block)?.[1];
-          if (!source || !range || !weight) throw new Error('Invalid Pretendard JP subset CSS.');
-          return {
-            src: [{ url: new URL(source, pretendardCssUrl).href, format: 'woff2' }],
-            unicodeRange: range.split(',').map((value) => value.trim()),
-            weight,
-            style: 'normal',
-          };
+      const loadSubsets = (suffix, expectedCount) => {
+        const url = `${fontBase}pretendardvariable${suffix}-dynamic-subset.min.css`;
+        return storage.getItem(url, async () => {
+          const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+          if (!response.ok) throw new Error(`Pretendard CSS: HTTP ${response.status} for ${url}`);
+          const css = await response.text();
+          const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, block]) => {
+            const source = /src:\s*url\(([^)]+)\)/.exec(block)?.[1]?.replace(/["']/g, '');
+            const range = /unicode-range:\s*([^;}]+)/.exec(block)?.[1];
+            const weight = /font-weight:\s*([^;}]+)/.exec(block)?.[1];
+            if (!source || !range || !weight) throw new Error(`Invalid Pretendard subset in ${url}`);
+            return {
+              src: [{ url: new URL(source, url).href, format: 'woff2' }],
+              unicodeRange: range.split(',').map((value) => value.trim()),
+              weight,
+              style: 'normal',
+            };
+          });
+          // Fail rather than silently lose character coverage if the pinned source changes.
+          if (faces.length !== expectedCount) throw new Error(`Expected ${expectedCount} subsets in ${url}`);
+          return faces;
         });
-        // Fail rather than silently lose character coverage if the pinned source changes.
-        if (faces.length !== 119) throw new Error('Expected all 119 Pretendard JP subsets.');
-
-        // Astro measures the first subset for Latin fallback metrics; use one containing A.
-        const latinIndex = faces.findIndex(({ unicodeRange }) => unicodeRange.some((range) => {
-          const [start, end = start] = range.slice(2).split('-').map((value) => parseInt(value, 16));
-          return start <= 0x41 && end >= 0x41;
-        }));
-        if (latinIndex < 0) throw new Error('Pretendard JP Latin subset is missing.');
-        faces.unshift(...faces.splice(latinIndex, 1));
-        return faces;
-      });
+      };
+      const [korean, japanese] = await Promise.all([loadSubsets('', 92), loadSubsets('-jp', 119)]);
+      // Astro measures the first subset for Latin fallback metrics; use one containing A.
+      const latinIndex = korean.findIndex(({ unicodeRange }) => unicodeRange.some((range) => {
+        const [start, end] = codePoints(range);
+        return start <= 0x41 && end >= 0x41;
+      }));
+      if (latinIndex < 0) throw new Error('Pretendard Latin subset is missing.');
+      const fonts = [...korean];
+      fonts.unshift(...fonts.splice(latinIndex, 1));
+      // Later faces take precedence for overlapping characters within the same CSS family.
+      for (const face of japanese) {
+        const unicodeRange = face.unicodeRange.flatMap(japaneseCoverage);
+        if (unicodeRange.length) fonts.push({ ...face, unicodeRange });
+      }
       return { fonts };
     },
   });

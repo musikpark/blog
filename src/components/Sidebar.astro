@@ -23,7 +23,7 @@ const recentPages = Array.from(
 const galleries = galleryEntries.sort((a, b) => {
   const yomiA = a.data.yomi || a.data.title;
   const yomiB = b.data.yomi || b.data.title;
-  return yomiA.localeCompare(yomiB, 'ja');
+  return yomiA.localeCompare(yomiB, 'ko');
 });
 const galleriesPerPage = 14;
 const galleryPages = Array.from(
@@ -34,11 +34,11 @@ const galleryPages = Array.from(
 
 <div class="sidebar-about">
   <div class="my-info">
-    <a class="info-avatar-link" href="/about/" aria-label="ムシクの紹介">
+    <a class="info-avatar-link" href="/about/" aria-label="박무식 소개">
       <img
         class="info-avatar"
         src={profileImage.src}
-        alt="ムシクのプロフィール画像"
+        alt="박무식의 프로필 이미지"
         width="72"
         height="72"
         loading="lazy"
@@ -47,9 +47,9 @@ const galleryPages = Array.from(
     </a>
     <div class="info-text">
       <a class="info-name" href="/about/">
-        <span><strong>ムシク</strong>ちゃん</span>
+        <span><strong>박무식</strong> 님</span>
       </a>
-      <p class="info-description">猫は泣かないっていうけど、私は何なんだろう。</p>
+      <p class="info-description">고양이는 슬퍼도 울지 않아.</p>
     </div>
   </div>
   <div class="social">
@@ -58,17 +58,17 @@ const galleryPages = Array.from(
 </div>
 
 <sidebar-pager>
-  <section class="sidebar-item sidebar-recent" aria-label="最近の記事">
+  <section class="sidebar-item sidebar-recent" aria-label="최근 게시글">
     <div class="sidebar-item-header">
-      <h2><a href="/all/">最近の記事</a></h2>
+      <h2><a href="/all/">최근 게시글</a></h2>
       {recentPages.length > 1 && (
         <div class="sidebar-pagination" data-sidebar-controls hidden>
           <span data-sidebar-counter aria-live="polite" aria-atomic="true">1/{recentPages.length}</span>
           <div class="sidebar-pagination-buttons">
-            <button type="button" data-sidebar-prev aria-label="最近の記事の前のページ" disabled>
+            <button type="button" data-sidebar-prev aria-label="최근 게시글 이전 페이지" disabled>
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M8 1 2 7l6 6Z" fill="currentColor" /></svg>
             </button>
-            <button type="button" data-sidebar-next aria-label="最近の記事の次のページ">
+            <button type="button" data-sidebar-next aria-label="최근 게시글 다음 페이지">
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="m2 1 6 6-6 6Z" fill="currentColor" /></svg>
             </button>
           </div>
@@ -104,24 +104,24 @@ const galleryPages = Array.from(
             <li><a href={`/posts/${post.id}/`} title={post.data.title}>{post.data.title}</a></li>
           ))}
         </ul>
-        {posts.length === 0 && <p class="sidebar-empty">記事はまだありません。</p>}
+        {posts.length === 0 && <p class="sidebar-empty">아직 게시글이 없습니다.</p>}
       </div>
     ))}
   </section>
 </sidebar-pager>
 
 <sidebar-pager>
-  <section class="sidebar-item sidebar-galleries" aria-label="ギャラリーリスト">
+  <section class="sidebar-item sidebar-galleries" aria-label="갤러리 목록">
     <div class="sidebar-item-header">
-      <h2><a href="/g/">ギャラリーリスト</a></h2>
+      <h2><a href="/g/">갤러리 목록</a></h2>
       {galleryPages.length > 1 && (
         <div class="sidebar-pagination" data-sidebar-controls hidden>
           <span data-sidebar-counter aria-live="polite" aria-atomic="true">1/{galleryPages.length}</span>
           <div class="sidebar-pagination-buttons">
-            <button type="button" data-sidebar-prev aria-label="ギャラリーリストの前のページ" disabled>
+            <button type="button" data-sidebar-prev aria-label="갤러리 목록 이전 페이지" disabled>
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M8 1 2 7l6 6Z" fill="currentColor" /></svg>
             </button>
-            <button type="button" data-sidebar-next aria-label="ギャラリーリストの次のページ">
+            <button type="button" data-sidebar-next aria-label="갤러리 목록 다음 페이지">
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="m2 1 6 6-6 6Z" fill="currentColor" /></svg>
             </button>
           </div>
@@ -135,7 +135,7 @@ const galleryPages = Array.from(
             <li><a href={`/g/${gallery.id}/`} title={gallery.data.title}>{gallery.data.title}</a></li>
           ))}
         </ul>
-        {entries.length === 0 && <p class="sidebar-empty">ギャラリーはまだありません。</p>}
+        {entries.length === 0 && <p class="sidebar-empty">아직 갤러리가 없습니다.</p>}
       </div>
     ))}
   </section>
@@ -145,7 +145,7 @@ const galleryPages = Array.from(
 
 <!-- <section class="sidebar-item">
   <div class="sidebar-item-header">
-    <h2>ニュース</h2>
+    <h2>뉴스</h2>
   </div>
   <div class="sidebar-item-">
     blah blah...

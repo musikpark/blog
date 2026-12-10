@@ -9,11 +9,11 @@ import { themes } from '../lib/themes';
 
 <header>
   <div class="header-container">
-    <a class="header-brand" href="/" title="朴武識のブログ">
+    <a class="header-brand" href="/" title="무식 갤러리">
       <Image
         class="header-brand-logo"
         src={brandLogo}
-        alt="blog logo"
+        alt=""
         width={48}
         height={48}
         widths={[36, 48, 72, 96, 108, 144]}
@@ -25,27 +25,28 @@ import { themes } from '../lib/themes';
       <TitleSVG class="header-brand-title" fill="currentColor" />
     </a>
     <div class="header-search">
-      <button class="header-search-menu" type="button" popovertarget="site-menu" aria-label="メニュー">
+      <button class="header-search-menu" type="button" popovertarget="site-menu" aria-label="메뉴">
      	  <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" fill="currentColor" class="bi bi-list" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/></svg>
       </button>
       <search>
-        <form method="get" action="/search">
+        <div class="search-field">
           <input 
             type="text"
             name="q"
             autocomplete="off"
-            placeholder="ブログ統合検索"
-            value=""
+            aria-label="사이트 통합 검색 (준비 중)"
+            placeholder="사이트 통합 검색 (준비 중)"
+            disabled
           />
-          <button type="submit">
+          <button type="button" aria-label="검색 (준비 중)" disabled>
 						<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.796 15.811 21 21m-3-10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0"/></svg>
           </button>
-        </form>
+        </div>
       </search>
     </div>
     <ul class="header-menu">
       <li>
-        <button class="header-menu-btn" type="button" popovertarget="site-menu" aria-label="メニュー">
+        <button class="header-menu-btn" type="button" popovertarget="site-menu" aria-label="메뉴">
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
             <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5" />
           </svg>
@@ -59,30 +60,30 @@ import { themes } from '../lib/themes';
 
 <div id="site-menu" popover aria-labelledby="site-menu-title">
   <div class="menu-heading">
-    <h2 id="site-menu-title">メニュー</h2>
-    <button class="menu-close" type="button" popovertarget="site-menu" popovertargetaction="hide" aria-label="メニューを閉じる">×</button>
+    <h2 id="site-menu-title">메뉴</h2>
+    <button class="menu-close" type="button" popovertarget="site-menu" popovertargetaction="hide" aria-label="메뉴 닫기">×</button>
   </div>
   <fieldset class="theme-picker">
-    <legend>表示テーマ</legend>
+    <legend>표시 테마</legend>
     {themes.map((theme) => (
       <label class="theme-option">
         <input type="radio" name="site-theme" value={theme.id} data-theme-choice checked={theme.id === 'light'} />
-        <span><strong>{theme.label}</strong><small>{theme.description}</small></span>
+        {theme.label}
       </label>
     ))}
   </fieldset>
-  <nav class="menu-links" aria-label="サイトメニュー">
-    <a href="/about/">このブログについて <span aria-hidden="true">↗</span></a>
-    <button type="button" data-open-site-guide aria-haspopup="dialog" aria-controls="site-guide">サイトのご案内 <span aria-hidden="true">↗</span></button>
-    <a href="/all/">すべての記事 <span aria-hidden="true">↗</span></a>
-    <button type="button" data-show-recent-galleries aria-controls="recent-galleries">最近の訪問を表示 <span aria-hidden="true">↗</span></button>
+  <nav class="menu-links" aria-label="사이트 메뉴">
+    <a href="/about/">이 사이트에 대해 <span aria-hidden="true">↗</span></a>
+    <button type="button" data-open-site-guide aria-haspopup="dialog" aria-controls="site-guide">사이트 안내 <span aria-hidden="true">↗</span></button>
+    <a href="/all/">모든 게시글 <span aria-hidden="true">↗</span></a>
+    <button type="button" data-show-recent-galleries aria-controls="recent-galleries">최근 방문 표시 <span aria-hidden="true">↗</span></button>
   </nav>
   <section class="menu-planned" aria-labelledby="menu-planned-title">
-    <h3 id="menu-planned-title">これから</h3>
+    <h3 id="menu-planned-title">앞으로</h3>
     <ul>
-      <li>ランダム記事 <small>準備中</small></li>
-      <li>最近見た記事 <small>準備中</small></li>
-      <li>RSSを購読 <small>準備中</small></li>
+      <li>랜덤 게시글 <small>준비 중</small></li>
+      <li>최근 본 게시글 <small>준비 중</small></li>
+      <li>RSS 구독 <small>준비 중</small></li>
     </ul>
   </section>
 </div>
@@ -147,11 +148,11 @@ import { themes } from '../lib/themes';
     width: 100%;
     min-width: 0;
   }
-  .header-search form {
+  .search-field {
     display: flex;
     height: 100%;
   }
-  .header-search form input {
+  .search-field input {
     width: 100%;
     min-width: 0;
     padding: 0 6px;
@@ -162,13 +163,14 @@ import { themes } from '../lib/themes';
     font-size: var(--text-ui);
     line-height: var(--leading-ui);
   }
-  .header-search form button {
+  .search-field button {
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--color-link);
     width: 30px;
     flex-shrink: 0;
+    cursor: default;
   }
   .header-search input::placeholder {
     color: var(--color-muted);
@@ -200,9 +202,8 @@ import { themes } from '../lib/themes';
     outline-offset: -2px;
   }
 
-  .header-search button:hover,
-  .header-search button:focus,
-  .header-search form input:focus {
+  .header-search-menu:hover,
+  .header-search-menu:focus {
     background-color: var(--color-hover);
     color: var(--color-link-hover);
   }
@@ -252,25 +253,21 @@ import { themes } from '../lib/themes';
       margin: auto 0;
       border: 4px solid var(--color-accent-border);
     }
-    .header-search form input {
+    .search-field input {
       padding: 0 8px;
     }
-    .header-search form button {
+    .search-field button {
       background-color: var(--color-brand-soft);
       color: var(--color-on-brand);
       width: 40px;
       padding-left: 4px;
     }
-    .header-search form button svg {
+    .search-field button svg {
       height: 28px;
       width: 28px;
     }
-    .header-search form button svg path {
+    .search-field button svg path {
       stroke-width: 2.5;
-    }
-    .header-search form button:hover,
-    .header-search form button:focus {
-      background-color: var(--color-brand);
     }
 
     .header-search-menu {
@@ -342,12 +339,9 @@ import { themes } from '../lib/themes';
   .menu-close { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: inherit; font-size: var(--text-heading); cursor: pointer; }
   .theme-picker { margin: 0; padding: 0 0 12px; border: 0; }
   .theme-picker legend, .menu-planned h3 { margin: 0 0 6px; padding: 0; color: var(--color-muted); font-size: var(--text-small); font-weight: 400; }
-  .theme-option { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border: 1px solid transparent; border-radius: 2px; cursor: pointer; }
+  .theme-option { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border: 1px solid transparent; border-radius: 2px; color: var(--color-heading); font-weight: 500; cursor: pointer; }
   .theme-option:has(input:checked) { border-color: var(--color-border); background: var(--color-selected); }
   .theme-option input { margin: 0; accent-color: var(--color-link); }
-  .theme-option strong { display: block; font-weight: 500; color: var(--color-heading); }
-  .theme-option small { display: block; color: var(--color-muted); font-size: var(--text-small); }
-  .theme-option:has(input:checked) small { color: var(--color-secondary); }
   .menu-links { display: grid; padding-block: 8px; border-block: 1px solid var(--color-border); }
   .menu-links a, .menu-links button { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px; border: 0; background: transparent; color: var(--color-link); font: inherit; text-decoration: none; text-align: start; cursor: pointer; }
   .menu-links span { color: var(--color-muted); }

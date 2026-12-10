@@ -1,7 +1,7 @@
 import rehypeRaw from 'rehype-raw';
 import rehypeExternalLinks from 'rehype-external-links';
 
-const announcement = '（新しいタブで開く）';
+const announcement = '(새 탭에서 열기)';
 const mdxNodes = ['mdxJsxFlowElement', 'mdxJsxTextElement', 'mdxjsEsm', 'mdxFlowExpression', 'mdxTextExpression'];
 
 function walk(node, visit) {

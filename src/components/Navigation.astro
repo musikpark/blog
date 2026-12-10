@@ -1,30 +1,23 @@
 ---
-import { getCollection } from 'astro:content';
+import { getSiteStats } from '../lib/site-stats';
 
-const posts = await getCollection('post');
-const characterCount = posts.reduce(
-  (total, post) => total + Array.from((post.body ?? '').replace(/\s/gu, '')).length,
-  0,
-);
-const numberFormatter = new Intl.NumberFormat('ja-JP');
-const formattedPostCount = numberFormatter.format(posts.length);
-const formattedCharacterCount = numberFormatter.format(characterCount);
+const { postCount, characterCount } = await getSiteStats();
 ---
 
 <nav>
   <div class="nav-container">
     <ul>
-      <li><a href="/g/" title="ギャラリーカテゴリー">ギャラリー</a></li>
-      <li><a href="/m/" title="マイナーカテゴリー">マイナー</a></li>
-      <li><a href="/mi/" title="短い日々の記録">ミニ</a></li>
-      <li><a href="/li/" title="自分の世界">感想</a></li>
-      <li><a href="/cr/" title="何か作ったもの">作品</a></li>
-      <li><a href="/pr/" title="私の一生">生</a></li>
+      <li><a href="/g/" title="갤러리 카테고리">갤러리</a></li>
+      <li><a href="/m/" title="마이너 카테고리">마이너</a></li>
+      <li><a href="/mi/" title="짧은 일상 기록">미니</a></li>
+      <li><a href="/li/" title="나의 세계">서재</a></li>
+      <li><a href="/cr/" title="뭔가 만든 것">작품</a></li>
+      <li><a href="/pr/" title="나의 일생">인물</a></li>
     </ul>
-    <site-stats class="extra-info" role="group" aria-label="ブログ全体の統計">
-      <span class="visually-hidden">計{formattedPostCount}件の記事、計{formattedCharacterCount}文字（本文原文・空白を除く）。</span>
-      <span data-site-stat class="is-active" aria-hidden="true">計<span class="em1">{formattedPostCount}件</span>の記事を公開</span>
-      <span data-site-stat aria-hidden="true">計<span class="em2">{formattedCharacterCount}文字</span>を執筆</span>
+    <site-stats class="extra-info" role="group" aria-label="사이트 전체 통계">
+      <span class="visually-hidden">게시글 총 {postCount}건, 본문 총 {characterCount}자(공백 제외)</span>
+      <span data-site-stat class="is-active" aria-hidden="true">총 <span class="em1">{postCount}건</span> 글 작성</span>
+      <span data-site-stat aria-hidden="true">총 <span class="em2">{characterCount}자</span> 작성</span>
     </site-stats>
   </div>
 </nav>

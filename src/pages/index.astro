@@ -7,8 +7,8 @@ const allPosts = (await getCollection('post')).sort(
 );
 ---
 
-<BaseLayout title="ホーム | musik.gallery">
-  <h1>ホーム</h1>
+<BaseLayout title="musik.gallery">
+  <h1>홈 화면(임시)</h1>
   <p>here is main page.</p>
   <ul>
     {allPosts.map((post) => <li><a href={`/posts/${post.id}/`}>{post.data.title}</a></li>)}

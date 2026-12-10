@@ -17,7 +17,7 @@ const hasSections = headings.some(({ depth }) => depth === 2);
     {!compact && <p class="toc-title"><a href="#post-title" title={title}>{title}</a></p>}
     <Container class:list={{ 'toc-panel': compact }}>
       {compact && (
-        <summary aria-label="目次を開閉" title="目次">
+        <summary aria-label="목차 열고 닫기" title="목차">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" />
@@ -27,7 +27,7 @@ const hasSections = headings.some(({ depth }) => depth === 2);
           </svg>
         </summary>
       )}
-      <nav aria-label="目次">
+      <nav aria-label="목차">
         <ul>
           {compact && <li class="toc-post-title"><a href="#post-title">{title}</a></li>}
           {headings.map(({ depth, slug, text }) => (

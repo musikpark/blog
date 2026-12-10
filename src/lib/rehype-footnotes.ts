@@ -56,7 +56,7 @@ export default function rehypeFootnotes() {
           if ('dataFootnoteRef' in node.properties) {
             const number = node.children[0];
             if (number?.type === 'text') {
-              node.properties.ariaLabel = `参考 ${number.value}`;
+              node.properties.ariaLabel = `참고 ${number.value}`;
               number.value = `[${number.value}]`;
             }
           }
@@ -83,7 +83,7 @@ export default function rehypeFootnotes() {
           properties: { dataFootnotes: true, className: ['footnotes'] },
           children: [{
             type: 'element', tagName: 'h2', properties: { id: 'footnote-label' },
-            children: [{ type: 'text', value: '参考' }],
+            children: [{ type: 'text', value: '참고' }],
           }],
         };
         tree.children.push(section);
@@ -127,7 +127,7 @@ export default function rehypeFootnotes() {
               takeBackrefs(item, links);
 
               links.forEach((link, index) => {
-                link.properties.ariaLabel = `本文の引用 ${number}${index ? `（${index + 1}箇所目）` : ''}に戻る`;
+                link.properties.ariaLabel = `본문에서 ${number}번 각주를 인용한 위치${index ? ` (${index + 1}번째)` : ''}로 돌아가기`;
                 link.children = [{ type: 'text', value: `[${number}${index ? `·${index + 1}` : ''}]` }];
               });
 

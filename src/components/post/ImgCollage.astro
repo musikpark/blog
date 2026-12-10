@@ -8,7 +8,7 @@ interface Props {
   columns?: 2 | 3;
   label?: string;
 }
-const { images, mode = 'mosaic', columns = 2, label = '画像ギャラリー' } = Astro.props;
+const { images, mode = 'mosaic', columns = 2, label = '이미지 모음' } = Astro.props;
 if (!images.length) throw new Error('<ImgCollage>: images must contain at least one image.');
 const carousel = mode === 'carousel';
 const resolvedImages = await Promise.all(images.map(async (image) => ({
@@ -32,7 +32,7 @@ const imageSizes = carousel
   style={`--collage-width: ${collageWidth}px; --collage-ratio: ${collageWidth} / ${collageHeight}`}>
   <div class="collage-track" tabindex={carousel ? 0 : undefined}
     role={carousel ? 'region' : 'group'} aria-label={label}
-    aria-description={carousel ? '左右の矢印キーで画像を切り替えられます。' : undefined}>
+    aria-description={carousel ? '좌우 방향키로 이미지를 바꿀 수 있습니다.' : undefined}>
     {resolvedImages.map((image, index) => (
       <div class="collage-item" role={carousel ? 'group' : undefined}
         aria-label={carousel ? `${index + 1} / ${images.length}` : undefined}>
@@ -42,13 +42,13 @@ const imageSizes = carousel
   </div>
   {carousel && images.length > 1 && (
     <div class="collage-controls" hidden>
-      <button type="button" data-direction="-1" aria-label="前の画像">
+      <button type="button" data-direction="-1" aria-label="이전 이미지">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m15 6-6 6 6 6" />
         </svg>
       </button>
-      <button type="button" data-direction="1" aria-label="次の画像">
+      <button type="button" data-direction="1" aria-label="다음 이미지">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m9 6 6 6-6 6" />

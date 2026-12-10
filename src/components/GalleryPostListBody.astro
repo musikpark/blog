@@ -23,20 +23,21 @@ const {
   view = 'images',
 } = Astro.props;
 
-// Resolve only the categories used on this page, rather than loading the whole directory.
-const minorReferences = [...new Map(posts.flatMap((post) => post.data.mcategories)
-  .map((category) => [category.id, category])).values()];
-const minorTitles = new Map((await getEntries(minorReferences))
-  .map((entry) => [entry.id, entry.data.title]));
+const minorTitles = new Map<string, string>();
+if (view === 'images') {
+  const references = new Map(posts.flatMap((post) => post.data.mcategories)
+    .map((category) => [category.id, category]));
+  for (const entry of await getEntries([...references.values()])) {
+    minorTitles.set(entry.id, entry.data.title);
+  }
+}
 
-const postDateFormatter = new Intl.DateTimeFormat('ja-JP', 
-  {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: 'Asia/Tokyo',
-  });
-const formatPostDate = (date: Date) => postDateFormatter.format(date).replaceAll('/', '.');
+const postDateFormatter = new Intl.DateTimeFormat('ko-KR', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'Asia/Tokyo',
+});
 
 const galleryHref = gallery ? getGalleryHref(gallery) : '/all/';
 const getGalleryPageHref = (page: number) => getPostListPageHref(galleryHref, page);
@@ -53,8 +54,8 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
 
 <div class="post-list-view-panel" data-view={view}>
   <div class="post-list-head" aria-hidden="true">
-    <span>記事</span>
-    <span>公開日</span>
+    <span>게시글</span>
+    <span>공개일</span>
   </div>
 
   <div class="post-list">
@@ -80,24 +81,24 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
                 {view === 'images' && <div class="post-list-tags">
                   {post.data.mcategories.map((mcategory) => <span data-post-tag>{minorTitles.get(mcategory.id) ?? mcategory.id}</span>)}
                 </div>}
-                <time datetime={post.data.pubDate.toISOString()}>{formatPostDate(post.data.pubDate)}</time>
+                <time datetime={post.data.pubDate.toISOString()}>{postDateFormatter.format(post.data.pubDate)}</time>
               </div>
             </div>
           </a>
         </article>
       )
     })}
-    {posts.length === 0 && <p class="post-list-empty">記事はまだありません。</p>}
+    {posts.length === 0 && <p class="post-list-empty">아직 게시글이 없습니다.</p>}
   </div>
 
-  <nav class="post-list-pagination" aria-label="ページ切り替え">
+  <nav class="post-list-pagination" aria-label="페이지 전환">
     {currentPage > 1
-      ? <a class="pagination-link" href={getGalleryPageHref(1)} aria-label="最初のページ" title="最初のページ">≪</a>
-      : <span class="pagination-link is-disabled" aria-disabled="true" aria-label="最初のページ" title="最初のページ">≪</span>}
+      ? <a class="pagination-link" href={getGalleryPageHref(1)} aria-label="처음 페이지" title="처음 페이지">≪</a>
+      : <span class="pagination-link is-disabled" aria-disabled="true" aria-label="처음 페이지" title="처음 페이지">≪</span>}
 
     {currentPage > 1 
-      ? <a class="pagination-direction pagination-link" href={getGalleryPageHref(currentPage - 1)}>前へ</a>
-      : <span class="pagination-direction pagination-link is-disabled" aria-disabled="true">前へ</span>}
+      ? <a class="pagination-direction pagination-link" href={getGalleryPageHref(currentPage - 1)}>이전</a>
+      : <span class="pagination-direction pagination-link is-disabled" aria-disabled="true">이전</span>}
 
     {pageGroups.map(({ groupSize, pages }) => (
       <div class:list={['pagination-numbers', {
@@ -113,12 +114,12 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
     ))}
 
     {currentPage < totalPages
-      ? <a class="pagination-direction pagination-link" href={getGalleryPageHref(currentPage + 1)}>次へ</a>
-      : <span class="pagination-direction pagination-link is-disabled" aria-disabled="true">次へ</span>}
+      ? <a class="pagination-direction pagination-link" href={getGalleryPageHref(currentPage + 1)}>다음</a>
+      : <span class="pagination-direction pagination-link is-disabled" aria-disabled="true">다음</span>}
 
     {currentPage < totalPages
-      ? <a class="pagination-link" href={getGalleryPageHref(totalPages)} aria-label="最後のページ" title="最後のページ">≫</a>
-      : <span class="pagination-link is-disabled" aria-disabled="true" aria-label="最後のページ" title="最後のページ">≫</span>}
+      ? <a class="pagination-link" href={getGalleryPageHref(totalPages)} aria-label="마지막 페이지" title="마지막 페이지">≫</a>
+      : <span class="pagination-link is-disabled" aria-disabled="true" aria-label="마지막 페이지" title="마지막 페이지">≫</span>}
   </nav>
 </div>
 

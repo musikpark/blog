@@ -9,23 +9,23 @@ const interval = 20_000;
 
 {quotes.length > 0 && (
   <random-quote data-url={quotesUrl} data-interval={interval}>
-    <section aria-label="名言">
+    <section aria-label="명언">
       <div class="quote-header">
-        <h2>名言</h2>
+        <h2>명언</h2>
         <div class="quote-controls" data-quote-controls hidden>
-          <button class="quote-playback" type="button" data-quote-pause aria-label="名言の自動切り替えを停止" title="自動切り替えを停止" aria-pressed="false">Ⅱ</button>
+          <button class="quote-playback" type="button" data-quote-pause aria-label="명언 자동 전환 멈추기" title="자동 전환 멈추기" aria-pressed="false">Ⅱ</button>
           <div class="sidebar-pagination-buttons">
-            <button type="button" data-quote-prev aria-label="前の名言" title="前の名言" disabled>
+            <button type="button" data-quote-prev aria-label="이전 명언" title="이전 명언" disabled>
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M8 1 2 7l6 6Z" fill="currentColor" /></svg>
             </button>
-            <button type="button" data-quote-next aria-label="次の名言" title="次の名言">
+            <button type="button" data-quote-next aria-label="다음 명언" title="다음 명언">
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="m2 1 6 6-6 6Z" fill="currentColor" /></svg>
             </button>
           </div>
         </div>
       </div>
       <div class="quote-body">
-        <blockquote data-quote-text>読み込み中…</blockquote>
+        <blockquote data-quote-text>불러오는 중…</blockquote>
         <p class="quote-description" data-quote-description hidden></p>
         <div class="quote-meta">
           <p class="quote-speaker" data-quote-speaker hidden></p>
@@ -133,7 +133,7 @@ const interval = 20_000;
       this.querySelector('[data-quote-pause]')?.addEventListener('click', () => {
         this.paused = !this.paused;
         const button = this.querySelector<HTMLButtonElement>('[data-quote-pause]')!;
-        const label = this.paused ? '名言の自動切り替えを再開' : '名言の自動切り替えを停止';
+        const label = this.paused ? '명언 자동 전환 재개' : '명언 자동 전환 멈추기';
         button.textContent = this.paused ? '▶' : 'Ⅱ';
         button.setAttribute('aria-pressed', String(this.paused));
         button.setAttribute('aria-label', label);
@@ -174,7 +174,7 @@ const interval = 20_000;
         this.update();
       } catch (error) {
         console.error('Quote loading failed:', error);
-        if (this.isConnected) this.querySelector('[data-quote-text]')!.textContent = '名言を読み込めませんでした。';
+        if (this.isConnected) this.querySelector('[data-quote-text]')!.textContent = '명언을 불러오지 못했습니다.';
       } finally {
         this.loading = false;
       }
@@ -205,7 +205,7 @@ const interval = 20_000;
             link.rel = 'noopener noreferrer';
             const announcement = document.createElement('span');
             announcement.className = 'visually-hidden';
-            announcement.textContent = '（新しいタブで開く）';
+            announcement.textContent = '(새 탭에서 열기)';
             link.append(announcement);
           }
           source.append(link);

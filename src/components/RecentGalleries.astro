@@ -1,22 +1,22 @@
 <recent-galleries id="recent-galleries">
   <div class="recent-bar">
-    <button type="button" class="recent-toggle" data-recent-toggle aria-expanded="false" aria-controls="recent-gallery-panel">最近の訪問 <span data-recent-arrow aria-hidden="true">▾</span></button>
-    <button type="button" data-recent-scroll="-1" aria-label="最近の訪問を左へスクロール" disabled>‹</button>
+    <button type="button" class="recent-toggle" data-recent-toggle aria-expanded="false" aria-controls="recent-gallery-panel">최근 방문 <span data-recent-arrow aria-hidden="true">▾</span></button>
+    <button type="button" data-recent-scroll="-1" aria-label="최근 방문을 왼쪽으로 스크롤" disabled>‹</button>
     <div class="recent-strip" data-recent-strip>
       <ul data-recent-list role="list"></ul>
-      <p data-recent-empty>訪問履歴はまだありません。</p>
+      <p data-recent-empty>아직 방문 기록이 없습니다.</p>
     </div>
-    <button type="button" data-recent-scroll="1" aria-label="最近の訪問を右へスクロール" disabled>›</button>
-    <button type="button" data-recent-hide>非表示</button>
+    <button type="button" data-recent-scroll="1" aria-label="최근 방문을 오른쪽으로 스크롤" disabled>›</button>
+    <button type="button" data-recent-hide>끄기</button>
   </div>
-  <section id="recent-gallery-panel" aria-label="最近訪れたギャラリー" hidden>
+  <section id="recent-gallery-panel" aria-label="최근 방문한 갤러리" hidden>
     <ul class="recent-grid" data-recent-list role="list"></ul>
-    <p data-recent-empty>訪問履歴はまだありません。</p>
-    <div class="recent-footer"><button type="button" data-recent-clear disabled>すべて削除</button></div>
+    <p data-recent-empty>아직 방문 기록이 없습니다.</p>
+    <div class="recent-footer"><button type="button" data-recent-clear disabled>모두 삭제</button></div>
   </section>
   <template data-recent-item>
     <li>
-      <a><span data-recent-name></span><span data-recent-minor aria-label="マイナー" hidden>ⓜ</span></a>
+      <a><span data-recent-name></span><span data-recent-minor aria-label="마이너" hidden>ⓜ</span></a>
       <button type="button" class="recent-remove" data-recent-remove>×</button>
     </li>
   </template>
@@ -164,8 +164,8 @@
           item.querySelector<HTMLElement>('[data-recent-minor]')!.hidden = entry.kind !== 'm';
           const remove = item.querySelector<HTMLButtonElement>('[data-recent-remove]')!;
           remove.dataset.recentRemove = keyOf(entry);
-          remove.setAttribute('aria-label', `${link.title}を訪問履歴から削除`);
-          remove.title = '履歴から削除';
+          remove.setAttribute('aria-label', `방문 기록에서 ${link.title} 삭제`);
+          remove.title = '방문 기록에서 삭제';
           fragment.append(item);
         }
         list.replaceChildren(fragment);

@@ -45,7 +45,7 @@ const preserveOriginal = typeof image === 'string'
         aria-hidden={spoiler ? 'true' : undefined} />
     )}
     {spoiler && (
-      <button type="button" class="post-image-spoiler" aria-label="注意が必要な画像を表示" title="画像を表示">
+      <button type="button" class="post-image-spoiler" aria-label="가려진 이미지 보기" title="이미지 보기">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
           aria-hidden="true" focusable="false">
@@ -57,7 +57,7 @@ const preserveOriginal = typeof image === 'string'
     )}
     {sourceHtml && (
       <details class="post-image-source">
-        <summary aria-label="画像の出典情報" title="出典情報">
+        <summary aria-label="이미지 출처 정보" title="출처 정보">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
             aria-hidden="true" focusable="false">

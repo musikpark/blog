@@ -52,14 +52,14 @@ interface Props {
 const { posts, randomPosts, postCount, currentPage, totalPages, compactPage } = Astro.props;
 const compactPageHref = compactPage.currentPage !== currentPage
   ? getPostListPageHref('/all/', compactPage.currentPage) : undefined;
-const description = 'カテゴリーを問わず、このブログのすべての記事を新しい順にまとめています。';
+const description = '카테고리에 관계없이 이 사이트의 모든 게시글을 최신 순으로 정리했습니다.';
 const pageTitle = currentPage === 1
-  ? '全体 ギャラリー | musik.gallery'
-  : `全体 ギャラリー - ${currentPage}ページ | musik.gallery`;
+  ? '전체 갤러리 | musik.gallery'
+  : `전체 갤러리 - ${currentPage}페이지 | musik.gallery`;
 ---
 
 <BaseLayout title={pageTitle} description={description}>
-  <GalleryHeader title="全体" href="/all/" postCount={postCount} />
+  <GalleryHeader title="전체" href="/all/" postCount={postCount} />
 
   <div class="gallery-intro">
     <div class:list={['gallery-intro-layout', { 'has-random-posts': randomPosts.length > 0 }]}>
@@ -68,7 +68,7 @@ const pageTitle = currentPage === 1
         <p>{description}</p>
       </div>
       {randomPosts.length > 0 && (
-        <section class="gallery-random-posts" aria-label="ランダムな記事">
+        <section class="gallery-random-posts" aria-label="랜덤 게시글">
           <ul role="list">
             {randomPosts.map((post) => (
               <li><a href={`/posts/${post.id}/`}>{post.data.title}</a></li>

@@ -13,7 +13,7 @@ const galleries = galleryEntries.sort((a, b) => {
   const yomiA = a.data.yomi || a.data.title;
   const yomiB = b.data.yomi || b.data.title;
 
-  return yomiA.localeCompare(yomiB, 'ja');
+  return yomiA.localeCompare(yomiB, 'ko');
 });
 
 type GalleryStats = {
@@ -40,11 +40,11 @@ for (const post of posts) {
 }
 ---
 
-<BaseLayout title="ギャラリー | musik.gallery">
+<BaseLayout title="갤러리 | musik.gallery">
   <section class="gallery-list">
     <header class="page-header">
-      <h1 class="visually-hidden">ギャラリー一覧</h1>
-      <p>各<span>ギャラリー</span>では、カテゴリー別に記事をまとめて見ることができます。</p>
+      <h1 class="visually-hidden">갤러리 목록</h1>
+      <p>각 <span>갤러리</span>에서는 카테고리별로 게시글을 정리하여 볼 수 있습니다.</p>
     </header>
 
     <hr class="separator" />
@@ -69,13 +69,13 @@ for (const post of posts) {
               <div class="gallery-card-meta">
                 <h2>{gallery.data.title}</h2>
                 <span class="gallery-card-count">
-                  <span class="count-full">{postCount}件の記事</span>
+                  <span class="count-full">{postCount}개 글</span>
                   <span class="count-short">[{postCount}]</span>
                 </span>
               </div>
               <p class="gallery-card-description">{gallery.data.description}</p>
               <p class="gallery-card-latest">
-                最近: {stats?.latestPost.data.title ?? '記事はまだありません'}
+                {stats ? `최근: ${stats.latestPost.data.title}` : '아직 게시글이 없습니다.'}
               </p>
             </div>
           </a>

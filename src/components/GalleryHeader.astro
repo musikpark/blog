@@ -17,22 +17,22 @@ const relatedSites = gallery?.data.relatedSites ?? [];
   <h1>
     <a href={href}>
       <span class="gallery-title-name">{title}</span>
-      <span class="gallery-title-kind">&nbsp;ギャラリー</span>
-      {isMinor && <span class="gallery-title-minor" aria-label="マイナー">ⓜ</span>}
+      <span class="gallery-title-kind">&nbsp;갤러리</span>
+      {isMinor && <span class="gallery-title-minor" aria-label="마이너">ⓜ</span>}
     </a>
-    {postCount !== undefined && <small>({postCount}件)</small>}
+    {postCount !== undefined && <small>({postCount}건)</small>}
   </h1>
   <div class="gallery-header-action">
     {relatedSites.length > 0 && (
       <details class="gallery-related-sites">
-        <summary class="gallery-action" aria-label="関連サイト">関連<span class="related-sites-suffix">サイト</span></summary>
-        <nav class="related-sites-panel" aria-label={`${title}の関連サイト`}>
+        <summary class="gallery-action" aria-label="연관 사이트">연관<span class="related-sites-suffix">&nbsp;사이트</span></summary>
+        <nav class="related-sites-panel" aria-label={`${title}의 연관 사이트`}>
           <ul role="list">
             {relatedSites.map(({ title, url, description }) => (
               <li>
                 <a href={url} target="_blank" rel="noopener noreferrer">
                   <span aria-hidden="true"># </span>{title}
-                  <span class="visually-hidden">（新しいタブで開く）</span>
+                  <span class="visually-hidden">(새 탭에서 열기)</span>
                 </a>
                 {description && <p>{description}</p>}
               </li>
@@ -41,7 +41,7 @@ const relatedSites = gallery?.data.relatedSites ?? [];
         </nav>
       </details>
     )}
-    <button class="gallery-action" type="button" data-open-site-guide aria-haspopup="dialog" aria-controls="site-guide">案内</button>
+    <button class="gallery-action" type="button" data-open-site-guide aria-haspopup="dialog" aria-controls="site-guide">안내</button>
   </div>
 </header>
 

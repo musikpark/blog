@@ -23,7 +23,7 @@ const { pubDate, updDate } = post.data;
 const defaultContext = galleryContexts[0];
 
 function formatPostDate(date: Date, showTime = true) {
-  return new Intl.DateTimeFormat('ja-JP', {
+  return new Intl.DateTimeFormat('ko-KR', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -31,7 +31,7 @@ function formatPostDate(date: Date, showTime = true) {
     minute: showTime ? '2-digit' : undefined,
     hourCycle: 'h23',
     timeZone: 'Asia/Tokyo',
-  }).format(date).replaceAll('/', '.');
+  }).format(date);
 }
 
 const formattedPubDate = formatPostDate(pubDate, !updDate);
@@ -59,26 +59,26 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     <header class="post-header">
       <h1 id="post-title">{post.data.title}</h1>
       <p class="post-description">{post.data.description}</p>
-      {galleryContexts.length > 0 && <nav class="post-categories" aria-label="所属ギャラリー">
+      {galleryContexts.length > 0 && <nav class="post-categories" aria-label="속한 갤러리">
         <ul role="list">
           {galleryContexts.map(({ gallery }) => (
             <li>
-              <a href={getGalleryHref(gallery)}>#{gallery.data.title}{getGalleryKind(gallery) === 'm' && <span aria-label="マイナー">ⓜ</span>}</a>
+              <a href={getGalleryHref(gallery)}>#{gallery.data.title}{getGalleryKind(gallery) === 'm' && <span aria-label="마이너">ⓜ</span>}</a>
             </li>
           ))}
         </ul>
       </nav>}
       <p class="post-dates">
         <time datetime={pubDate.toISOString()}>{formattedPubDate}</time>
-        {updDate && <span>（更新：<time datetime={updDate.toISOString()}>{formatPostDate(updDate)}</time>）</span>}
+        {updDate && <span>(갱신: <time datetime={updDate.toISOString()}>{formatPostDate(updDate)}</time>)</span>}
       </p>
     </header>
     <div class="post-content" set:html={postContent} />
     {imageDownloads.length > 0 && (
-      <section class="post-attachments" aria-label="本文画像のダウンロード" data-download-name={`${post.id}-images.zip`}>
+      <section class="post-attachments" aria-label="본문 이미지 다운로드" data-download-name={`${post.id}-images.zip`}>
         <div class="post-attachments-header">
-          <h2>元画像 <span>{imageDownloads.length}</span></h2>
-          <button type="button" data-download-images title="元画像をZIPでまとめてダウンロード">本文画像のダウンロード</button>
+          <h2>원본 이미지 <span>{imageDownloads.length}</span></h2>
+          <button type="button" data-download-images title="원본 이미지를 ZIP으로 다운로드">본문 이미지 다운로드</button>
         </div>
         <ul role="list">
           {imageDownloads.map(({ href, name }, index) => {
@@ -89,7 +89,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
                   target={external ? '_blank' : undefined}
                   rel={external ? 'noopener noreferrer' : undefined}>
                   {name}
-                  {external && <span class="visually-hidden">（外部サイト・新しいタブで開く）</span>}
+                  {external && <span class="visually-hidden">(외부 사이트·새 탭에서 열기)</span>}
                 </a>
                 {index < imageDownloads.length - 1 && ', '}
               </li>
@@ -113,7 +113,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     </div>
 
     <!-- Only headers and source URLs vary; load another context's list on demand. -->
-    {galleryContexts.length > 1 && galleryContexts.map((context) => (
+    {galleryContexts.slice(1).map((context) => (
       <template data-gallery-variant={getGalleryContextKey(context.gallery)}
         data-page-href={getPostListPageHref(getGalleryHref(context.gallery), context.currentPage)}
         data-compact-href={getPostListPageHref(getGalleryHref(context.gallery), context.compactPage.currentPage)}>
@@ -124,10 +124,10 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     ))}
   </div>
   <dialog id="footnote-dialog" aria-labelledby="footnote-dialog-title">
-    <h2 id="footnote-dialog-title" class="visually-hidden">参考</h2>
+    <h2 id="footnote-dialog-title" class="visually-hidden">참고</h2>
     <div class="post-content footnote-dialog-body" tabindex="-1" autofocus></div>
     <form method="dialog" class="footnote-dialog-footer">
-      <button type="submit">閉じる</button>
+      <button type="submit">닫기</button>
     </form>
   </dialog>
 </BaseLayout>
@@ -142,7 +142,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     const status = section.querySelector<HTMLElement>('[role="status"]')!;
     const label = button.textContent;
     button.disabled = true;
-    button.textContent = '準備中…';
+    button.textContent = '준비 중…';
     status.textContent = '';
     status.classList.add('visually-hidden');
 
@@ -171,10 +171,10 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
       download.click();
       download.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      status.textContent = 'ZIPファイルのダウンロードを開始しました。';
+      status.textContent = 'ZIP 파일 다운로드를 시작했습니다.';
     } catch (error) {
       console.error('Image ZIP download failed:', error);
-      status.textContent = '一括ダウンロードに失敗しました。各ファイルのリンクからダウンロードしてください。';
+      status.textContent = '일괄 다운로드에 실패했습니다. 각 파일의 링크에서 다운로드해 주세요.';
       status.classList.remove('visually-hidden');
     } finally {
       button.disabled = false;
@@ -215,8 +215,8 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     if (!headerTarget || !listTarget) return;
     if (galleryRoot !== root) {
       galleryRoot = root;
-      defaultHeader = Array.from(headerTarget.childNodes, (node) => node.cloneNode(true));
-      defaultList = Array.from(listTarget.childNodes, (node) => node.cloneNode(true));
+      defaultHeader = Array.from(headerTarget.childNodes);
+      defaultList = Array.from(listTarget.childNodes);
       galleryLists.clear();
     }
     const templates = Array.from(root.querySelectorAll<HTMLTemplateElement>('template[data-gallery-variant]'));
@@ -228,8 +228,8 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     const request = ++galleryRequest;
     root.dataset.galleryId = key;
     if (key === root.dataset.defaultGallery || !selected) {
-      headerTarget.replaceChildren(...defaultHeader.map((node) => node.cloneNode(true)));
-      listTarget.replaceChildren(...defaultList.map((node) => node.cloneNode(true)));
+      headerTarget.replaceChildren(...defaultHeader);
+      listTarget.replaceChildren(...defaultList);
       return;
     }
     const header = selected.content.querySelector('[data-context-header]');
@@ -238,7 +238,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     const status = document.createElement('p');
     status.className = 'gallery-context-status';
     status.setAttribute('role', 'status');
-    status.textContent = '記事一覧を読み込み中…';
+    status.textContent = '게시글 목록을 불러오는 중입니다…';
     listTarget.replaceChildren(status);
     try {
       const [images, compact] = await Promise.all([
@@ -258,10 +258,10 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
       listTarget.replaceChildren(list);
     } catch {
       if (request !== galleryRequest || !root.isConnected) return;
-      status.textContent = '記事一覧を読み込めませんでした。';
+      status.textContent = '게시글 목록을 불러오지 못했습니다.';
       const link = document.createElement('a');
       link.href = selected.dataset.pageHref;
-      link.textContent = 'ギャラリーで一覧を見る';
+      link.textContent = '갤러리에서 목록 보기';
       status.append(' ', link);
     }
   }
@@ -325,7 +325,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
         // The original reference list remains in the page; never duplicate its IDs.
         copy.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
         body.replaceChildren(...copy.childNodes);
-        dialog.querySelector('#footnote-dialog-title')!.textContent = `参考 ${link.textContent?.trim() ?? ''}`;
+        dialog.querySelector('#footnote-dialog-title')!.textContent = `참고 ${link.textContent?.trim() ?? ''}`;
         if (!dialog.open) {
           footnoteOpener = link;
           dialog.showModal();

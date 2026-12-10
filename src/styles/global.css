@@ -26,7 +26,7 @@
   --layout-min-width: 320px;
   --layout-left-width: 180px;
 
-  --font-body: var(--font-pretendard-jp);
+  --font-body: var(--font-pretendard);
   --font-code: ui-monospace, Consolas, monospace;
 
   /* Pixel equivalents assume the browser's default font size is 16px. */

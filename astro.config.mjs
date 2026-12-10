@@ -8,7 +8,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkBreaks from 'remark-breaks';
 import remarkWikiLink from 'remark-wiki-link';
 import rehypePostLinks from './src/lib/rehype-post-links.mjs';
-import sharedFontCss, { pretendardJp } from './src/lib/shared-font-css.mjs';
+import sharedFontCss, { pretendard } from './src/lib/shared-font-css.mjs';
 import remarkGreentext, { rehypeGreentextLines } from './src/lib/remark-greentext.mjs';
 import rehypeCallouts from './src/lib/rehype-callouts.mjs';
 import rehypeFootnotes, { remarkFootnotes } from './src/lib/rehype-footnotes.ts';
@@ -45,7 +45,7 @@ export default defineConfig({
         rehypePostLinks,
       ],
       remarkRehype: {
-        footnoteLabel: '参考',
+        footnoteLabel: '참고',
         // Keep the heading visible in the collapsible section and the TOC.
         footnoteLabelProperties: {},
       },
@@ -85,19 +85,19 @@ export default defineConfig({
       },
     }),
     mdx(),
-    sharedFontCss('--font-pretendard-jp'),
+    sharedFontCss('--font-pretendard'),
   ],
   fonts: [
     {
-      provider: pretendardJp(),
-      name: 'Pretendard JP Variable',
-      cssVariable: '--font-pretendard-jp',
+      provider: pretendard(),
+      name: 'Pretendard Variable',
+      cssVariable: '--font-pretendard',
       weights: ['45 920'],
       styles: ['normal'],
       display: 'swap',
       fallbacks: [
-        'Hiragino Sans', 'Yu Gothic', 'Meiryo', 'Noto Sans JP', 'Noto Sans KR',
-        'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'sans-serif',
+        'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Hiragino Sans',
+        'Yu Gothic', 'Meiryo', 'Noto Sans JP', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'sans-serif',
       ],
     },
   ],

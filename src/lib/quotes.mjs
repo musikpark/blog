@@ -6,7 +6,7 @@ import { z } from 'astro/zod';
 const optionalText = z.string().trim().optional();
 const quoteSchema = z.object({
   original: z.string().trim().min(1),
-  translations: z.object({ ja: optionalText }).optional(),
+  translations: z.object({ ko: optionalText }).optional(),
   speaker: optionalText,
   description: optionalText,
   source: z.object({
@@ -30,7 +30,7 @@ export function parsePublicQuotes(source) {
     else if (title && source?.type === 'song') title = `「${title}」`;
     if (!title && source?.url) title = new URL(source.url).hostname;
     return {
-      text: entry.translations?.ja || entry.original,
+      text: entry.translations?.ko || entry.original,
       ...(entry.speaker && { speaker: entry.speaker }),
       ...(entry.description && { description: entry.description }),
       ...(source && (title || source.location) && {

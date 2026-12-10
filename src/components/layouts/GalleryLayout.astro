@@ -9,7 +9,7 @@ const { gallery, pagePosts, randomPosts, postCount, currentPage, totalPages, com
 const compactPageHref = compactPage.currentPage !== currentPage
   ? getPostListPageHref(getGalleryHref(gallery), compactPage.currentPage) : undefined;
 const { title, description, thumbnail } = gallery.data;
-const pageTitle = `${title} ギャラリー${getGalleryKind(gallery) === 'm' ? 'ⓜ' : ''} | musik.gallery`;
+const pageTitle = `${title} 갤러리${getGalleryKind(gallery) === 'm' ? 'ⓜ' : ''} | musik.gallery`;
 ---
 
 <BaseLayout title={pageTitle} description={description}>
@@ -23,7 +23,7 @@ const pageTitle = `${title} ギャラリー${getGalleryKind(gallery) === 'm' ? '
         <p>{description}</p>
       </div>
       {randomPosts.length > 0 && (
-        <section class="gallery-random-posts" aria-label="ランダムな記事">
+        <section class="gallery-random-posts" aria-label="랜덤 게시글">
           <ul role="list">
             {randomPosts.map((post) => (
               <li>

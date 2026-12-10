@@ -15,11 +15,11 @@ interface Props {
 
 const {
   title,
-  description = '朴武識のブログ',
+  description = '무식 갤러리',
 } = Astro.props;
 ---
 
-<html lang="ja" data-theme="light" data-age-pending>
+<html lang="ko" data-theme="light" data-age-pending>
   <head>
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -51,7 +51,7 @@ const {
     <link rel="manifest" href="/favicon/site.webmanifest?v=20261014-2" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
-    <Font cssVariable="--font-pretendard-jp" />
+    <Font cssVariable="--font-pretendard" />
   </head>
   <body>
     <AgeGate />
@@ -62,16 +62,16 @@ const {
       <slot />
     </Content>
     <Footer />
-    <div class="page-scroll" role="group" aria-label="ページ内の移動">
+    <div class="page-scroll" role="group" aria-label="페이지 내 이동">
       <slot name="page-controls" />
       <div class="page-scroll-arrows">
-        <button type="button" data-page-scroll="top" aria-label="ページの先頭へ" title="ページの先頭へ">
+        <button type="button" data-page-scroll="top" aria-label="페이지 상단으로" title="페이지 상단으로">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="M5 4h14M6 13l6-6 6 6M12 7v13" />
           </svg>
         </button>
-        <button type="button" data-page-scroll="bottom" aria-label="ページの末尾へ" title="ページの末尾へ">
+        <button type="button" data-page-scroll="bottom" aria-label="페이지 하단으로" title="페이지 하단으로">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="M5 20h14M6 11l6 6 6-6M12 17V4" />
