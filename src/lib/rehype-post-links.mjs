@@ -20,7 +20,7 @@ function isExternal(href) {
 
 function externalRel(rel = []) {
   const values = typeof rel === 'string' ? rel.split(/\s+/) : rel;
-  return [...new Set([...values.filter(Boolean), 'noopener', 'noreferrer'])];
+  return [...new Set([...values.filter(Boolean), 'external', 'noopener', 'noreferrer'])];
 }
 
 export default function rehypePostLinks() {

@@ -70,7 +70,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
       </nav>}
       <p class="post-dates">
         <time datetime={pubDate.toISOString()}>{formattedPubDate}</time>
-        {updDate && <span>(갱신: <time datetime={updDate.toISOString()}>{formatPostDate(updDate)}</time>)</span>}
+        {updDate && <span>&nbsp;(갱신: <time datetime={updDate.toISOString()}>{formatPostDate(updDate)}</time>)</span>}
       </p>
     </header>
     <div class="post-content" set:html={postContent} />
@@ -124,7 +124,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     ))}
   </div>
   <dialog id="footnote-dialog" aria-labelledby="footnote-dialog-title">
-    <h2 id="footnote-dialog-title" class="visually-hidden">참고</h2>
+    <h2 id="footnote-dialog-title" class="visually-hidden">비고</h2>
     <div class="post-content footnote-dialog-body" tabindex="-1" autofocus></div>
     <form method="dialog" class="footnote-dialog-footer">
       <button type="submit">닫기</button>
@@ -325,7 +325,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
         // The original reference list remains in the page; never duplicate its IDs.
         copy.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
         body.replaceChildren(...copy.childNodes);
-        dialog.querySelector('#footnote-dialog-title')!.textContent = `참고 ${link.textContent?.trim() ?? ''}`;
+        dialog.querySelector('#footnote-dialog-title')!.textContent = `비고 ${link.textContent?.trim() ?? ''}`;
         if (!dialog.open) {
           footnoteOpener = link;
           dialog.showModal();
@@ -543,7 +543,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
   /* Post Content */
   .post-content {
     display: flow-root;
-    margin-bottom: 3rem;
+    margin-bottom: 1rem;
     font-size: var(--text-body);
     line-height: var(--leading-body);
     overflow-wrap: anywhere;
@@ -553,6 +553,11 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     color: var(--color-link);
     text-decoration: none;
     text-underline-offset: 0.15em;
+  }
+  .post-content :global(a[rel~="external"]::after) {
+    content: '\2060↗' / '';
+    margin-inline-start: 0.12em;
+    font-size: 0.8em;
   }
   .post-content :global(a:visited) {
     color: var(--color-visited);
@@ -648,7 +653,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
   .post-content :global(.greentext-line) {
     display: block;
     position: relative;
-    padding-inline-start: 1.1em;
+    padding-inline-start: 1.0em;
   }
   .post-content :global(.greentext-line::before) {
     position: absolute;

@@ -56,7 +56,7 @@ export default function rehypeFootnotes() {
           if ('dataFootnoteRef' in node.properties) {
             const number = node.children[0];
             if (number?.type === 'text') {
-              node.properties.ariaLabel = `참고 ${number.value}`;
+              node.properties.ariaLabel = `비고 ${number.value}`;
               number.value = `[${number.value}]`;
             }
           }
@@ -83,7 +83,7 @@ export default function rehypeFootnotes() {
           properties: { dataFootnotes: true, className: ['footnotes'] },
           children: [{
             type: 'element', tagName: 'h2', properties: { id: 'footnote-label' },
-            children: [{ type: 'text', value: '참고' }],
+            children: [{ type: 'text', value: '비고' }],
           }],
         };
         tree.children.push(section);

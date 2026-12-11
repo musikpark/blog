@@ -45,7 +45,7 @@ export default defineConfig({
         rehypePostLinks,
       ],
       remarkRehype: {
-        footnoteLabel: '참고',
+        footnoteLabel: '비고',
         // Keep the heading visible in the collapsible section and the TOC.
         footnoteLabelProperties: {},
       },
