@@ -13,7 +13,12 @@ const interval = 20_000;
       <div class="quote-header">
         <h2>명언</h2>
         <div class="quote-controls" data-quote-controls hidden>
-          <button class="quote-playback" type="button" data-quote-pause aria-label="명언 자동 전환 멈추기" title="자동 전환 멈추기" aria-pressed="false">Ⅱ</button>
+          <button class="quote-playback" type="button" data-quote-pause aria-label="명언 자동 전환 멈추기" title="자동 전환 멈추기" aria-pressed="false">
+            <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+              <path class="pause-icon" d="M1 2h3v10H1zM6 2h3v10H6z" />
+              <path class="play-icon" d="M2 2l8 5-8 5Z" />
+            </svg>
+          </button>
           <div class="sidebar-pagination-buttons">
             <button type="button" data-quote-prev aria-label="이전 명언" title="이전 명언" disabled>
               <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><path d="M8 1 2 7l6 6Z" fill="currentColor" /></svg>
@@ -134,7 +139,6 @@ const interval = 20_000;
         this.paused = !this.paused;
         const button = this.querySelector<HTMLButtonElement>('[data-quote-pause]')!;
         const label = this.paused ? '명언 자동 전환 재개' : '명언 자동 전환 멈추기';
-        button.textContent = this.paused ? '▶' : 'Ⅱ';
         button.setAttribute('aria-pressed', String(this.paused));
         button.setAttribute('aria-label', label);
         button.title = label;
@@ -255,15 +259,17 @@ const interval = 20_000;
     border: 1px solid var(--color-border);
     background: var(--color-surface-muted);
     color: var(--color-link);
-    font: inherit;
     cursor: pointer;
   }
+  .quote-playback[aria-pressed="false"] .play-icon,
+  .quote-playback[aria-pressed="true"] .pause-icon { display: none; }
   .quote-playback:hover { background: var(--color-hover); }
   .quote-playback:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   .quote-body { padding-top: 10px; }
   blockquote {
     margin: 0;
     font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif JP', 'Noto Serif KR', Batang, Georgia, serif;
+    font-feature-settings: normal;
     white-space: pre-line;
   }
   .quote-meta {
