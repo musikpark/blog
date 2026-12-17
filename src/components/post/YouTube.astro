@@ -1,0 +1,105 @@
+---
+import { renderImageText } from '../../lib/post-images';
+import { youtubePoster } from '../../lib/youtube-poster';
+
+interface Props {
+  id: string;
+  width?: number;
+  align?: 'left' | 'center' | 'right';
+  start?: number;
+  end?: number;
+  caption?: string;
+}
+
+const { id, width = 640, align = 'left', start = 0, end, caption } = Astro.props;
+if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id)) {
+  throw new Error('<YouTube>: id must be an 11-character video ID.');
+}
+if (!Number.isSafeInteger(width) || width < 200 || !['left', 'center', 'right'].includes(align)) {
+  throw new Error('<YouTube>: use a width of at least 200px and align left, center or right.');
+}
+if (!Number.isSafeInteger(start) || start < 0 || (end !== undefined && (!Number.isSafeInteger(end) || end <= start))) {
+  throw new Error('<YouTube>: use whole seconds with 0 <= start < end.');
+}
+const [poster, captionHtml] = await Promise.all([youtubePoster(id), renderImageText(caption)]);
+const params = new URLSearchParams({ autoplay: '1', playsinline: '1' });
+if (start) params.set('start', String(start));
+if (end) params.set('end', String(end));
+---
+
+<figure class="post-youtube" data-align={align} style={`--video-width: ${width}px`}>
+  <div class="video-frame">
+    <button type="button" data-youtube={`${id}?${params}`} aria-label="YouTube 동영상 재생">
+      {poster && <img src={poster} alt="" width="480" height="360" loading="lazy" decoding="async" />}
+      <span aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M3 2v14l13-7Z" /></svg>
+        YouTube
+      </span>
+    </button>
+  </div>
+  <noscript>
+    <a href={`https://youtu.be/${id}${start ? `?t=${start}` : ''}`} rel="noopener noreferrer" target="_blank">YouTube에서 보기</a>
+  </noscript>
+  {captionHtml && <figcaption class="post-image-caption" set:html={captionHtml} />}
+</figure>
+
+<script>
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('.post-youtube button[data-youtube]');
+    if (!button) return;
+    const player = document.createElement('iframe');
+    const caption = button.closest('figure')?.querySelector('figcaption')?.textContent;
+    player.title = caption ? `YouTube — ${caption}` : 'YouTube 동영상';
+    player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    player.allowFullscreen = true;
+    player.referrerPolicy = 'strict-origin-when-cross-origin';
+    player.src = 'https://www.youtube-nocookie.com/embed/' + button.dataset.youtube;
+    button.replaceWith(player);
+    player.focus({ preventScroll: true });
+  });
+</script>
+
+<style>
+  .post-youtube {
+    width: min(100%, var(--video-width));
+    margin: 1.25em auto;
+  }
+  .post-youtube[data-align='left'] { margin-inline: 0 auto; }
+  .post-youtube[data-align='right'] { margin-inline: auto 0; }
+  .video-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 200px;
+    background: var(--color-code-chrome);
+  }
+  button, .video-frame :global(iframe), .video-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .video-frame img { object-fit: cover; }
+  button span {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    padding: 0.75em 1.1em;
+    border-radius: 0.5em;
+    background: var(--color-lightbox-backdrop);
+    color: var(--color-on-brand);
+    font: 700 1rem/1 var(--font-body);
+  }
+  button:is(:hover, :focus-visible) span { background: var(--color-brand); }
+  button:focus-visible span { outline: 2px solid var(--color-on-brand); }
+</style>

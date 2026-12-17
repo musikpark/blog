@@ -4,6 +4,8 @@ import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkBreaks from 'remark-breaks';
 import rehypePostLinks from './rehype-post-links.mjs';
 
+export const imageBorders = ['thin', 'thick', 'double', 'dashed', 'frame'] as const;
+
 export interface PostImage {
   src: ImageMetadata | string;
   alt?: string;
@@ -13,11 +15,14 @@ export interface PostImage {
   height?: number;
   quality?: number;
   spoiler?: boolean;
+  download?: boolean;
+  border?: boolean | (typeof imageBorders)[number];
 }
 
 interface ImageDownload {
   href: string;
   name: string;
+  download: boolean;
 }
 
 // Each page collects its own images, including nested ImgCollage children.
@@ -30,7 +35,7 @@ export function collectPostImages(locals: object) {
   return images;
 }
 
-export function registerPostImage(locals: object, pendingImage: Promise<PostImage['src']>) {
+export function registerPostImage(locals: object, pendingImage: Promise<PostImage['src']>, download: boolean) {
   const images = imageDownloads.get(locals);
   if (!images) return;
   // Reserve the position before loading so async images retain their document order.
@@ -42,7 +47,7 @@ export function registerPostImage(locals: object, pendingImage: Promise<PostImag
       name = new URL(href, 'https://musik.gallery').pathname.split('/').pop() || 'image';
       try { name = decodeURIComponent(name); } catch { /* Keep malformed escapes as written. */ }
     }
-    return { href, name };
+    return { href, name, download };
   }));
 }
 

@@ -1,0 +1,175 @@
+<dialog id="image-lightbox" aria-label="원본 이미지 보기">
+  <div class="stage">
+    <button type="button" class="zoom" aria-label="원본 크기" aria-pressed="false" disabled></button>
+    <span role="status"></span>
+  </div>
+  <div class="toolbar">
+    <button type="button" data-prev aria-label="이전 이미지">‹</button>
+    <span aria-live="polite"></span>
+    <button type="button" data-next aria-label="다음 이미지">›</button>
+    <button type="button" data-close autofocus>닫기</button>
+  </div>
+</dialog>
+
+<script>
+  function setupLightbox(dialog: HTMLDialogElement) {
+    const stage = dialog.querySelector<HTMLElement>('.stage')!;
+    const zoom = dialog.querySelector<HTMLButtonElement>('.zoom')!;
+    const status = dialog.querySelector<HTMLElement>('[role=status]')!;
+    const counter = dialog.querySelector<HTMLElement>('[aria-live]')!;
+    const previous = dialog.querySelector<HTMLButtonElement>('[data-prev]')!;
+    const next = dialog.querySelector<HTMLButtonElement>('[data-next]')!;
+    const close = dialog.querySelector<HTMLButtonElement>('[data-close]')!;
+    const image = new Image();
+    image.referrerPolicy = 'no-referrer';
+    zoom.append(image);
+    let items: HTMLButtonElement[] = [];
+    let current = 0;
+
+    function updateZoom() {
+      const fits = image.naturalWidth <= stage.clientWidth && image.naturalHeight <= stage.clientHeight;
+      if (fits && document.activeElement === zoom) close.focus({ preventScroll: true });
+      zoom.disabled = fits;
+      if (zoom.disabled) zoom.ariaPressed = 'false';
+    }
+    const observer = new ResizeObserver(updateZoom);
+    image.onload = () => {
+      status.textContent = '';
+      image.hidden = false;
+      updateZoom();
+    };
+    image.onerror = () => {
+      if (dialog.open) status.textContent = '원본 이미지를 불러올 수 없습니다.';
+    };
+
+    function show(index: number) {
+      const item = items[index];
+      if (!item) return;
+      current = index;
+      // Keep keyboard navigation inside the dialog if a control becomes disabled.
+      const focused = document.activeElement;
+      if (focused === zoom || (focused === previous && index === 0) ||
+          (focused === next && index === items.length - 1)) close.focus({ preventScroll: true });
+      previous.disabled = index === 0;
+      next.disabled = index === items.length - 1;
+      counter.textContent = `${index + 1} / ${items.length}`;
+      zoom.ariaPressed = 'false';
+      zoom.disabled = true;
+      image.hidden = true;
+      status.textContent = '불러오는 중…';
+      image.alt = item.querySelector('img')!.alt;
+      image.src = item.dataset.original!;
+    }
+
+    document.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const opener = event.target.closest<HTMLButtonElement>('.image-open:enabled');
+      const content = opener?.closest('.post-content');
+      if (!opener || !content) return;
+      // Only include revealed images in the current article or footnote.
+      items = Array.from(content.querySelectorAll<HTMLButtonElement>('.image-open:enabled'));
+      previous.hidden = next.hidden = counter.hidden = items.length === 1;
+      opener.focus({ preventScroll: true });
+      dialog.showModal();
+      observer.observe(stage);
+      show(items.indexOf(opener));
+    });
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      observer.disconnect();
+      items = [];
+      image.removeAttribute('src');
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === stage || event.target === dialog) dialog.close();
+    });
+    close.addEventListener('click', () => dialog.close());
+    previous.addEventListener('click', () => show(current - 1));
+    next.addEventListener('click', () => show(current + 1));
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      show(current + (event.key === 'ArrowRight' ? 1 : -1));
+    });
+    zoom.addEventListener('click', (event) => {
+      const rect = image.getBoundingClientRect();
+      const x = event.detail ? (event.clientX - rect.left) / rect.width : 0.5;
+      const y = event.detail ? (event.clientY - rect.top) / rect.height : 0.5;
+      const expand = zoom.ariaPressed !== 'true';
+      zoom.ariaPressed = String(expand);
+      if (expand) {
+        stage.scrollTo(image.naturalWidth * x - stage.clientWidth / 2,
+          image.naturalHeight * y - stage.clientHeight / 2);
+      }
+    });
+
+    // Leave touch scrolling to the browser while viewing at full size.
+    let start: Touch | undefined;
+    stage.addEventListener('touchstart', (event) => {
+      start = event.touches.length === 1 && zoom.ariaPressed !== 'true' ? event.touches[0] : undefined;
+    }, { passive: true });
+    stage.addEventListener('touchend', (event) => {
+      if (!start) return;
+      const dx = event.changedTouches[0].clientX - start.clientX;
+      const dy = event.changedTouches[0].clientY - start.clientY;
+      start = undefined;
+      if (Math.abs(dx) > Math.max(50, Math.abs(dy) * 1.5)) show(current + (dx < 0 ? 1 : -1));
+    });
+  }
+  const lightbox = document.querySelector<HTMLDialogElement>('#image-lightbox');
+  if (lightbox) setupLightbox(lightbox);
+</script>
+
+<style>
+  dialog {
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    --bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  dialog::backdrop { background: var(--color-lightbox-backdrop); }
+  .stage {
+    position: absolute;
+    inset: 0.75rem 0.75rem calc(3.5rem + var(--bottom));
+    display: flex;
+    container-type: size;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+  .zoom { flex: none; margin: auto; cursor: zoom-in; }
+  .zoom:disabled { cursor: default; }
+  .zoom :global(img:not([hidden])) { display: block; max-width: 100cqw; max-height: 100cqh; }
+  .zoom[aria-pressed='true'] { cursor: zoom-out; }
+  .zoom[aria-pressed='true'] :global(img:not([hidden])) { max-width: none; max-height: none; }
+  .toolbar, [role='status']:not(:empty) {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--color-overlay);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font-size: var(--text-ui);
+    white-space: nowrap;
+  }
+  [role='status'] { top: 45%; padding: 0.5rem 0.75rem; pointer-events: none; }
+  .toolbar { bottom: var(--bottom); display: flex; align-items: center; }
+  .toolbar button { height: 2.5rem; min-width: 2.75rem; font-size: 1.5rem; color: var(--color-link); }
+  .toolbar button:disabled { opacity: 0.4; cursor: default; }
+  .toolbar button:enabled:hover { background: var(--color-selected); }
+  .toolbar [data-close] { padding-inline: 1rem; font-size: inherit; }
+  [data-next]:not([hidden]) + [data-close] { border-inline-start: 1px solid var(--color-border); }
+</style>

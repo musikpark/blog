@@ -3,6 +3,7 @@ import BaseLayout from './BaseLayout.astro';
 import GalleryHeader from '../GalleryHeader.astro';
 import GalleryPostList from '../GalleryPostList.astro';
 import TableOfContents from '../TableOfContents.astro';
+import ImageLightbox from '../post/ImageLightbox.astro';
 import { collectPostImages } from '../../lib/post-images';
 
 import type { MarkdownHeading } from 'astro';
@@ -39,6 +40,7 @@ const collectedImages = collectPostImages(Astro.locals);
 // Render once so all nested image components can register their original files.
 const postContent = await Astro.slots.render('default');
 const imageDownloads = [...new Map((await Promise.all(collectedImages))
+  .filter((image) => image.download)
   .map((image) => [image.href, image])).values()];
 ---
 
@@ -123,6 +125,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
       </template>
     ))}
   </div>
+  {collectedImages.length > 0 && <ImageLightbox />}
   <dialog id="footnote-dialog" aria-labelledby="footnote-dialog-title">
     <h2 id="footnote-dialog-title" class="visually-hidden">비고</h2>
     <div class="post-content footnote-dialog-body" tabindex="-1" autofocus></div>
@@ -362,7 +365,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     color: var(--color-muted);
     font-size: var(--text-ui);
   }
-  :global(html:has(#footnote-dialog:modal)) {
+  :global(html:has(#footnote-dialog:modal, #image-lightbox:modal)) {
     overflow: hidden;
   }
   #footnote-dialog {
@@ -842,6 +845,16 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
     max-width: 100%;
     height: auto;
   }
+
+  .post-content :global(.post-image-caption) {
+    margin-block-start: 0.5rem;
+    color: var(--color-secondary);
+    font-size: var(--text-ui);
+    line-height: var(--leading-body);
+    text-align: center;
+  }
+  .post-content :global(.post-image-caption > :first-child) { margin-block-start: 0; }
+  .post-content :global(.post-image-caption > :last-child) { margin-block-end: 0; }
 
   .post-content :global(table) {
     display: block;

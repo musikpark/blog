@@ -1,19 +1,22 @@
 ---
 import Img from './Img.astro';
-import { resolvePostImage, type PostImage } from '../../lib/post-images';
+import ImageSource from './ImageSource.astro';
+import { renderImageText, resolvePostImage, type PostImage } from '../../lib/post-images';
 
-interface Props {
+interface Props extends Pick<PostImage, 'border' | 'download' | 'caption' | 'source'> {
   images: PostImage[];
   mode?: 'mosaic' | 'carousel';
   columns?: 2 | 3;
   label?: string;
 }
-const { images, mode = 'mosaic', columns = 2, label = '이미지 모음' } = Astro.props;
+const { images, mode = 'mosaic', columns = 2, label = '이미지 모음',
+  border, download, caption, source } = Astro.props;
 if (!images.length) throw new Error('<ImgCollage>: images must contain at least one image.');
 const carousel = mode === 'carousel';
 const resolvedImages = await Promise.all(images.map(async (image) => ({
-  ...image, src: await resolvePostImage(image.src),
+  border, download, ...image, src: await resolvePostImage(image.src),
 })));
+const captionHtml = await renderImageText(caption);
 const dimensions = resolvedImages.map((image) => {
   const width = typeof image.src === 'string' ? image.width : image.src.width;
   const height = typeof image.src === 'string' ? image.height : image.src.height;
@@ -29,6 +32,7 @@ const imageSizes = carousel
 ---
 
 <img-collage class="post-image-collage" data-mode={mode} data-columns={columns}
+  data-shared-source={source?.trim() ? '' : undefined}
   style={`--collage-width: ${collageWidth}px; --collage-ratio: ${collageWidth} / ${collageHeight}`}>
   <div class="collage-track" tabindex={carousel ? 0 : undefined}
     role={carousel ? 'region' : 'group'} aria-label={label}
@@ -56,6 +60,8 @@ const imageSizes = carousel
       </button>
     </div>
   )}
+  {source?.trim() && <ImageSource source={source} label="이미지 모음 출처 정보" />}
+  {captionHtml && <div class="post-image-caption" set:html={captionHtml} />}
 </img-collage>
 
 <script>
@@ -125,8 +131,13 @@ const imageSizes = carousel
 </script>
 
 <style>
-  .post-image-collage { display: block; clear: both; min-width: 0; width: min(100%, var(--collage-width)); margin-block: 1.25em; }
-  .post-image-collage[data-mode='carousel'] { position: relative; }
+  .post-image-collage { position: relative; display: block; clear: both; min-width: 0; width: min(100%, var(--collage-width)); margin-block: 1.25em; }
+  .post-image-collage > :global(.post-image-source) { z-index: 3; }
+  /* Keep individual source controls separate from the group's top-right control. */
+  [data-shared-source] .collage-item :global(.post-image-source > summary),
+  [data-shared-source] .collage-item :global(.post-image-source-content) {
+    inset-inline: 0.5rem auto;
+  }
   .collage-track { display: grid; gap: 0.75rem; }
   .collage-item { min-width: 0; }
   .post-image-collage :global(.post-image) { width: 100%; margin-block: 0; }

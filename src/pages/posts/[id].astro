@@ -35,8 +35,10 @@ const { post, galleryContexts } = Astro.props;
 const { Content, headings } = await render(post);
 
 import Img from '../../components/post/Img.astro';
+import ImgCollage from '../../components/post/ImgCollage.astro';
+import YouTube from '../../components/post/YouTube.astro';
 ---
 
 <PostLayout post={post} galleryContexts={galleryContexts} headings={headings}>
-  <Content components={{ Img }} />
+  <Content components={{ Img, ImgCollage, YouTube }} />
 </PostLayout>
