@@ -1,0 +1,155 @@
+.modal.mbi-modal {
+  width: min(640px, 94vw);
+}
+.mbi-modal .modal-content {
+  overflow-y: auto;
+}
+.mbi-form, .mbi-form .mbi-list, .mbi-form .mbi-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.mbi-form {
+  font-size: var(--font-ui-small);
+  --mbi-label: 7em;
+}
+.mbi-form .mbi-row {
+  display: grid;
+  grid-template-columns: var(--mbi-label) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.mbi-form .mbi-row[hidden], .mbi-form .mbi-message:empty { display: none; }
+.mbi-form input:not([type="checkbox"]), .mbi-form select {
+  width: 100%;
+  min-width: 0;
+}
+.mbi-form .mbi-path, .mbi-form .mbi-bar, .mbi-form .mbi-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mbi-form .mbi-path label { flex: 1; min-width: 0; }
+.mbi-form .mbi-bar {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 12px;
+}
+.mbi-form .mbi-bar strong { margin-right: auto; }
+.mbi-form .mbi-bar button { font-size: var(--font-ui-smaller); padding: 4px 8px; }
+.mbi-form summary { cursor: pointer; color: var(--text-muted); }
+.mbi-form details .mbi-row { margin-top: 10px; }
+.mbi-form .mbi-preview {
+  margin: 0;
+  background: var(--background-secondary);
+  padding: 12px;
+  border-radius: var(--radius-m);
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--font-ui-small)/1.5 var(--font-monospace);
+  user-select: text;
+}
+.mbi-form .mbi-message { color: var(--text-muted); }
+.mbi-form .mbi-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--modal-background);
+  padding-block: 6px;
+  justify-content: flex-end;
+}
+@media (max-width: 480px) {
+  .mbi-form { --mbi-label: 5.6em; }
+  .mbi-form .mbi-path label { grid-template-columns: minmax(0, 1fr); }
+  .mbi-form .mbi-path { align-items: end; }
+}
+
+/* Block widgets use padding so CodeMirror can measure their full height. */
+.mbi-figure {
+  --mbi-border: var(--background-modifier-border);
+  --mbi-strong: var(--background-modifier-border-focus, var(--text-faint));
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-block: 0.75em;
+  container-type: inline-size;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.mbi-figure[data-align="center"] { margin-inline: auto; }
+.mbi-figure[data-align="right"] { margin-inline-start: auto; }
+.mbi-figure .mbi-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.mbi-figure :is(.mbi-two, .mbi-three) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 520px) {
+  .mbi-figure .mbi-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.mbi-figure .mbi-car {
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+.mbi-figure .mbi-cell { min-width: 0; scroll-snap-align: start; }
+.mbi-figure .mbi-visual {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.mbi-figure .mbi-visual[data-border="thin"] { border: 1px solid var(--mbi-border); }
+.mbi-figure .mbi-visual[data-border="thick"] { border: 4px solid var(--mbi-strong); }
+.mbi-figure .mbi-visual[data-border="double"] { border: 4px double var(--mbi-strong); }
+.mbi-figure .mbi-visual[data-border="dashed"] { border: 2px dashed var(--mbi-strong); }
+.mbi-figure .mbi-visual[data-border="frame"] {
+  border: 1px solid var(--mbi-strong);
+  padding: 6px;
+  background: var(--background-secondary);
+}
+.mbi-figure .mbi-img {
+  display: block;
+  margin: 0;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.mbi-figure[data-align] .mbi-img { width: 100%; }
+.cm-content .mbi-figure .mbi-visual { cursor: text; }
+.mbi-figure .mbi-caption, .mbi-figure .mbi-missing {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+}
+.mbi-figure .mbi-caption { padding-top: 0.5rem; }
+.mbi-figure .mbi-caption p { margin: 0; }
+.mbi-figure .mbi-video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  align-content: center;
+  gap: 0.5em;
+  background: var(--background-secondary);
+  border: 1px solid var(--mbi-border);
+}
+.mbi-figure .mbi-video-link {
+  font-weight: var(--font-bold);
+  text-decoration: none;
+}
+.mbi-figure .mbi-video-id {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.mbi-figure .mbi-missing, .mbi-figure .mbi-reveal {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  padding: 1em;
+  background: var(--background-secondary);
+}
+
