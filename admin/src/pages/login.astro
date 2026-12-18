@@ -5,6 +5,7 @@ import { keyPath } from '../../paths.mjs';
 import Shell from '../layouts/Shell.astro';
 
 let error = '';
+const server = process.env.MUSIK_SERVER === '1';
 if (Astro.request.method === 'POST') {
   const key = await readFile(keyPath, 'utf8').catch(() => '');
   const input = String((await Astro.request.formData()).get('key') ?? '').trim();
@@ -20,8 +21,8 @@ if (Astro.request.method === 'POST') {
 <Shell title="로그인" login>
   <form method="post" class="login">
     <h1>관리자 로그인</h1>
-    <p>블로그 프로젝트 폴더에서 아래 명령을 실행하고 표시된 접속 키를 입력하세요.</p>
-    <pre>npm run admin:key</pre>
+    <p>{server ? '서버의 SSH 터미널에서 아래 명령으로 접속 키를 확인하세요.' : '블로그 프로젝트 폴더에서 아래 명령을 실행하고 표시된 접속 키를 입력하세요.'}</p>
+    <pre>{server ? 'cat ~/.musik-admin/access-key' : 'npm run admin:key'}</pre>
     <label>접속 키<input type="password" name="key" required autocomplete="current-password" /></label>
     {error && <p role="alert">{error}</p>}
     <button class="primary">로그인</button>

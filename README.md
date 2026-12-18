@@ -52,9 +52,53 @@ compression and skips YouTube poster requests. No public files are generated.
 
 Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
-public web roots. Run `npm --prefix admin test` for the file storage tests.
-The editor is loopback-only. Keep it off public networks until the private
-subdomain and Cloudflare Access checks are configured.
+public web roots. Run `npm --prefix admin test` for the editor tests.
+
+## Server editor
+
+Open the server checkout over VS Code Remote - SSH. This directory is the source
+of truth. Local changes are not synchronized. The separate static site keeps
+serving the last deployment. Portainer can monitor the `musik-admin` project.
+Manage its Compose files from the server checkout.
+
+The default configuration binds only to server loopback. For initial setup on
+Linux (UID/GID 1000), run these commands from the server checkout.
+
+```sh
+mkdir -p -m 700 ~/.musik-admin
+docker compose run --rm --no-deps tools sh -ec 'npm ci && npm ci --prefix admin && npm --prefix admin test && npm --prefix admin run build'
+docker compose run --rm --no-deps -v "$HOME/.musik-admin:/data" -e MUSIK_ADMIN_DATA=/data tools node admin/key.mjs >/dev/null
+docker compose up -d --wait editor
+```
+
+Generate the key only once. Forward port 4382 over SSH and use the server's
+`~/.musik-admin/access-key` at [127.0.0.1:4382](http://127.0.0.1:4382/).
+Run `docker compose run --rm --no-deps tools` to build the static blog without
+deploying. Stop the editor before replacing its dependencies or build output.
+
+### Cloudflare Access
+
+Create a [self-hosted Access application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+covering all paths on `admin.musik.gallery` with a single Allow policy for the
+owner's exact email. Save three values in `~/.musik-admin/access.env` (mode 600).
+
+```dotenv
+CF_ACCESS_TEAM=your-team.cloudflareaccess.com
+CF_ACCESS_AUD=replace-with-the-app-audience-tag
+CF_ACCESS_EMAIL=owner@example.org
+```
+
+```sh
+docker compose --env-file ~/.musik-admin/access.env -f compose.yaml -f compose.access.yaml up -d --wait editor
+```
+
+Use the same flags for later updates in web mode. This removes the host port
+and disables key login. The editor checks the signed Access token, application
+audience and owner email. Once healthy, route the hostname through the existing
+Cloudflare Tunnel to `http://musik-editor:4382` on `cloudflare-tunnel_default`.
+Preserve the original Host and HTTPS forwarded protocol. Bypass caching on this
+hostname. Verify signed-out visitors cannot reach the editor or its APIs.
+To revert, remove the tunnel route and run `docker compose up -d --wait editor`.
 
 ## Project structure
 

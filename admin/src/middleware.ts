@@ -1,9 +1,11 @@
 import { defineMiddleware } from 'astro:middleware';
+import { createAccessCheck, webHost } from './lib/access.mjs';
 
-// Local phase only. Do not trust a reverse proxy or enable a public origin here.
+const access = process.env.MUSIK_ACCESS === '1' ? createAccessCheck(process.env) : null;
+const origin = access ? 'https://' + webHost : 'http://127.0.0.1:' + (process.env.PORT || '4380');
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, request, session } = context;
-  const origin = 'http://127.0.0.1:' + (process.env.PORT || '4380');
   const api = url.pathname.startsWith('/api/') || url.pathname === '/preview/';
   const login = url.pathname === '/login/';
   const writing = !['GET', 'HEAD'].includes(request.method);
@@ -11,7 +13,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
       (writing && request.headers.get('origin') !== origin)) {
     return new Response('Forbidden', { status: 403 });
   }
-  if (!login && !(await session?.get('owner'))) {
+  // In web mode local keys and session cookies never grant access.
+  if (access) {
+    if (!(await access(request.headers))) return new Response('Forbidden', { status: 403 });
+    if (login) return context.redirect('/', 303);
+    if (url.pathname === '/api/logout/' && request.method === 'POST') {
+      return context.redirect('/cdn-cgi/access/logout', 303);
+    }
+  } else if (!login && !(await session?.get('owner'))) {
     return api ? new Response(null, { status: 401 }) : context.redirect('/login/', 303);
   }
   if (writing && url.pathname !== '/api/images/') {

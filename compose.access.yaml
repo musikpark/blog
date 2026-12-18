@@ -1,0 +1,20 @@
+# Apply together with compose.yaml after creating the owner-only Access app.
+services:
+  editor:
+    environment:
+      MUSIK_ACCESS: "1"
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?Set the team domain}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set the application audience}
+      CF_ACCESS_EMAIL: ${CF_ACCESS_EMAIL:?Set the owner email}
+    ports: !reset []
+    networks:
+      tunnel:
+        aliases: [musik-editor]
+    healthcheck:
+      # The web editor must reject requests without a signed Access assertion.
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:4382/',{headers:{host:'admin.musik.gallery','x-forwarded-proto':'https'}},r=>process.exit(r.statusCode===403?0:1))"]
+
+networks:
+  tunnel:
+    external: true
+    name: cloudflare-tunnel_default
