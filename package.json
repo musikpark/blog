@@ -6,6 +6,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "admin": "npm --prefix admin run build && npm --prefix admin start",
+    "admin:key": "npm --prefix admin run key --silent",
     "dev": "astro dev",
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true, maxRetries: 3 })\"",
     "build": "astro build",

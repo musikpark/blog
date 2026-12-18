@@ -1,0 +1,80 @@
+---
+import Shell from '../layouts/Shell.astro';
+import { galleries, listDocuments } from '../lib/library.mjs';
+const [{ drafts, posts }, regular, minor] = await Promise.all([
+  listDocuments(), galleries('gallery'), galleries('minor-gallery'),
+]);
+const labels = new Map(regular.map(g => [g.id, g.title]));
+const minors = new Map(minor.map(g => [g.id, g.title]));
+const tabs = [
+  ['all', '전체', posts.length + drafts.length],
+  ['post', '게시글', posts.length],
+  ['draft', '초안', drafts.length],
+];
+const rows = [
+  ...drafts.map(draft => ({
+    kind: 'draft', url: '/write/?draft=' + draft.id, meta: draft.meta, slug: draft.slug,
+    date: new Date(Date.parse(draft.savedAt) + 9 * 3600000).toISOString(),
+  })),
+  ...posts.map(post => ({
+    ...post, kind: 'post', url: '/write/?post=' + encodeURIComponent(post.slug),
+    date: String(post.meta.updDate ?? post.meta.pubDate),
+  })),
+];
+---
+<Shell title="게시글 관리">
+  <div class="bar heading">
+    <h1>게시글 관리</h1>
+    <a class="primary" href="/write/">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 1v14M1 8h14"/></svg>
+      새 글 쓰기
+    </a>
+  </div>
+  <div class="filters bar">
+    <div role="group" aria-label="글 상태">
+      {tabs.map(([kind, label, count]) => <button data-filter={kind} aria-pressed={kind === 'all'}>{label} <small>{count}</small></button>)}
+    </div>
+    <label class="search">
+      <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+      <input type="search" placeholder="제목, 슬러그, 갤러리 검색" aria-label="글 검색" />
+    </label>
+  </div>
+  <div class="list">
+    <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span>최근 수정일</span></div>
+    {rows.map(({ kind, url, meta, date, slug }) => (
+      <a class="entry" data-kind={kind} href={url}>
+        <span class="kind">{kind === 'draft' ? '초안' : '게시글'}</span>
+        <div class="summary"><strong>{meta.title || '제목 없음'}</strong><small>{slug || '슬러그 미지정'}</small></div>
+        <div class="tags">
+          {meta.categories?.map((id: string) => <span>{labels.get(id) ?? id}</span>)}
+          {meta.mcategories?.map((id: string) => <span>{minors.get(id) ?? id}ⓜ</span>)}
+        </div>
+        <time datetime={date.slice(0,19)} title={date.slice(0,16).replace('T',' ')}>{date.slice(0,10).replaceAll('-', '.')}</time>
+      </a>
+    ))}
+    <p id="empty" hidden={rows.length > 0}>표시할 글이 없습니다.</p>
+  </div>
+  <p class="note">게시글을 수정하면 원본은 그대로 두고 새 초안으로 저장합니다.</p>
+</Shell>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+  const entries = [...document.querySelectorAll<HTMLElement>('[data-kind]')].map(el => ({
+    el, search: el.textContent.toLowerCase(),
+  }));
+  const search = document.querySelector<HTMLInputElement>('[type="search"]')!;
+  let selected = 'all';
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    for (const { el, search } of entries) {
+      el.hidden = (selected !== 'all' && el.dataset.kind !== selected) || !search.includes(term);
+    }
+    document.getElementById('empty')!.hidden = entries.some(item => !item.el.hidden);
+  }
+  buttons.forEach(button => button.onclick = () => {
+    selected = button.dataset.filter!;
+    buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    filter();
+  });
+  search.oninput = filter;
+</script>

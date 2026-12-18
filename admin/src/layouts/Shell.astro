@@ -1,0 +1,53 @@
+---
+import { Font } from 'astro:assets';
+import { themes } from '../../../src/lib/themes';
+import '../../../src/styles/global.css';
+import '../style.css';
+import Title from '../../../public/brand-title.svg';
+import logo from '../../../public/favicon/favicon-96x96.png';
+
+interface Props { title: string; login?: boolean }
+const { title, login = false } = Astro.props;
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{title} | 무식 갤러리 관리</title>
+    <link rel="icon" href={logo.src} />
+    <Font cssVariable="--font-pretendard" />
+    <script is:inline>
+      try { document.documentElement.dataset.theme = localStorage.getItem('musik.theme') || 'light'; } catch {}
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label="무식 갤러리 관리자 홈">
+          <img src={logo.src} alt="" width="40" height="40" />
+          <Title fill="currentColor" aria-hidden="true" />
+          <span>관리자</span>
+        </a>
+        <div class="tools">
+          <select id="theme" aria-label="표시 테마">
+            {themes.map(theme => <option value={theme.id}>{theme.label}</option>)}
+          </select>
+          {!login && <form method="post" action="/api/logout/"><button>로그아웃</button></form>}
+        </div>
+      </div>
+    </header>
+    <main class="wrap"><slot /></main>
+    <script>
+      import { normalizeTheme } from '../../../src/lib/themes';
+      const select = document.querySelector<HTMLSelectElement>('#theme')!;
+      select.value = normalizeTheme(document.documentElement.dataset.theme);
+      select.onchange = () => {
+        document.documentElement.dataset.theme = select.value;
+        try { localStorage.setItem('musik.theme', select.value); } catch {}
+      };
+      window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    </script>
+  </body>
+</html>

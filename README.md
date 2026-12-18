@@ -15,6 +15,25 @@ The development server URL is printed on startup. The default port is `4321`.
 | `npm run preview` | Preview the production build locally |
 | `npm run deploy` | Build and deploy to the server (requires `.env.deploy`) |
 
+## Local editor
+
+Install the editor once with `npm ci --prefix admin`. From the repository root, run
+`npm run admin:key` to generate or retrieve the local owner's key, then
+`npm run admin` to build and serve the editor at [127.0.0.1:4380](http://127.0.0.1:4380/).
+Keep the key private. Stop the server with Ctrl+C. In-memory sessions expire after
+12 hours or when the process restarts.
+
+The editor reads the blog's `src/content/` and saves private MDX copies under
+`~/.musik-admin/drafts/` after 1.5 seconds of inactivity or on Ctrl/Cmd+S.
+The original posts and public build remain unchanged. The draft's `_draft`
+metadata tracks the intended slug and original file. Drafts can be incomplete.
+
+Use `MUSIK_ADMIN_DATA` to relocate the key and draft directory together, or
+`MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
+public web roots. Run `npm --prefix admin test` for the file storage tests.
+The editor is loopback-only. Keep it off public networks until the private
+subdomain and Cloudflare Access checks are configured.
+
 ## Project structure
 
 ```text
