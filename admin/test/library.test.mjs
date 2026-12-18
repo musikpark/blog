@@ -9,7 +9,7 @@ const root = await mkdtemp(join(tmpdir(), 'musik-library-'));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.MUSIK_ADMIN_DATA = join(root, 'private');
 process.env.MUSIK_CONTENT_DIR = root;
-const { listDocuments, openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
+const { changeTrash, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
 for (const group of ['post', 'gallery', 'minor-gallery']) await mkdir(join(root, group));
 await writeFile(join(root, 'gallery', 'dev.yaml'), 'title: 개발');
 await writeFile(join(root, 'minor-gallery', 'blog.yaml'), 'title: 블로그');
@@ -52,6 +52,51 @@ test('reject duplicate saves, concurrent modifications and stale originals', asy
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
   await assert.rejects(saveDraft({ ...empty(), original: 'first', originalHash: 'old' }), { status: 409 });
+});
+
+test('trash and restore preserve incomplete drafts and reject stale operations', async () => {
+  assert.deepEqual(await listTrash(), []);
+  const input = { ...empty(), body: '<Img' };
+  const { id } = input;
+  const first = await saveDraft(input);
+  const { revision } = await saveDraft({ ...input, revision: first.revision, body: '<Img src=' });
+  const before = await readFile(draftPath(id));
+  assert.throws(() => changeTrash({ action: 'trash', id, revision: first.revision }), { status: 409 });
+  const draft = (await listDocuments()).drafts.find(item => item.id === id);
+  assert.equal(draft.revision, revision);
+  changeTrash({ action: 'trash', id, revision });
+  assert.throws(() => openDraft(id), { status: 404 });
+  await assert.rejects(saveDraft({ ...input, revision }), { status: 409 });
+  assert.ok(!(await listDocuments()).drafts.some(item => item.id === id));
+  const [trashed] = await listTrash();
+  assert.equal(trashed.id, id);
+  assert.throws(() => changeTrash({ ...trashed, action: 'purge', deletedAt: trashed.deletedAt - 1 }), { status: 404 });
+  assert.throws(() => changeTrash({ ...trashed, action: 'purge', revision: first.revision }), { status: 409 });
+  changeTrash({ ...trashed, action: 'restore' });
+  assert.deepEqual(await readFile(draftPath(id)), before);
+  assert.deepEqual(await listTrash(), []);
+  assert.throws(() => changeTrash({ ...trashed, action: 'purge' }), { status: 404 });
+  assert.throws(() => changeTrash({ ...trashed, id: '../first', action: 'trash' }), { status: 400 });
+});
+
+test('restore never overwrites an active draft and purge only deletes the trashed copy', async () => {
+  const post = await openPost('first');
+  const input = { ...empty(), original: 'first', originalHash: post.originalHash, slug: 'first', body: post.body };
+  const uploads = join(root, 'private', 'uploads');
+  await mkdir(uploads);
+  const attachment = join(uploads, 'a.jpg');
+  await writeFile(attachment, 'keep');
+  const { id } = input;
+  const { revision } = await saveDraft(input);
+  changeTrash({ action: 'trash', id, revision });
+  const [trashed] = await listTrash();
+  await saveDraft({ ...input, body: 'new' });
+  assert.throws(() => changeTrash({ ...trashed, action: 'restore' }), { status: 409 });
+  changeTrash({ ...trashed, action: 'purge' });
+  assert.deepEqual(await listTrash(), []);
+  assert.equal(openDraft(id).body, 'new');
+  assert.equal(await readFile(file, 'utf8'), original);
+  assert.equal(await readFile(attachment, 'utf8'), 'keep');
 });
 
 test('reject unknown paths, occupied slugs and invalid gallery references', async () => {

@@ -1,0 +1,59 @@
+<dialog id="draft-dialog" aria-labelledby="draft-heading" aria-describedby="draft-info">
+  <h2 id="draft-heading"></h2>
+  <p id="draft-info" class="note"></p>
+  <p role="alert" hidden></p>
+  <div class="tools">
+    <button autofocus>취소</button>
+    <button class="primary"></button>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('#draft-dialog')!;
+  const heading = dialog.querySelector('h2')!;
+  const info = dialog.querySelector('.note')!;
+  const error = dialog.querySelector<HTMLElement>('[role=alert]')!;
+  const [cancel, submit] = dialog.querySelectorAll('button');
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+
+  document.querySelector('.list')!.addEventListener('click', event => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('button[data-action]');
+    if (!button) return;
+    const row = button.closest<HTMLElement>('[data-id]')!;
+    const { id, revision, deletedAt } = row.dataset;
+    const action = button.dataset.action;
+    const title = row.querySelector('strong')!.textContent;
+    const restore = action === 'restore';
+    const purge = action === 'purge';
+    heading.textContent = restore ? '초안을 복원할까요?' : purge ? '초안을 영구 삭제할까요?' : '초안을 휴지통으로 옮길까요?';
+    info.textContent = '「' + title + '」' + (restore ? ' 초안을 게시글 목록으로 되돌립니다.'
+      : purge ? ' 초안은 삭제 후 복원할 수 없습니다. 게시글 원본과 첨부파일은 유지됩니다.'
+      : ' 초안은 휴지통에서 언제든 복원할 수 있습니다. 게시글 원본과 첨부파일은 유지됩니다.');
+    submit.textContent = restore ? '복원' : purge ? '영구 삭제' : '휴지통으로 이동';
+    submit.className = purge ? 'danger' : 'primary';
+    error.hidden = true;
+    dialog.showModal();
+    submit.onclick = async () => {
+      cancel.disabled = submit.disabled = true;
+      error.hidden = true;
+      try {
+        const response = await fetch('/api/trash/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, id, revision, deletedAt: deletedAt ? Number(deletedAt) : undefined }),
+        });
+        if (response.status === 204 && !response.redirected) {
+          location.replace(restore ? '/?restored=' + id : purge ? '/trash/' : '/?trashed=1');
+          return;
+        }
+        const data = await response.json();
+        error.textContent = data.error || '요청을 처리하지 못했습니다.';
+      } catch {
+        error.textContent = '처리 결과를 확인하지 못했습니다. 목록을 새로고침하세요.';
+      }
+      error.hidden = false;
+      cancel.disabled = submit.disabled = false;
+    };
+  });
+</script>

@@ -28,6 +28,10 @@ The editor reads the blog's `src/content/` and saves private MDX copies under
 The original posts and public build remain unchanged. The draft's `_draft`
 metadata tracks the intended slug and original file. Drafts can be incomplete.
 
+Use **삭제** on a draft in the post list to move it to **휴지통**.
+Trashed drafts stay in `~/.musik-admin/trash/` until you restore or permanently
+delete them individually. Neither action changes existing posts or removes uploads.
+
 Use the image button, paste an image, or drop files into the editor. Choose
 individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
 accepts up to 10 JPEG, PNG, WebP, GIF, or AVIF files at a time (10 MiB each).
@@ -37,6 +41,17 @@ Removing a reference keeps the file. The publication helper copies referenced
 uploads to `src/assets/imgs/` and rewrites their MDX paths to `imgs/...`.
 Private originals remain available to other drafts. Publishing is enabled only
 on the server.
+
+Open **휴지통 → 미사용 이미지 검사** to review unused private uploads on demand.
+The editor checks saved drafts, trashed drafts and post sources, then repeats
+the check before permanently deleting only selected files. New and repeated
+uploads are protected for 24 hours. Save open edits first. Published copies
+under `src/assets/imgs/` are independent and never deleted by this tool.
+
+The **블로그 원본** tab lists possible unused files under `src/assets/imgs/`.
+It checks literal references in the blog's `src/` tree, saved drafts and trash.
+The report is read-only. Dynamic paths may be missed and examples or comments
+can count as references. The editor needs the full blog source tree for this scan.
 
 Right-click a standalone `<Img />`, `<ImgCollage />`, or `<YouTube />` block
 or place the cursor inside it and choose **블록 수정**. Edit expressions and
@@ -103,6 +118,15 @@ keeps the old site and draft. A successful publish saves the source, switches
 nginx to the new site and removes the submitted draft. It does not commit to Git.
 Dates use Japan time. Edits preserve the original publication date and URL.
 Stop using the legacy deploy command on this host.
+
+Open a published original and choose **발행 취소** in the settings panel to
+remove its page and list entries. Open it under **미발행** and choose **발행**
+to restore it. Both actions keep the original file, URL, dates and drafts intact.
+Use a fresh copy of the original if you have already started editing.
+The live release determines which posts the editor includes. An ordinary
+`npm run build` includes all matching source posts, even unpublished ones.
+The collection ignores filenames starting with `_`. The editor also ignores
+these files. Keep work in progress in private drafts.
 
 ### Cloudflare Access
 

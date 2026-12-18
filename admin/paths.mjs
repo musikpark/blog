@@ -6,6 +6,7 @@ export const contentRoot = resolve(process.env.MUSIK_CONTENT_DIR || '../src/cont
 export const privateRoot = resolve(process.env.MUSIK_ADMIN_DATA || join(homedir(), '.musik-admin'));
 export const keyPath = join(privateRoot, 'access-key');
 export const draftsRoot = join(privateRoot, 'drafts');
+export const trashRoot = join(privateRoot, 'trash');
 export const uploadsRoot = join(privateRoot, 'uploads');
 export const imagesRoot = resolve(contentRoot, '../assets/imgs');
 export const releasesRoot = process.env.MUSIK_RELEASES;

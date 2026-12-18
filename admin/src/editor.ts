@@ -8,6 +8,7 @@ import { setupMedia } from './media-editor';
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
 const publishButton = document.querySelector<HTMLButtonElement>('#publish');
+const unpublishButton = document.querySelector<HTMLButtonElement>('#unpublish');
 const status = document.getElementById('status')!;
 const error = document.getElementById('error')!;
 const count = document.getElementById('count')!;
@@ -22,6 +23,8 @@ let publishing = false;
 
 function changed() {
   generation++;
+  if (unpublishButton) unpublishButton.hidden = true;
+  if (publishButton) publishButton.disabled = saving;
   status.textContent = '저장 대기 중';
   saveButton.disabled = saving;
   clearTimeout(timer);
@@ -123,8 +126,8 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
   };
 }
 
-async function save(force = false) {
-  if (saving || (!force && generation === clean)) return;
+async function save() {
+  if (saving || generation === clean) return;
   clearTimeout(timer);
   saving = saveButton.disabled = true;
   if (publishButton) publishButton.disabled = true;
@@ -171,7 +174,26 @@ if (publishButton) {
   const cancel = dialog.querySelector<HTMLButtonElement>('#publish-cancel')!;
   const confirm = dialog.querySelector<HTMLButtonElement>('#publish-confirm')!;
   const state = document.getElementById('publish-state')!;
+  const title = document.getElementById('publish-title')!;
+  const publishTitle = title.textContent;
   const description = state.textContent;
+  const wasLive = publishButton.dataset.live === 'yes';
+  publishButton.disabled = wasLive && !form.dataset.revision;
+  let withdrawing = false;
+  function ask(withdraw: boolean) {
+    withdrawing = withdraw;
+    const slug = withdraw ? form.dataset.original : value('slug').trim();
+    document.getElementById('publish-name')!.textContent = withdraw ? unpublishButton!.dataset.title! : value('title');
+    document.getElementById('publish-address')!.textContent = 'https://musik.gallery/posts/' + slug + '/';
+    title.textContent = withdraw ? '이 글의 발행을 취소할까요?' : publishTitle;
+    state.textContent = withdraw
+      ? '블로그 목록과 본문이 사라지고 기존 주소로도 열 수 없습니다. 원본과 초안은 남아 있어 같은 주소로 다시 발행할 수 있습니다.'
+      : description;
+    cancel.textContent = withdraw ? '돌아가기' : '취소';
+    confirm.textContent = withdraw ? '발행 취소하기' : '발행하기';
+    dialog.showModal();
+  }
+  if (unpublishButton) unpublishButton.onclick = () => ask(true);
   publishButton.onclick = () => {
     const missing = !value('title').trim() ? '제목을 입력하세요.'
       : !value('slug').trim() ? '슬러그를 입력하세요.'
@@ -180,10 +202,7 @@ if (publishButton) {
     error.hidden = !missing;
     error.textContent = missing;
     if (missing) return;
-    document.getElementById('publish-name')!.textContent = value('title');
-    document.getElementById('publish-address')!.textContent = 'https://musik.gallery/posts/' + value('slug').trim() + '/';
-    state.textContent = description;
-    dialog.showModal();
+    ask(false);
   };
   dialog.oncancel = event => { if (publishing) event.preventDefault(); };
   cancel.onclick = () => dialog.close();
@@ -192,28 +211,35 @@ if (publishButton) {
     publishing = cancel.disabled = confirm.disabled = publishButton.disabled = true;
     error.hidden = true;
     try {
-      state.textContent = '초안을 저장하고 있습니다…';
-      if (!form.dataset.revision || generation !== clean) await save(true);
-      if (!error.hidden || !form.dataset.revision || generation !== clean) {
-        throw new Error(error.textContent || '초안을 먼저 저장하세요.');
+      const useOriginal = !!form.dataset.original && !form.dataset.revision && generation === clean;
+      if (!useOriginal) {
+        if (withdrawing) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');
+        state.textContent = '초안을 저장하고 있습니다…';
+        if (generation !== clean) await save();
+        if (!error.hidden || !form.dataset.revision || generation !== clean) {
+          throw new Error(error.textContent || '초안을 먼저 저장하세요.');
+        }
       }
       state.textContent = status.textContent = '블로그를 빌드하고 있습니다…';
-      const { id, revision } = form.dataset;
+      const { id, revision, original, originalHash } = form.dataset;
       const response = await fetch('/api/publish/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, revision }),
+        body: JSON.stringify(useOriginal
+          ? { slug: original, originalHash, visible: !withdrawing }
+          : { id, revision, wasLive }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '발행하지 못했습니다.');
       publishing = false;
-      location.replace('/?published=' + encodeURIComponent(result.slug));
+      location.replace((withdrawing ? '/?unpublished=' : '/?published=') + encodeURIComponent(result.slug));
     } catch (reason) {
       error.textContent = reason instanceof Error && !(reason instanceof SyntaxError) && !(reason instanceof TypeError)
         ? reason.message : '연결이 끊겼습니다. 다시 발행하기 전에 새 탭에서 게시글 목록을 확인하세요.';
       error.hidden = false;
-      status.textContent = '발행 실패';
+      status.textContent = withdrawing ? '발행 취소 실패' : '발행 실패';
       publishing = cancel.disabled = confirm.disabled = publishButton.disabled = false;
       dialog.close();
+      error.scrollIntoView({ block: 'nearest' });
     }
   };
 }

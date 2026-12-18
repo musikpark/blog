@@ -23,8 +23,7 @@ services:
       - ./admin/dist:/workspace/admin/dist:ro
       - ./admin/node_modules:/workspace/admin/node_modules:ro
       - ./node_modules:/workspace/node_modules:ro
-      - ./src/content:/workspace/src/content:ro
-      - ./src/assets/imgs:/workspace/src/assets/imgs:ro
+      - ./src:/workspace/src:ro
       - ${HOME}/.musik-admin:/data
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4382/login/').then(r=>process.exit(r.ok?0:1))"]

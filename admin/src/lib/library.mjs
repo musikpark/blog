@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { contentRoot, draftsRoot } from '../../paths.mjs';
+import { contentRoot, draftsRoot, trashRoot } from '../../paths.mjs';
 
 export class DraftError extends Error {
   constructor(message, status = 400) {
@@ -81,17 +81,64 @@ export function openDraft(id) {
   return draft;
 }
 
-export async function listDocuments() {
-  const entries = await readdir(draftsRoot, { withFileTypes: true }).catch(error => {
+async function listDrafts(dir) {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  const draftFiles = entries.filter(e => e.isFile() && e.name.endsWith('.mdx') && uuid.test(e.name.slice(0, -4)));
-  const drafts = await Promise.all(draftFiles.map(async entry => {
-    const id = entry.name.slice(0, -4);
-    const { meta } = splitDocument(await readFile(draftPath(id), 'utf8'));
-    return { id, slug: meta._draft.slug, savedAt: meta._draft.savedAt, meta };
+  const drafts = await Promise.all(entries.map(async entry => {
+    if (!entry.isFile() || !entry.name.endsWith('.mdx')) return;
+    const parts = entry.name.slice(0, -4).split('.');
+    const [id, timestamp] = parts;
+    if (!uuid.test(id) || parts.length !== (dir === trashRoot ? 2 : 1)) return;
+    if (dir === trashRoot && !/^\d{13}$/.test(timestamp)) return;
+    const source = await readFile(join(dir, entry.name), 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (source === undefined) return; // Moved while the list was loading.
+    const { meta } = splitDocument(source);
+    return { id, slug: meta._draft.slug, savedAt: meta._draft.savedAt, meta,
+      revision: hash(source), deletedAt: Number(timestamp ?? 0) };
   }));
+  return drafts.filter(draft => draft !== undefined);
+}
+
+export async function listTrash() {
+  return (await listDrafts(trashRoot)).sort((a, b) => b.deletedAt - a.deletedAt);
+}
+
+// Keep the revision check and move synchronous, just like saveDraft. The timestamp
+// identifies a particular deletion so an old trash tab cannot purge a later one.
+export function changeTrash({ action, id, revision, deletedAt }) {
+  const active = draftPath(id);
+  const moving = action === 'trash';
+  if (moving) deletedAt = Date.now();
+  if ((!moving && action !== 'restore' && action !== 'purge') ||
+      !Number.isSafeInteger(deletedAt) || !/^\d{13}$/.test(String(deletedAt))) {
+    throw new DraftError('잘못된 휴지통 요청입니다.');
+  }
+  const trashed = join(trashRoot, id + '.' + deletedAt + '.mdx');
+  const source = moving ? active : trashed;
+  const target = moving ? trashed : active;
+  if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
+    throw new DraftError('초안을 찾을 수 없습니다. 목록을 새로고침하세요.', 404);
+  }
+  if (hash(readFileSync(source)) !== revision) {
+    throw new DraftError('초안이 변경됐습니다. 목록을 새로고침하세요.', 409);
+  }
+  if (action === 'purge') {
+    rmSync(source);
+    return;
+  }
+  if (lstatSync(target, { throwIfNoEntry: false })) {
+    throw new DraftError('같은 번호의 초안이 이미 있습니다. 목록을 새로고침하세요.', 409);
+  }
+  mkdirSync(moving ? trashRoot : draftsRoot, { recursive: true, mode: 0o700 });
+  renameSync(source, target);
+}
+
+export async function listDocuments() {
+  const drafts = await listDrafts(draftsRoot);
   const posts = await Promise.all((await originals()).map(async ({ path, slug }) => {
     const { meta } = splitDocument(await readFile(path, 'utf8'));
     return { slug, meta };

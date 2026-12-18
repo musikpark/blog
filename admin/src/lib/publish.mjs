@@ -26,10 +26,19 @@ async function prepareRelease(dir) {
   }
 }
 
+async function postSlugs(dir) {
+  const posts = await readdir(join(dir, 'posts'), { withFileTypes: true }).catch(error => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  return new Set(posts.filter(e => e.isDirectory()).map(e => e.name));
+}
+
 export async function liveSlugs() {
   if (!releasesRoot) return null;
-  const posts = await readdir(join(releasesRoot, 'html/posts'), { withFileTypes: true });
-  return new Set(posts.filter(e => e.isDirectory()).map(e => e.name));
+  const dir = join(releasesRoot, 'html');
+  await stat(join(dir, 'index.html'));
+  return postSlugs(dir);
 }
 
 function checkedDraft(id, revision) {
@@ -48,7 +57,7 @@ function verifySource(draft, path) {
   const info = lstatSync(path, { throwIfNoEntry: false });
   const hash = info?.isFile() && createHash('sha256').update(readFileSync(path)).digest('hex');
   if (draft.original ? hash !== draft.originalHash : info) {
-    throw new DraftError('게시글 원본이 변경됐습니다. 초안을 보관했으니 원본을 다시 확인하세요.', 409);
+    throw new DraftError('게시글 원본이 변경됐습니다. 목록에서 다시 열어 확인하세요.', 409);
   }
 }
 
@@ -66,9 +75,20 @@ export function buildSite(cwd) {
       console.error('Publication build failed:', lines.slice(-3000));
       const message = error.killed ? '빌드 시간 제한을 초과했습니다.' :
         lines.split('\n').filter(line => !/^\s*at /.test(line)).slice(0, 5).join('\n').slice(0, 500);
-      fail(new DraftError('발행하지 못했습니다. MDX 문법과 첨부 파일을 확인하세요.\n' + message, 422));
+      fail(new DraftError('빌드에 실패했습니다. MDX 문법과 첨부 파일을 확인하세요.\n' + message, 422));
     });
   });
+}
+
+function switchSite(slot) {
+  const next = join(releasesRoot, randomUUID());
+  symlinkSync(slot, next);
+  try {
+    renameSync(next, join(releasesRoot, 'html'));
+  } catch (error) {
+    rmSync(next, { force: true });
+    throw error;
+  }
 }
 
 // Only the final replacements run synchronously, so no other editor save can
@@ -78,21 +98,19 @@ function activate(draft, path, source, slot) {
   verifySource(draft, path);
   const temp = path + '.' + randomUUID();
   const previous = temp + '.previous';
-  const next = join(releasesRoot, randomUUID());
   const draftFile = draftPath(draft.id);
   const retired = draftFile + '.published';
   let replaced = false;
   let moved = false;
   try {
     writeFileSync(temp, source, { flag: 'wx', mode: 0o600, flush: true });
-    symlinkSync(slot, next);
     if (draft.original) linkSync(path, previous);
     renameSync(draftFile, retired);
     moved = true;
     if (draft.original) renameSync(temp, path);
     else linkSync(temp, path);
     replaced = true;
-    renameSync(next, join(releasesRoot, 'html'));
+    switchSite(slot);
   } catch (error) {
     if (moved) renameSync(retired, draftFile);
     if (replaced) {
@@ -101,37 +119,50 @@ function activate(draft, path, source, slot) {
     }
     throw error;
   } finally {
-    for (const item of [temp, next]) {
-      try { rmSync(item, { force: true }); } catch (error) { console.error(error); }
-    }
+    try { rmSync(temp, { force: true }); } catch (error) { console.error(error); }
   }
   for (const item of [retired, previous]) {
     try { rmSync(item, { force: true }); } catch (error) { console.error(error); }
   }
 }
 
+export function publish(id, revision, build = buildSite, wasLive = undefined) {
+  return release({ id, revision, wasLive }, build);
+}
+
+// A visibility change rebuilds from the saved original without rewriting it or touching drafts.
+export function setPublished(slug, originalHash, visible, build = buildSite) {
+  return release({ slug, original: slug, originalHash, wasLive: !visible, visible }, build);
+}
+
 let running = false;
-export async function publish(id, revision, build = buildSite) {
+async function release(request, build) {
   if (!releasesRoot) throw new DraftError('서버에서만 발행할 수 있습니다.', 403);
-  if (running) throw new DraftError('다른 글을 발행 중입니다. 잠시 후 다시 시도하세요.', 409);
+  if (running) throw new DraftError('블로그를 빌드 중입니다. 잠시 후 다시 시도하세요.', 409);
   running = true;
   try {
-    const draft = checkedDraft(id, revision);
-    const { slug, original, meta } = draft;
+    const draft = request.id ? checkedDraft(request.id, request.revision) : null;
+    const { slug, original } = draft ?? request;
+    if (!slugPattern.test(slug)) throw new DraftError('슬러그를 확인하세요.');
     const active = await readlink(join(releasesRoot, 'html'));
     if (!['blue', 'green'].includes(active)) throw new Error('Unexpected release root');
     const slot = active === 'blue' ? 'green' : 'blue';
     const live = await liveSlugs();
+    if (request.wasLive !== undefined && request.wasLive !== live.has(slug)) {
+      throw new DraftError('발행 상태가 변경됐습니다. 목록에서 다시 열어 확인하세요.', 409);
+    }
     const posts = await originals();
     const target = posts.find(p => p.slug === slug);
     if (original ? !target : target || live.has(slug)) throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
     const path = target?.path ?? join(contentRoot, 'post', slug + '.mdx');
-    verifySource(draft, path);
+    verifySource(draft ?? request, path);
     const known = new Set(posts.map(post => post.slug));
     for (const name of live) {
       if (!known.has(name)) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
     }
 
+    if (request.visible === false) live.delete(slug);
+    else live.add(slug);
     // Build a clean source snapshot. Keep the expensive font and image caches.
     await mkdir(join(work, 'node_modules'), { recursive: true });
     for (const name of ['src', 'public', 'dist', '.astro']) {
@@ -146,18 +177,24 @@ export async function publish(id, revision, build = buildSite) {
     const staged = file => join(work, relative(root, file));
     await mkdir(staged(join(contentRoot, 'post')), { recursive: true });
     for (const post of posts) {
-      if (post.slug !== slug && live.has(post.slug)) await cp(post.path, staged(post.path));
+      if (live.has(post.slug) && post.slug !== draft?.slug) await cp(post.path, staged(post.path));
     }
-    const body = await publishImages(draft.body, staged(imagesRoot));
-    // The collection expects unquoted wall-clock timestamps in Japan time.
-    const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
-    if (original) meta.updDate = now;
-    else meta.pubDate = now;
-    const source = '---\n' + stringify(meta, { lineWidth: 0 }) + '---\n' + body;
-    await writeFile(staged(path), source);
+    let source;
+    if (draft) {
+      const body = await publishImages(draft.body, staged(imagesRoot));
+      // The collection expects unquoted wall-clock timestamps in Japan time.
+      const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
+      draft.meta[original ? 'updDate' : 'pubDate'] = now;
+      source = '---\n' + stringify(draft.meta, { lineWidth: 0 }) + '---\n' + body;
+      await writeFile(staged(path), source);
+    }
     await build(work);
     const output = join(work, 'dist');
-    for (const name of ['index.html', ...[...live, slug].map(s => 'posts/' + s + '/index.html')]) {
+    const generated = await postSlugs(output);
+    if (generated.size !== live.size || [...generated].some(name => !live.has(name))) {
+      throw new DraftError('빌드된 글 목록이 요청한 발행 상태와 달라 배포를 중지했습니다.', 422);
+    }
+    for (const name of ['index.html', ...[...live].map(s => 'posts/' + s + '/index.html')]) {
       const file = await stat(join(output, name));
       if (!file.isFile() || !file.size) throw new DraftError('빌드 결과에 페이지가 없습니다. ' + name, 422);
     }
@@ -168,10 +205,14 @@ export async function publish(id, revision, build = buildSite) {
     await cp(output, standby, { recursive: true });
     await prepareRelease(standby);
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
-    checkedDraft(id, revision);
-    verifySource(draft, path);
-    await publishImages(draft.body);
-    activate(draft, path, source, slot);
+    verifySource(draft ?? request, path);
+    if (draft) {
+      checkedDraft(draft.id, draft.revision);
+      await publishImages(draft.body);
+      activate(draft, path, source, slot);
+    } else {
+      switchSite(slot);
+    }
     return { slug };
   } finally {
     running = false;

@@ -40,7 +40,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         <button type="button" id="show-preview" aria-haspopup="dialog"
           data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
         <button class:list={{ primary: !releasesRoot }} type="submit" disabled>초안 저장</button>
-        {releasesRoot && <button class="primary" type="button" id="publish" aria-haspopup="dialog">
+        {releasesRoot && <button class="primary" type="button" id="publish" aria-haspopup="dialog" data-live={published ? 'yes' : 'no'} disabled={published && !draft}>
           {published ? '수정 발행' : '발행'}
         </button>}
       </div>
@@ -91,6 +91,10 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <div></div>
         </details>
         <p class="note">초안은 자동 저장됩니다. 발행하기 전까지 블로그에는 반영되지 않습니다.</p>
+        {published && !draft && <div class="post-actions">
+          <a href={'https://musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">글 보기 ↗</a>
+          <button type="button" id="unpublish" aria-haspopup="dialog" data-title={meta.title}>발행 취소</button>
+        </div>}
       </aside>
     </div>
   </form>

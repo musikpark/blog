@@ -18,7 +18,7 @@ async function publicationTests() {
   const releases = process.env.MUSIK_RELEASES = join(root, 'releases');
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
-  const { publish, liveSlugs } = await import('../src/lib/publish.mjs');
+  const { publish, liveSlugs, setPublished } = await import('../src/lib/publish.mjs');
   const { openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
@@ -26,6 +26,7 @@ async function publicationTests() {
   for (const name of ['package.json', 'tsconfig.json', 'astro.config.mjs']) await writeFile(join(root, name), '');
   await mkdir(join(root, 'public'));
   await mkdir(join(releases, 'blue/posts/first'), { recursive: true });
+  await writeFile(join(releases, 'blue/index.html'), 'home');
   await symlink('blue', join(releases, 'html'), 'dir');
   const original = '---\ntitle: 글\ncategories: [dev]\npubDate: 2026-12-13T12:00:00\nimage: ./a.jpg\n---\n본문';
   const file = join(content, 'post/first.mdx');
@@ -39,9 +40,10 @@ async function publicationTests() {
     };
     return { ...input, ...await saveDraft(input) };
   }
-  async function build(dir) {
+  async function build(dir, names = ['first', 'second']) {
     await assert.rejects(readFile(join(dir, 'src/content/post/hidden.mdx')), { code: 'ENOENT' });
-    for (const name of ['first', 'second']) {
+    await mkdir(join(dir, 'dist'), { recursive: true });
+    for (const name of names) {
       await mkdir(join(dir, 'dist/posts', name), { recursive: true });
       await writeFile(join(dir, 'dist/posts', name, 'index.html'), name);
     }
@@ -85,6 +87,32 @@ async function publicationTests() {
     assert.equal(updated.meta.image, './a.jpg');
     assert.ok(updated.meta.updDate);
     assert.equal(await readlink(join(releases, 'html')), 'blue');
+  });
+
+  test('withdrawal and republication keep originals, drafts and dates, including the last post', async () => {
+    const first = await openPost('first');
+    const { originalHash: secondHash } = await openPost('second');
+    const edit = await draft({ ...first, title: '수정 초안' });
+    const hide = buildFn => setPublished('first', first.originalHash, false, buildFn);
+    await assert.rejects(setPublished('first', 'stale', false, build), { status: 409 });
+    await assert.rejects(hide(build), { status: 422 });
+    await assert.rejects(hide(async () => { throw new Error('failed build'); }), /failed build/);
+    assert.equal((await liveSlugs()).size, 2);
+    await hide(async dir => {
+      await assert.rejects(readFile(join(dir, 'src/content/post/first.mdx')), { code: 'ENOENT' });
+      await assert.rejects(publish(edit.id, edit.revision, build), { status: 409 });
+      await build(dir, ['second']);
+    });
+    assert.deepEqual(await liveSlugs(), new Set(['second']));
+    await assert.rejects(hide(build), { status: 409 });
+    await assert.rejects(publish(edit.id, edit.revision, build, true), { status: 409 });
+    await setPublished('second', secondHash, false, dir => build(dir, []));
+    assert.equal((await liveSlugs()).size, 0);
+    await setPublished('first', first.originalHash, true, dir => build(dir, ['first']));
+    await setPublished('second', secondHash, true, build);
+    assert.deepEqual(await openPost('first'), first);
+    assert.equal(openDraft(edit.id).revision, edit.revision);
+    assert.equal((await liveSlugs()).size, 2);
   });
 
   test('source changed during build is not replaced', async () => {

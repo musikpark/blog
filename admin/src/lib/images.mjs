@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
@@ -40,6 +40,8 @@ async function checkImage(bytes) {
 
 // Share in-flight writes across editor tabs, including on Windows where a second rename can fail.
 const pending = new Map();
+export const uploadName = /^[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/;
+export const uploading = name => pending.has(name.split('.')[0]);
 export async function storeImage(bytes) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
   if (!pending.has(hash)) {
@@ -55,7 +57,12 @@ async function save(bytes, hash) {
   const existing = await lstat(target).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
-  if (existing?.isFile() && existing.size === bytes.length) return 'uploads/' + name;
+  if (existing?.isFile() && existing.size === bytes.length) {
+    // A reused upload also needs time to reach the next autosave.
+    const now = new Date();
+    await utimes(target, now, now);
+    return 'uploads/' + name;
+  }
   await mkdir(uploadsRoot, { recursive: true, mode: 0o700 });
   const tmp = join(uploadsRoot, randomUUID() + '.tmp');
   try {
@@ -67,12 +74,25 @@ async function save(bytes, hash) {
   return 'uploads/' + name;
 }
 
-export async function thumbnail(name) {
-  if (!/^[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/.test(name)) return null;
-  const file = join(uploadsRoot, name);
+export const isAvifSequence = bytes => bytes.toString('ascii', 4, 12) === 'ftypavis';
+
+export async function thumbnail(name, asset = false) {
+  if (asset) {
+    if (!/\.(?:avif|webp|png|jpe?g|gif)$/i.test(name)) return null;
+    let dir = imagesRoot;
+    for (const part of name.split('/')) {
+      if (!part || part === '.' || part === '..' || /[\\:\x00-\x1f]|[. ]$/.test(part)) return null;
+      if (!(await lstat(dir)).isDirectory()) return null;
+      dir = join(dir, part);
+    }
+  } else if (!uploadName.test(name)) return null;
+  const file = join(asset ? imagesRoot : uploadsRoot, name);
   const stat = await lstat(file).catch(() => null);
   if (!stat?.isFile() || stat.size > maxImageBytes) return null;
-  return sharp(await readFile(file), limits).autoOrient()
+  const bytes = await readFile(file);
+  // The bundled decoder cannot thumbnail AVIF sequences. Let the browser play them.
+  if (asset && name.toLowerCase().endsWith('.avif') && isAvifSequence(bytes)) return bytes;
+  return sharp(bytes, limits).autoOrient()
     .resize(200, 200, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
 }
 

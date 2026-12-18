@@ -1,0 +1,37 @@
+---
+import Shell from '../layouts/Shell.astro';
+import DraftDialog from '../DraftDialog.astro';
+import { listTrash } from '../lib/library.mjs';
+
+const drafts = await listTrash();
+const format = new Intl.DateTimeFormat('ko-KR', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tokyo',
+});
+---
+<Shell title="휴지통">
+  <div class="bar heading">
+    <h1>휴지통</h1>
+    <div class="tools">
+      <a class="back" href="/">← 게시글 관리</a>
+      <a class="primary" href="/unused-images/">미사용 이미지 검사</a>
+    </div>
+  </div>
+  <p class="note">삭제한 초안은 자동으로 지워지지 않습니다. 영구 삭제해도 게시글 원본과 첨부파일은 유지됩니다.</p>
+  <div class="list">
+    {drafts.map(({ id, meta, slug, revision, deletedAt }) => (
+      <div class="entry trash-entry" data-id={id} data-revision={revision} data-deleted-at={deletedAt}>
+        <div class="summary">
+          <strong>{meta.title || '제목 없음'}</strong>
+          <small>{slug || '슬러그 미지정'}</small>
+        </div>
+        <time datetime={new Date(deletedAt).toISOString()}>{format.format(deletedAt)} 삭제</time>
+        <div class="tools">
+          <button data-action="restore">복원</button>
+          <button class="danger" data-action="purge">영구 삭제</button>
+        </div>
+      </div>
+    ))}
+    {!drafts.length && <p id="empty">휴지통이 비어 있습니다.</p>}
+  </div>
+  <DraftDialog />
+</Shell>
