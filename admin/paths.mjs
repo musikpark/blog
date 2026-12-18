@@ -8,3 +8,4 @@ export const keyPath = join(privateRoot, 'access-key');
 export const draftsRoot = join(privateRoot, 'drafts');
 export const uploadsRoot = join(privateRoot, 'uploads');
 export const imagesRoot = resolve(contentRoot, '../assets/imgs');
+export const releasesRoot = process.env.MUSIK_RELEASES;

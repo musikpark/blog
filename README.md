@@ -13,7 +13,7 @@ The development server URL is printed on startup. The default port is `4321`.
 | `npm run astro -- dev stop` | Stop the development server |
 | `npm run build` | Build the static site into `dist/` |
 | `npm run preview` | Preview the production build locally |
-| `npm run deploy` | Build and deploy to the server (requires `.env.deploy`) |
+| `npm run deploy` | Legacy deployment for hosts without server publishing |
 
 ## Local editor
 
@@ -35,8 +35,8 @@ It stores original bytes under `~/.musik-admin/uploads/` and reuses identical fi
 Expand the attachment list to jump to an image in a saved draft.
 Removing a reference keeps the file. The publication helper copies referenced
 uploads to `src/assets/imgs/` and rewrites their MDX paths to `imgs/...`.
-Private originals remain available to other drafts. The editor has no publish
-button yet.
+Private originals remain available to other drafts. Publishing is enabled only
+on the server.
 
 Right-click a standalone `<Img />`, `<ImgCollage />`, or `<YouTube />` block
 or place the cursor inside it and choose **블록 수정**. Edit expressions and
@@ -75,6 +75,34 @@ Generate the key only once. Forward port 4382 over SSH and use the server's
 `~/.musik-admin/access-key` at [127.0.0.1:4382](http://127.0.0.1:4382/).
 Run `docker compose run --rm --no-deps tools` to build the static blog without
 deploying. Stop the editor before replacing its dependencies or build output.
+
+### Publishing
+
+The Access editor uses the static site's sibling directory `../blog`. To migrate
+an existing Docker deployment once, verify that `../blog/site` matches the live
+site and that there is no existing override or releases folder. Then run
+
+```sh
+mkdir -p ~/.musik-admin/build/node_modules/.astro
+mkdir -m 755 ../blog/releases
+cp -a ../blog/site ../blog/releases/blue
+ln -s blue ../blog/releases/html
+cp deploy/compose.override.yaml ../blog/docker-compose.override.yml
+(cd ../blog && docker compose up -d --no-build web)
+```
+
+Use **발행** or **수정 발행** after checking the title, slug and gallery.
+The editor builds the selected post and the currently live posts with the
+server's current theme, galleries and source files. Other unpublished posts
+and private drafts stay out. Keep one editor instance and flat kebab-case
+post filenames. Use literal MDX props and put code examples in fenced blocks.
+The web build rejects JavaScript expressions, imports and exports.
+
+The two release folders alternate behind the `html` symlink. A failed build
+keeps the old site and draft. A successful publish saves the source, switches
+nginx to the new site and removes the submitted draft. It does not commit to Git.
+Dates use Japan time. Edits preserve the original publication date and URL.
+Stop using the legacy deploy command on this host.
 
 ### Cloudflare Access
 

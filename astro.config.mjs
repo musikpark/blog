@@ -5,6 +5,7 @@ import mdx from '@astrojs/mdx';
 import expressiveCode from 'astro-expressive-code';
 import { unified } from '@astrojs/markdown-remark';
 import { postMarkdown, postCode } from './src/lib/post-markdown.mjs';
+import remarkPublish from './src/lib/remark-publish.mjs';
 import sharedFontCss, { pretendard } from './src/lib/shared-font-css.mjs';
 
 // https://astro.build/config
@@ -19,7 +20,9 @@ export default defineConfig({
     },
   },
   markdown: {
-    processor: unified(postMarkdown),
+    processor: unified(process.env.MUSIK_PUBLISH_BUILD === '1'
+      ? { ...postMarkdown, remarkPlugins: [remarkPublish, ...postMarkdown.remarkPlugins] }
+      : postMarkdown),
   },
   integrations: [
     expressiveCode(postCode),

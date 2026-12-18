@@ -1,5 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
+import { releasesRoot } from '../../paths.mjs';
+import { liveSlugs } from '../lib/publish.mjs';
 import Shell from '../layouts/Shell.astro';
 import { accept } from '../image-options.mjs';
 import MediaDialog from '../MediaDialog.astro';
@@ -19,6 +21,7 @@ const groups = [
   { key: 'mcategories', name: '마이너 갤러리', options: await galleries('minor-gallery') },
 ];
 const meta = doc?.meta ?? {};
+const published = !!doc?.original && (await liveSlugs())?.has(doc.original);
 const postDate = (value?: string) => value && new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+09:00').toJSON();
 const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 쓰기';
 ---
@@ -36,7 +39,10 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
         <button type="button" id="show-preview" aria-haspopup="dialog"
           data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
-        <button class="primary" type="submit" disabled>초안 저장</button>
+        <button class:list={{ primary: !releasesRoot }} type="submit" disabled>초안 저장</button>
+        {releasesRoot && <button class="primary" type="button" id="publish" aria-haspopup="dialog">
+          {published ? '수정 발행' : '발행'}
+        </button>}
       </div>
     </div>
     <p id="error" role="alert" hidden></p>
@@ -68,7 +74,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       </section>
       <aside>
         <h2>게시글 설정</h2>
-        <label>슬러그<input id="slug" value={doc?.slug} placeholder="my-first-post" maxlength="512" spellcheck="false" /></label>
+        <label>슬러그<input id="slug" value={doc?.original || doc?.slug} readonly={!!doc?.original} placeholder="my-first-post" maxlength="200" spellcheck="false" /></label>
         {groups.map(({ key, name, options }) => (
           <div class="picker">
             <span>{name}</span>
@@ -79,16 +85,26 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             </select>
           </div>
         ))}
-        {doc?.original && <p class="note">원본 게시글 <strong>{doc.original}</strong>은 변경되지 않습니다.</p>}
+        {doc?.original && <p class="note">기존 글의 주소는 유지됩니다.</p>}
         <details id="attachments" hidden>
           <summary></summary>
           <div></div>
         </details>
-        <p class="note">초안은 자동 저장되며 블로그에 게시되지 않습니다.</p>
+        <p class="note">초안은 자동 저장됩니다. 발행하기 전까지 블로그에는 반영되지 않습니다.</p>
       </aside>
     </div>
   </form>
   <MediaDialog />
+  {releasesRoot && <dialog id="publish-dialog" aria-labelledby="publish-title">
+    <h2 id="publish-title">{published ? '수정한 내용을 발행할까요?' : '이 글을 발행할까요?'}</h2>
+    <strong id="publish-name"></strong>
+    <p class="note" id="publish-address"></p>
+    <p id="publish-state" role="status">블로그를 다시 빌드합니다. 빌드에 실패하면 초안과 기존 블로그가 유지됩니다.</p>
+    <div class="tools">
+      <button type="button" id="publish-cancel" autofocus>취소</button>
+      <button type="button" class="primary" id="publish-confirm">발행하기</button>
+    </div>
+  </dialog>}
   <dialog id="preview" aria-labelledby="preview-heading">
     <div class="bar">
       <h2 id="preview-heading">미리보기</h2>

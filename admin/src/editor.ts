@@ -7,6 +7,7 @@ import { setupMedia } from './media-editor';
 
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+const publishButton = document.querySelector<HTMLButtonElement>('#publish');
 const status = document.getElementById('status')!;
 const error = document.getElementById('error')!;
 const count = document.getElementById('count')!;
@@ -17,13 +18,14 @@ let timer: number;
 let generation = 0;
 let clean = 0;
 let saving = false;
+let publishing = false;
 
 function changed() {
   generation++;
   status.textContent = '저장 대기 중';
   saveButton.disabled = saving;
   clearTimeout(timer);
-  timer = window.setTimeout(save, 1500);
+  timer = window.setTimeout(() => void save(), 1500);
 }
 
 const editor = new EditorView({
@@ -121,10 +123,11 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
   };
 }
 
-async function save() {
-  if (saving || generation === clean) return;
+async function save(force = false) {
+  if (saving || (!force && generation === clean)) return;
   clearTimeout(timer);
   saving = saveButton.disabled = true;
+  if (publishButton) publishButton.disabled = true;
   const version = generation;
   status.textContent = '저장 중…';
   error.hidden = true;
@@ -155,12 +158,65 @@ async function save() {
     status.textContent = '저장 실패';
   } finally {
     saving = false;
+    if (publishButton) publishButton.disabled = publishing;
     saveButton.disabled = generation === clean;
     if (generation !== version) void save();
   }
 }
 
 form.onsubmit = event => { event.preventDefault(); void save(); };
+
+if (publishButton) {
+  const dialog = document.querySelector<HTMLDialogElement>('#publish-dialog')!;
+  const cancel = dialog.querySelector<HTMLButtonElement>('#publish-cancel')!;
+  const confirm = dialog.querySelector<HTMLButtonElement>('#publish-confirm')!;
+  const state = document.getElementById('publish-state')!;
+  const description = state.textContent;
+  publishButton.onclick = () => {
+    const missing = !value('title').trim() ? '제목을 입력하세요.'
+      : !value('slug').trim() ? '슬러그를 입력하세요.'
+      : !selected.get('categories')?.length ? '일반 갤러리를 하나 이상 선택하세요.'
+      : !editor.state.doc.toString().trim() ? '본문을 입력하세요.' : '';
+    error.hidden = !missing;
+    error.textContent = missing;
+    if (missing) return;
+    document.getElementById('publish-name')!.textContent = value('title');
+    document.getElementById('publish-address')!.textContent = 'https://musik.gallery/posts/' + value('slug').trim() + '/';
+    state.textContent = description;
+    dialog.showModal();
+  };
+  dialog.oncancel = event => { if (publishing) event.preventDefault(); };
+  cancel.onclick = () => dialog.close();
+  confirm.onclick = async () => {
+    if (saving || publishing) return;
+    publishing = cancel.disabled = confirm.disabled = publishButton.disabled = true;
+    error.hidden = true;
+    try {
+      state.textContent = '초안을 저장하고 있습니다…';
+      if (!form.dataset.revision || generation !== clean) await save(true);
+      if (!error.hidden || !form.dataset.revision || generation !== clean) {
+        throw new Error(error.textContent || '초안을 먼저 저장하세요.');
+      }
+      state.textContent = status.textContent = '블로그를 빌드하고 있습니다…';
+      const { id, revision } = form.dataset;
+      const response = await fetch('/api/publish/', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, revision }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || '발행하지 못했습니다.');
+      publishing = false;
+      location.replace('/?published=' + encodeURIComponent(result.slug));
+    } catch (reason) {
+      error.textContent = reason instanceof Error && !(reason instanceof SyntaxError) && !(reason instanceof TypeError)
+        ? reason.message : '연결이 끊겼습니다. 다시 발행하기 전에 새 탭에서 게시글 목록을 확인하세요.';
+      error.hidden = false;
+      status.textContent = '발행 실패';
+      publishing = cancel.disabled = confirm.disabled = publishButton.disabled = false;
+      dialog.close();
+    }
+  };
+}
 
 const preview = document.querySelector<HTMLDialogElement>('#preview')!;
 const show = document.getElementById('show-preview')!;
@@ -225,7 +281,7 @@ window.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('beforeunload', event => {
-  if (generation !== clean) {
+  if (generation !== clean || publishing) {
     event.preventDefault();
     event.returnValue = true;
   }

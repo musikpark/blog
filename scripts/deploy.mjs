@@ -227,6 +227,7 @@ async function main() {
     const prepareRemote = [
       'set -eu',
       `mkdir -p ${shQuote(env.DEPLOY_REMOTE_PATH)}`,
+      `if test -L ${shQuote(env.DEPLOY_REMOTE_PATH + '/releases/html')}; then echo "Server publishing is active. Deploy from the server editor." >&2; exit 1; fi`,
       `test -w ${shQuote(env.DEPLOY_REMOTE_PATH)}`,
     ].join('; ');
 

@@ -1,14 +1,19 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import { galleries, listDocuments } from '../lib/library.mjs';
-const [{ drafts, posts }, regular, minor] = await Promise.all([
-  listDocuments(), galleries('gallery'), galleries('minor-gallery'),
+import { liveSlugs } from '../lib/publish.mjs';
+const [{ drafts, posts }, regular, minor, live] = await Promise.all([
+  listDocuments(), galleries('gallery'), galleries('minor-gallery'), liveSlugs(),
 ]);
+const published = Astro.url.searchParams.get('published');
+const success = published && live?.has(published) && posts.find(post => post.slug === published);
 const labels = new Map(regular.map(g => [g.id, g.title]));
 const minors = new Map(minor.map(g => [g.id, g.title]));
+const count = live ? posts.filter(post => live.has(post.slug)).length : posts.length;
 const tabs = [
   ['all', '전체', posts.length + drafts.length],
-  ['post', '게시글', posts.length],
+  ['post', live ? '발행됨' : '게시글', count],
+  ...(live ? [['unpublished', '미발행', posts.length - count]] : []),
   ['draft', '초안', drafts.length],
 ];
 const rows = [
@@ -17,7 +22,7 @@ const rows = [
     date: new Date(Date.parse(draft.savedAt) + 9 * 3600000).toISOString(),
   })),
   ...posts.map(post => ({
-    ...post, kind: 'post', url: '/write/?post=' + encodeURIComponent(post.slug),
+    ...post, kind: live && !live.has(post.slug) ? 'unpublished' : 'post', url: '/write/?post=' + encodeURIComponent(post.slug),
     date: String(post.meta.updDate ?? post.meta.pubDate),
   })),
 ];
@@ -30,6 +35,10 @@ const rows = [
       새 글 쓰기
     </a>
   </div>
+  {success && <p class="published" role="status">
+    「{success.meta.title}」 발행 완료
+    <a href={'https://musik.gallery/posts/' + success.slug + '/'} target="_blank" rel="noopener noreferrer">블로그에서 보기 ↗</a>
+  </p>}
   <div class="filters bar">
     <div role="group" aria-label="글 상태">
       {tabs.map(([kind, label, count]) => <button data-filter={kind} aria-pressed={kind === 'all'}>{label} <small>{count}</small></button>)}
@@ -43,7 +52,7 @@ const rows = [
     <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span>최근 수정일</span></div>
     {rows.map(({ kind, url, meta, date, slug }) => (
       <a class="entry" data-kind={kind} href={url}>
-        <span class="kind">{kind === 'draft' ? '초안' : '게시글'}</span>
+        <span class="kind">{kind === 'draft' ? '초안' : kind === 'unpublished' ? '미발행' : live ? '발행됨' : '게시글'}</span>
         <div class="summary"><strong>{meta.title || '제목 없음'}</strong><small>{slug || '슬러그 미지정'}</small></div>
         <div class="tags">
           {meta.categories?.map((id: string) => <span>{labels.get(id) ?? id}</span>)}
@@ -54,10 +63,11 @@ const rows = [
     ))}
     <p id="empty" hidden={rows.length > 0}>표시할 글이 없습니다.</p>
   </div>
-  <p class="note">게시글을 수정하면 원본은 그대로 두고 새 초안으로 저장합니다.</p>
+  <p class="note">게시글을 수정하면 새 초안으로 저장됩니다. {live && '미발행 글은 직접 발행할 때까지 블로그에 표시되지 않습니다.'}</p>
 </Shell>
 
 <script>
+  if (document.querySelector('.published')) history.replaceState(null, '', '/');
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
   const entries = [...document.querySelectorAll<HTMLElement>('[data-kind]')].map(el => ({
     el, search: el.textContent.toLowerCase(),

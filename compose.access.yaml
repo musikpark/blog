@@ -3,10 +3,21 @@ services:
   editor:
     environment:
       MUSIK_ACCESS: "1"
+      MUSIK_RELEASES: /releases
       CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?Set the team domain}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set the application audience}
       CF_ACCESS_EMAIL: ${CF_ACCESS_EMAIL:?Set the owner email}
     ports: !reset []
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./src/content/post:/workspace/src/content/post
+      - ./src/assets/imgs:/workspace/src/assets/imgs
+      - ./public:/workspace/public:ro
+      - ./package.json:/workspace/package.json:ro
+      - ./tsconfig.json:/workspace/tsconfig.json:ro
+      - ./astro.config.mjs:/workspace/astro.config.mjs:ro
+      - ${HOME}/.musik-admin/build:/workspace/build
+      - ../blog/releases:/releases
     networks:
       tunnel:
         aliases: [musik-editor]

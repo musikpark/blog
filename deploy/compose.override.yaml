@@ -1,0 +1,5 @@
+# Install beside the existing blog/docker-compose.yml on the publishing host.
+services:
+  web:
+    volumes:
+      - ./releases:/usr/share/nginx:ro

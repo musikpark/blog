@@ -46,7 +46,7 @@ export async function galleries(group) {
   return choices.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
 }
 
-async function originals() {
+export async function originals() {
   const paths = await files(folder, /^[^_].*\.mdx?$/);
   return paths.map(path => ({
     path, slug: relative(folder, path).split(sep).join('/').replace(/\.mdx?$/, ''),
@@ -61,7 +61,7 @@ export async function openPost(slug) {
   return { ...splitDocument(source), slug, original: slug, originalHash: hash(source) };
 }
 
-function draftPath(id) {
+export function draftPath(id) {
   if (!uuid.test(id)) throw new DraftError('잘못된 초안 번호입니다.');
   return join(draftsRoot, id + '.mdx');
 }

@@ -77,14 +77,14 @@ export async function thumbnail(name) {
 }
 
 // Only the publication step may write to the blog. Keep the shared draft originals.
-export async function publishImages(body) {
+export async function publishImages(body, destination = imagesRoot) {
   const references = [...uploadsIn(body)];
   if (!references.length) return body;
   const names = new Set(references.map(ref => ref.name));
   const files = [];
   for (const name of names) {
     const source = join(uploadsRoot, name);
-    const target = join(imagesRoot, name);
+    const target = join(destination, name);
     const stat = await lstat(source).catch(() => null);
     if (!stat?.isFile() || stat.size > maxImageBytes) throw new ImageError('첨부 파일을 확인하세요. ' + name, 404);
     const existing = await lstat(target).catch(error => {
@@ -96,7 +96,7 @@ export async function publishImages(body) {
     }
     if (!existing) files.push({ source, target, name });
   }
-  if (files.length) await mkdir(imagesRoot, { recursive: true });
+  if (files.length) await mkdir(destination, { recursive: true });
   for (const { source, target, name } of files) {
     const bytes = await readFile(source);
     if (!name.startsWith(createHash('sha256').update(bytes).digest('hex').slice(0, 32) + '.')) {
