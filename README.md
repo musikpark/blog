@@ -28,7 +28,22 @@ The editor reads the blog's `src/content/` and saves private MDX copies under
 The original posts and public build remain unchanged. The draft's `_draft`
 metadata tracks the intended slug and original file. Drafts can be incomplete.
 
-Use `MUSIK_ADMIN_DATA` to relocate the key and draft directory together, or
+Use the image button, paste an image, or drop files into the editor. Choose
+individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
+accepts up to 10 JPEG, PNG, WebP, GIF, or AVIF files at a time (10 MiB each).
+It stores original bytes under `~/.musik-admin/uploads/` and reuses identical files.
+Expand the attachment list to jump to an image in a saved draft.
+Removing a reference keeps the file. The publication helper copies referenced
+uploads to `src/assets/imgs/` and rewrites their MDX paths to `imgs/...`.
+Private originals remain available to other drafts. The editor has no publish
+button yet.
+
+Right-click a standalone `<Img />`, `<ImgCollage />`, or `<YouTube />` block
+or place the cursor inside it and choose **블록 수정**. Edit expressions and
+custom markup directly in MDX. **YouTube** accepts a video ID or a share URL.
+**인용** inserts a formatted citation at the cursor.
+
+Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
 public web roots. Run `npm --prefix admin test` for the file storage tests.
 The editor is loopback-only. Keep it off public networks until the private

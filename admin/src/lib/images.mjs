@@ -1,0 +1,113 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { imagesRoot, uploadsRoot } from '../../paths.mjs';
+import { uploadsIn } from '../media.mjs';
+import { formats, maxImageBytes } from '../image-options.mjs';
+
+export class ImageError extends Error {
+  constructor(message, status = 415) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const limits = { limitInputPixels: 50_000_000, failOn: 'error' };
+
+function rasterSignature(bytes) {
+  const head = bytes.toString('latin1', 0, 12);
+  return head.startsWith('\xff\xd8\xff') || head.startsWith('\x89PNG\r\n\x1a\n') ||
+    /^GIF8[79]a/.test(head) || (head.startsWith('RIFF') && head.endsWith('WEBP')) ||
+    head.slice(4) === 'ftypavif' || head.slice(4) === 'ftypavis';
+}
+
+async function checkImage(bytes) {
+  if (bytes.length > maxImageBytes) throw new ImageError('이미지는 한 장에 10MB까지 첨부할 수 있습니다.', 413);
+  if (!rasterSignature(bytes)) throw new ImageError('JPEG, PNG, WebP, GIF, AVIF 이미지를 선택하세요.');
+  try {
+    const image = sharp(bytes, { ...limits, animated: true });
+    const info = await image.metadata();
+    const format = info.format === 'heif' && info.compression === 'av1' ? 'avif' : info.format;
+    if (Object.hasOwn(formats, format) && info.width * info.height <= limits.limitInputPixels) {
+      // Decode the first frame to catch truncated files without changing the original.
+      await sharp(bytes, limits).resize(1, 1).png().toBuffer();
+      return formats[format];
+    }
+  } catch { /* Return a single error for corrupt and unsupported input. */ }
+  throw new ImageError('이미지 형식이나 해상도를 확인하세요. 최대 5천만 화소까지 지원합니다.');
+}
+
+// Share in-flight writes across editor tabs, including on Windows where a second rename can fail.
+const pending = new Map();
+export async function storeImage(bytes) {
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+  if (!pending.has(hash)) {
+    pending.set(hash, save(bytes, hash).finally(() => pending.delete(hash)));
+  }
+  return pending.get(hash);
+}
+
+async function save(bytes, hash) {
+  const ext = await checkImage(bytes);
+  const name = hash + '.' + ext;
+  const target = join(uploadsRoot, name);
+  const existing = await lstat(target).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (existing?.isFile() && existing.size === bytes.length) return 'uploads/' + name;
+  await mkdir(uploadsRoot, { recursive: true, mode: 0o700 });
+  const tmp = join(uploadsRoot, randomUUID() + '.tmp');
+  try {
+    await writeFile(tmp, bytes, { flag: 'wx', mode: 0o600 });
+    await rename(tmp, target);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+  return 'uploads/' + name;
+}
+
+export async function thumbnail(name) {
+  if (!/^[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/.test(name)) return null;
+  const file = join(uploadsRoot, name);
+  const stat = await lstat(file).catch(() => null);
+  if (!stat?.isFile() || stat.size > maxImageBytes) return null;
+  return sharp(await readFile(file), limits).autoOrient()
+    .resize(200, 200, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
+}
+
+// Only the publication step may write to the blog. Keep the shared draft originals.
+export async function publishImages(body) {
+  const references = [...uploadsIn(body)];
+  if (!references.length) return body;
+  const names = new Set(references.map(ref => ref.name));
+  const files = [];
+  for (const name of names) {
+    const source = join(uploadsRoot, name);
+    const target = join(imagesRoot, name);
+    const stat = await lstat(source).catch(() => null);
+    if (!stat?.isFile() || stat.size > maxImageBytes) throw new ImageError('첨부 파일을 확인하세요. ' + name, 404);
+    const existing = await lstat(target).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (existing && (!existing.isFile() || existing.size !== stat.size ||
+        !(await readFile(target)).equals(await readFile(source)))) {
+      throw new ImageError('같은 이름의 다른 이미지가 있습니다. ' + name, 409);
+    }
+    if (!existing) files.push({ source, target, name });
+  }
+  if (files.length) await mkdir(imagesRoot, { recursive: true });
+  for (const { source, target, name } of files) {
+    const bytes = await readFile(source);
+    if (!name.startsWith(createHash('sha256').update(bytes).digest('hex').slice(0, 32) + '.')) {
+      throw new ImageError('첨부 파일이 변경됐습니다. ' + name, 409);
+    }
+    await writeFile(target, bytes, { flag: 'wx' });
+  }
+  let result = '', last = 0;
+  for (const { from, to, name } of references) {
+    result += body.slice(last, from) + 'imgs/' + name;
+    last = to;
+  }
+  return result + body.slice(last);
+}

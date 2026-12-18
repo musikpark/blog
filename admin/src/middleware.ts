@@ -14,6 +14,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!login && !(await session?.get('owner'))) {
     return api ? new Response(null, { status: 401 }) : context.redirect('/login/', 303);
   }
+  if (writing && url.pathname !== '/api/images/') {
+    const length = request.headers.get('content-length');
+    if (!length) return new Response(null, { status: 411 });
+    if (Number(length) > 2 * 1024 * 1024) return new Response(null, { status: 413 });
+  }
   const response = await next();
   response.headers.set('Cache-Control', 'no-store');
   response.headers.set('X-Robots-Tag', 'noindex, nofollow');

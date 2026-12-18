@@ -78,6 +78,41 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 .toolbar { display: flex; flex-wrap: wrap; gap: 3px; }
 .toolbar button { border: 0; background: none; min-width: 32px; justify-content: center; padding: 6px 8px; font-weight: 550; }
 .toolbar button:hover { background: var(--color-selected); color: var(--color-link); }
+#insert-images { gap: 5px; }
+#media-tip { margin: 8px 16px; }
+#media-dialog {
+  width: min(460px, calc(100% - 28px));
+  max-height: 90dvh;
+  margin: auto;
+  padding: 22px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-accent-border);
+  border-radius: 4px;
+  overscroll-behavior: contain;
+}
+#media-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+#media-dialog form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#media-dialog .note { margin: -10px 0 0; font-size: 13px; }
+#media-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+#media-dialog input, #media-dialog select { width: 100%; font-weight: 400; }
+#media-dialog .tools { justify-content: flex-end; gap: 8px; }
+#media-dialog .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#media-dialog details > :not(summary) { margin-top: 12px; }
+#media-dialog summary { cursor: pointer; font-size: 14px; color: var(--color-link); }
+#media-dialog .check { display: flex; align-items: center; align-self: end; min-height: 38px; }
+#media-dialog .check input { width: auto; }
+#media-dialog output { padding: 10px; overflow-wrap: anywhere; background: var(--color-surface-muted); }
+#citation-panel label:last-child, #image-list img[hidden] + label { grid-column: 1 / -1; }
+#image-list { display: grid; gap: 12px; max-height: 32dvh; overflow-y: auto; padding: 4px; margin: -4px; }
+#image-list:empty { display: none; }
+#image-list > div { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 12px; align-items: center; }
+#image-list img { width: 76px; height: 76px; object-fit: contain; background: var(--color-surface-muted); }
+#attachments summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+#attachments > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-top: 10px; }
+#attachments button { padding: 2px; aspect-ratio: 1; overflow: hidden; }
+#attachments img { width: 100%; height: 100%; object-fit: contain; font-size: 11px; }
 [data-format=italic] { font-style: italic; }
 [data-format=strike] { text-decoration: line-through; }
 [data-format=bold] { font-weight: 850 !important; }

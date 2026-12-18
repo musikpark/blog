@@ -1,10 +1,11 @@
 import { defineConfig, sessionDrivers } from 'astro/config';
 import node from '@astrojs/node';
+import { maxImageBytes } from './src/image-options.mjs';
 import { pretendard } from '../src/lib/shared-font-css.mjs';
 
 export default defineConfig({
   output: 'server',
-  adapter: node({ mode: 'standalone', bodySizeLimit: 2 * 1024 * 1024 }),
+  adapter: node({ mode: 'standalone', bodySizeLimit: maxImageBytes }),
   server: { host: '127.0.0.1', port: 4380 },
   security: { allowedDomains: [{ hostname: '127.0.0.1', protocol: 'http' }] },
   session: {

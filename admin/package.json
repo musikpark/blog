@@ -17,6 +17,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "astro": "^7.5.0",
+    "sharp": "^0.35.6",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

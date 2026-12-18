@@ -1,6 +1,8 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Shell from '../layouts/Shell.astro';
+import { accept } from '../image-options.mjs';
+import MediaDialog from '../MediaDialog.astro';
 import { galleries, openDraft, openPost, DraftError } from '../lib/library.mjs';
 const params = Astro.url.searchParams;
 const draft = params.get('draft');
@@ -47,7 +49,17 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           ].map(([id, text, name]) => (
             <button type="button" data-format={id} title={name} aria-label={name}>{text}</button>
           ))}
+          <button type="button" id="insert-images" title="이미지 선택 · 본문에 붙여넣기 또는 끌어놓기">
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="m3 15 4-4 3 3 4-6 4 6"/>
+            </svg>이미지
+          </button>
+          <button type="button" id="insert-video">YouTube</button>
+          <button type="button" id="insert-citation" title="참고 문헌 서식으로 인용 삽입">인용</button>
+          <button type="button" id="edit-media" title="이미지 또는 YouTube 블록에 커서를 두고 수정">블록 수정</button>
+          <input type="file" id="image-files" accept={accept} multiple hidden />
         </div>
+        <p class="note" id="media-tip" hidden>수정할 Img, ImgCollage, YouTube 안에 커서를 놓으세요. 변수나 계산식은 본문에서 직접 수정하세요.</p>
         <div id="editor" data-body={doc?.body ?? ''}></div>
         <div class="bar footer"><span>MDX</span><span id="count"></span></div>
       </section>
@@ -65,10 +77,15 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           </div>
         ))}
         {doc?.original && <p class="note">원본 게시글 <strong>{doc.original}</strong>은 변경되지 않습니다.</p>}
+        <details id="attachments" hidden>
+          <summary></summary>
+          <div></div>
+        </details>
         <p class="note">초안은 자동 저장되며 블로그에 게시되지 않습니다.</p>
       </aside>
     </div>
   </form>
+  <MediaDialog />
   <script>
     import '../editor';
   </script>

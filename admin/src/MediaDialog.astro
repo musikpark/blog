@@ -1,0 +1,76 @@
+---
+import { maxFiles, maxImageBytes } from './image-options.mjs';
+import { borders } from './media.mjs';
+
+const citation = [
+  ['작성자', '김하늘'], ['제목', '도시의 기억'], ['게재지', '문화연구'],
+  ['추가 정보', '제12권 제3호'], ['쪽수', '15-28'], ['날짜', 'YYYY-MM-DD'], ['기타 설명', '인터뷰 자료 참고'],
+];
+---
+<dialog id="media-dialog" aria-labelledby="media-heading">
+  <form>
+    <h2 id="media-heading"></h2>
+    <section id="image-panel" hidden>
+      <p class="note">JPEG · PNG · WebP · GIF · AVIF　한 장당 {maxImageBytes / 1024 ** 2}MB, 최대 {maxFiles}장</p>
+      <div id="image-list"></div>
+      <label hidden>배치
+        <select id="image-layout">
+          <option value="single">한 장씩 삽입</option>
+          <option value="2">이미지 모음 · 2열</option>
+          <option value="3">이미지 모음 · 3열</option>
+          <option value="carousel">이미지 모음 · 슬라이드</option>
+        </select>
+      </label>
+    </section>
+    <section id="video-panel" hidden>
+      <label>주소 또는 ID<input name="id" placeholder="YouTube 공유 주소 또는 동영상 ID" /></label>
+      <div class="pair">
+        <label>시작 (초)<input name="start" type="number" min="0" placeholder="처음부터" /></label>
+        <label>종료 (초)<input name="end" type="number" min="1" placeholder="영상 끝까지" /></label>
+      </div>
+    </section>
+    <section id="citation-panel" hidden>
+      <div class="pair">
+        {citation.map(([label, hint]) => <label>{label}<input placeholder={hint} /></label>)}
+      </div>
+      <output class="note"></output>
+    </section>
+    <div class="pair" id="dimensions">
+      <label>너비 (px)<input name="width" type="number" min="1" placeholder="자동" /></label>
+      <label>정렬<select name="align">
+        <option value="">왼쪽</option><option value="center">가운데</option><option value="right">오른쪽</option>
+      </select></label>
+    </div>
+    <label>캡션<input name="caption" id="image-caption" placeholder="아래에 표시할 설명" /></label>
+    <label>출처<input name="source" id="image-source" placeholder="텍스트 또는 마크다운 링크" /></label>
+    <details id="appearance">
+      <summary>테두리 및 추가 설정</summary>
+      <div class="pair">
+        <label>테두리<select name="border">
+          {borders.map(([key, title]) => <option value={key}>{title}</option>)}
+        </select></label>
+        <label>원본 다운로드<select name="download">
+          <option value="true">포함</option><option value="false">제외</option>
+        </select></label>
+      </div>
+      <div id="single-options" class="pair">
+        <label>높이 (px)<input name="height" type="number" min="1" placeholder="자동" /></label>
+        <label>변환 품질<input name="quality" type="number" min="1" max="100" placeholder="60" /></label>
+        <label>글 감싸기<select name="float">
+          <option value="">사용 안 함</option><option value="left">왼쪽 배치</option><option value="right">오른쪽 배치</option>
+        </select></label>
+        <label>불러오기<select name="loading">
+          <option value="">지연 로딩</option><option value="eager">즉시 로딩</option>
+        </select></label>
+        <label>sizes<input name="sizes" placeholder="자동" /></label>
+        <label class="check"><input name="spoiler" type="checkbox" />스포일러</label>
+      </div>
+      <label id="group-label">모음 이름<input name="label" placeholder="화면 낭독기용 이름" /></label>
+    </details>
+    <p role="alert" hidden></p>
+    <div class="tools">
+      <button type="button">취소</button>
+      <button class="primary" type="submit">본문에 삽입</button>
+    </div>
+  </form>
+</dialog>

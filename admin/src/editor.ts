@@ -3,6 +3,7 @@ import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { setupMedia } from './media-editor';
 
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -44,6 +45,7 @@ const editor = new EditorView({
   }),
 });
 delete container.dataset.body;
+const refreshAttachments = setupMedia(editor);
 count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
 for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.oninput = changed;
 
@@ -140,6 +142,7 @@ async function save() {
     if (!response.ok) throw new Error(data.error || '저장하지 못했습니다.');
     form.dataset.revision = data.revision;
     clean = version;
+    if (generation === version) refreshAttachments();
     if (!location.search.startsWith('?draft=')) {
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
       document.querySelector('h1')!.textContent = '초안 편집';
