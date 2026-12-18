@@ -1,10 +1,9 @@
 import type { ImageMetadata } from 'astro';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import remarkCjkFriendly from 'remark-cjk-friendly';
-import remarkBreaks from 'remark-breaks';
-import rehypePostLinks from './rehype-post-links.mjs';
+import { imageMarkdown } from './post-markdown.mjs';
 
 export const imageBorders = ['thin', 'thick', 'double', 'dashed', 'frame'] as const;
+export type PreviewText = (text?: string) => Promise<string>;
 
 export interface PostImage {
   src: ImageMetadata | string;
@@ -74,10 +73,6 @@ export async function resolvePostImage(src: PostImage['src']) {
 let markdown: ReturnType<typeof createMarkdownProcessor> | undefined;
 export async function renderImageText(text?: string) {
   if (!text?.trim()) return '';
-  markdown ??= createMarkdownProcessor({
-    syntaxHighlight: false,
-    remarkPlugins: [remarkCjkFriendly, remarkBreaks],
-    rehypePlugins: [rehypePostLinks],
-  });
+  markdown ??= createMarkdownProcessor(imageMarkdown);
   return (await (await markdown).render(text)).code;
 }

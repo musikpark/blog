@@ -1,13 +1,14 @@
 ---
-import { renderImageText } from '../../lib/post-images';
+import { renderImageText, type PreviewText } from '../../lib/post-images';
 
 interface Props {
   source: string;
+  previewText?: PreviewText;
   label?: string;
 }
 
 const { source, label = '이미지 출처 정보' } = Astro.props;
-const sourceHtml = await renderImageText(source);
+const sourceHtml = await (Astro.props.previewText ?? renderImageText)(source);
 ---
 
 <details class="post-image-source">

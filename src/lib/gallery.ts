@@ -112,11 +112,11 @@ export function createGalleryPaths(galleries: GalleryEntry[], posts: BlogPost[],
     const totalPages = Math.max(1, Math.ceil(galleryPosts.length / GALLERY_POSTS_PER_PAGE));
     return Array.from({ length: totalPages }, (_, index) => {
       const page = index + 1;
-      const props: GalleryPageProps = {
+      const props = {
         gallery, ...getPostListPage(galleryPosts, page, GALLERY_POSTS_PER_PAGE),
         compactPage: getPostListPage(galleryPosts, page, COMPACT_GALLERY_POSTS_PER_PAGE),
         randomPosts: candidates.slice(0, count), postCount: galleryPosts.length,
-      };
+      } satisfies GalleryPageProps;
       return (page === 1 ? [undefined, '1'] : [String(page)])
         .map((page) => ({ params: { category: gallery.id, page }, props }));
     }).flat();

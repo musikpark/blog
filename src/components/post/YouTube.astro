@@ -1,9 +1,10 @@
 ---
-import { renderImageText } from '../../lib/post-images';
+import { renderImageText, type PreviewText } from '../../lib/post-images';
 import { youtubePoster } from '../../lib/youtube-poster';
 
 interface Props {
   id: string;
+  previewText?: PreviewText;
   width?: number;
   align?: 'left' | 'center' | 'right';
   start?: number;
@@ -21,7 +22,10 @@ if (!Number.isSafeInteger(width) || width < 200 || !['left', 'center', 'right'].
 if (!Number.isSafeInteger(start) || start < 0 || (end !== undefined && (!Number.isSafeInteger(end) || end <= start))) {
   throw new Error('<YouTube>: use whole seconds with 0 <= start < end.');
 }
-const [poster, captionHtml] = await Promise.all([youtubePoster(id), renderImageText(caption)]);
+const { previewText } = Astro.props;
+const [poster, captionHtml] = await Promise.all([
+  previewText ? undefined : youtubePoster(id), (previewText ?? renderImageText)(caption),
+]);
 const params = new URLSearchParams({ autoplay: '1', playsinline: '1' });
 if (start) params.set('start', String(start));
 if (end) params.set('end', String(end));

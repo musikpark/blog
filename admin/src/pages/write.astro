@@ -19,6 +19,7 @@ const groups = [
   { key: 'mcategories', name: '마이너 갤러리', options: await galleries('minor-gallery') },
 ];
 const meta = doc?.meta ?? {};
+const postDate = (value?: string) => value && new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+09:00').toJSON();
 const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 쓰기';
 ---
 <Shell title={heading}>
@@ -33,6 +34,8 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       </div>
       <div class="tools">
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
+        <button type="button" id="show-preview" aria-haspopup="dialog"
+          data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
         <button class="primary" type="submit" disabled>초안 저장</button>
       </div>
     </div>
@@ -86,6 +89,24 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     </div>
   </form>
   <MediaDialog />
+  <dialog id="preview" aria-labelledby="preview-heading">
+    <div class="bar">
+      <h2 id="preview-heading">미리보기</h2>
+      <div class="tools">
+        <div role="group" aria-label="화면 너비">
+          <button type="button" aria-pressed="true" data-width="auto">기본</button>
+          <button type="button" aria-pressed="false" data-width="mobile">모바일</button>
+        </div>
+        <button class="primary" type="button" id="close-preview">편집으로</button>
+      </div>
+    </div>
+    <div id="preview-area">
+      <p role="status">미리보기를 불러오는 중…</p>
+    </div>
+    <form method="post" action="/preview/" enctype="multipart/form-data" target="post-preview" hidden>
+      <input type="hidden" name="snapshot" />
+    </form>
+  </dialog>
   <script>
     import '../editor';
   </script>

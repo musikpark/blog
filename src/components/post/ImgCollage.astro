@@ -1,10 +1,11 @@
 ---
 import Img from './Img.astro';
 import ImageSource from './ImageSource.astro';
-import { renderImageText, resolvePostImage, type PostImage } from '../../lib/post-images';
+import { renderImageText, resolvePostImage, type PostImage, type PreviewText } from '../../lib/post-images';
 
 interface Props extends Pick<PostImage, 'border' | 'download' | 'caption' | 'source'> {
   images: PostImage[];
+  previewText?: PreviewText;
   mode?: 'mosaic' | 'carousel';
   columns?: 2 | 3;
   label?: string;
@@ -16,7 +17,8 @@ const carousel = mode === 'carousel';
 const resolvedImages = await Promise.all(images.map(async (image) => ({
   border, download, ...image, src: await resolvePostImage(image.src),
 })));
-const captionHtml = await renderImageText(caption);
+const { previewText } = Astro.props;
+const captionHtml = await (previewText ?? renderImageText)(caption);
 const dimensions = resolvedImages.map((image) => {
   const width = typeof image.src === 'string' ? image.width : image.src.width;
   const height = typeof image.src === 'string' ? image.height : image.src.height;
@@ -40,7 +42,7 @@ const imageSizes = carousel
     {resolvedImages.map((image, index) => (
       <div class="collage-item" role={carousel ? 'group' : undefined}
         aria-label={carousel ? `${index + 1} / ${images.length}` : undefined}>
-        <Img {...image} sizes={imageSizes} />
+        <Img {...image} sizes={imageSizes} previewText={previewText} />
       </div>
     ))}
   </div>
@@ -60,7 +62,7 @@ const imageSizes = carousel
       </button>
     </div>
   )}
-  {source?.trim() && <ImageSource source={source} label="이미지 모음 출처 정보" />}
+  {source?.trim() && <ImageSource source={source} previewText={previewText} label="이미지 모음 출처 정보" />}
   {captionHtml && <div class="post-image-caption" set:html={captionHtml} />}
 </img-collage>
 
@@ -105,7 +107,7 @@ const imageSizes = carousel
         moveTo(event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
           current + (event.key === 'ArrowRight' ? 1 : -1));
       }, { signal: controller.signal });
-      if ('onscrollend' in track) {
+      if (Reflect.has(track, 'onscrollend')) {
         track.addEventListener('scrollend', update, { signal: controller.signal });
       } else {
         track.addEventListener('scroll', () => {

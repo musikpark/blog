@@ -1,0 +1,83 @@
+---
+import { Font } from 'astro:assets';
+import { z } from 'astro/zod';
+import '../../../src/styles/global.css';
+import PostArticle from '../../../src/components/post/PostArticle.astro';
+import TableOfContents from '../../../src/components/TableOfContents.astro';
+import Img from '../../../src/components/post/Img.astro';
+import ImgCollage from '../../../src/components/post/ImgCollage.astro';
+import ImageLightbox from '../../../src/components/post/ImageLightbox.astro';
+import YouTube from '../../../src/components/post/YouTube.astro';
+import { normalizeTheme } from '../../../src/lib/themes';
+import { renderPreview, previewText } from '../lib/preview.mjs';
+
+if (Astro.request.method !== 'POST') return new Response(null, { status: 405 });
+const data = await Astro.request.formData().catch(() => null);
+let input: unknown;
+try { input = JSON.parse(String(data?.get('snapshot'))); }
+catch { return new Response('잘못된 미리보기 요청입니다.', { status: 400 }); }
+const date = z.string().datetime().transform(value => new Date(value));
+const snapshot = z.object({
+  title: z.string().max(512), description: z.string().max(10000), body: z.string().max(500000),
+  pubDate: date, updDate: date.optional(), theme: z.string(),
+  categories: z.array(z.object({ title: z.string(), minor: z.boolean() })).max(400),
+}).safeParse(input);
+if (!snapshot.success) return new Response('미리보기 내용을 확인하세요.', { status: 400 });
+const { title, description, pubDate, updDate, categories, body, theme } = snapshot.data;
+const result = await renderPreview(body).catch(() => null);
+const headings = result?.headings ?? [];
+const hasImages = result?.sections.some(({ block }) => block?.kind?.startsWith('Img'));
+---
+<!doctype html>
+<html lang="ko" data-theme={normalizeTheme(theme)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title || '제목 없음'} | 미리보기</title>
+    <Font cssVariable="--font-pretendard" />
+  </head>
+  <body>
+    <main>
+      <div class="toc-left"><TableOfContents title={title} headings={headings} /></div>
+      <article>
+        <PostArticle title={title || '제목 없음'} description={description} pubDate={pubDate} updDate={updDate}
+          categories={categories.map(category => ({ ...category, href: '#post-title' }))}>
+          {!result && <p class="warning">미리보기를 만들지 못했습니다. 본문의 문법을 확인하세요.</p>}
+          {result?.sections.map(({ html, block }) => (
+            <>
+              <Fragment set:html={html} />
+              {block?.kind === 'Img' && <Img {...block.props} previewText={previewText} />}
+              {block?.kind === 'ImgCollage' && <ImgCollage {...block.props} images={block.images} previewText={previewText} />}
+              {block?.kind === 'YouTube' && <YouTube {...block.props} previewText={previewText} />}
+              {block?.warning && <p class="warning">{block.warning}</p>}
+            </>
+          ))}
+        </PostArticle>
+        {hasImages && <ImageLightbox />}
+      </article>
+      <div class="toc-mobile"><TableOfContents title={title} headings={headings} compact /></div>
+    </main>
+  </body>
+</html>
+<script>
+  // Stay in the preview when following a blog link. Only explicit external clicks open a tab.
+  document.addEventListener('click', event => {
+    const link = event.target instanceof Element && event.target.closest('a');
+    if (link && !link.getAttribute('href')?.startsWith('#') && link.target !== '_blank') event.preventDefault();
+  });
+</script>
+<style>
+  main { position: relative; width: min(100%, var(--layout-max-width)); margin: 0 auto; }
+  article { margin-inline: auto; padding: 12px 12px 80px; min-width: 0; }
+  @media (min-width: 768px) { article { width: calc(100% - 272px); } }
+  @media (min-width: 992px) { article { width: calc(100% - 312px); } }
+  .toc-mobile { position: fixed; right: 12px; bottom: 12px; z-index: 4; }
+  .toc-left { display: none; }
+  @media (min-width: 1460px) {
+    main { display: grid; grid-template-columns: 156px minmax(0, 1fr) 156px; }
+    article { width: 100%; }
+    .toc-left { display: block; position: sticky; align-self: start; top: 1rem; }
+  }
+  .warning { padding: 12px; color: var(--color-danger); background: var(--color-surface-muted); }
+  :global(.expressive-code .copy) { display: none; }
+</style>

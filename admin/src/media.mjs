@@ -229,10 +229,17 @@ export function mediaAt(text, pos) {
   if (block && pos <= block.to) return block;
 }
 
-export function* uploadsIn(text) {
+export function* mediaBlocks(text) {
   for (const from of mediaStarts(text)) {
     const block = readBlock(text, from);
-    if (!block) continue;
+    if (block) yield block;
+    else yield { kind: "invalid", from, to: from + 1 };
+  }
+}
+
+export function* uploadsIn(text) {
+  for (const block of mediaBlocks(text)) {
+    if (block.kind === "invalid") continue;
     for (const source of block.sources) {
       const match = /^uploads\/([a-f0-9]{32}\.(?:jpg|png|webp|gif|avif))$/.exec(source.src);
       if (match) yield { ...source, name: match[1] };

@@ -1,0 +1,579 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  pubDate: Date;
+  updDate?: Date;
+  categories: { title: string; href: string; minor: boolean }[];
+}
+
+const { title, description, pubDate, updDate, categories } = Astro.props;
+function formatPostDate(date: Date, showTime = true) {
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: showTime ? '2-digit' : undefined,
+    minute: showTime ? '2-digit' : undefined,
+    hourCycle: 'h23',
+    timeZone: 'Asia/Tokyo',
+  }).format(date);
+}
+
+const formattedPubDate = formatPostDate(pubDate, !updDate);
+---
+
+<header class="post-header">
+  <h1 id="post-title">{title}</h1>
+  <p class="post-description">{description}</p>
+  {categories.length > 0 && <nav class="post-categories" aria-label="속한 갤러리">
+    <ul role="list">
+      {categories.map(({ href, title, minor }) => (
+        <li>
+          <a href={href}>#{title}{minor && <span aria-label="마이너">ⓜ</span>}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>}
+  <p class="post-dates">
+    <time datetime={pubDate.toISOString()}>{formattedPubDate}</time>
+    {updDate && <span>&nbsp;(갱신: <time datetime={updDate.toISOString()}>{formatPostDate(updDate)}</time>)</span>}
+  </p>
+</header>
+<div class="post-content"><slot /></div>
+<dialog id="footnote-dialog" aria-labelledby="footnote-dialog-title">
+  <h2 id="footnote-dialog-title" class="visually-hidden">비고</h2>
+  <div class="post-content footnote-dialog-body" tabindex="-1" autofocus></div>
+  <form method="dialog" class="footnote-dialog-footer">
+    <button type="submit">닫기</button>
+  </form>
+</dialog>
+
+<script>
+  function revealFootnotes(hash: string, scroll = false) {
+    if (!hash || hash === '#') return;
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+    const target = document.getElementById(id);
+    const panel = target?.closest<HTMLDetailsElement>('.footnotes details');
+    if (!panel) return;
+    panel.open = true;
+    if (scroll) target!.scrollIntoView();
+  }
+
+  let footnoteOpener: HTMLAnchorElement | null = null;
+  let backdropPointerDown = false;
+
+  function outsideDialog(event: MouseEvent, dialog: HTMLDialogElement) {
+    const rect = dialog.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom;
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    const dialog = event.target instanceof HTMLDialogElement && event.target.id === 'footnote-dialog'
+      ? event.target : null;
+    backdropPointerDown = !!dialog?.open && event.target === dialog && outsideDialog(event, dialog);
+  });
+
+  // Keep anchor URLs as a fallback and for modified clicks / direct links.
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || event.button !== 0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!link && !(event.target instanceof HTMLDialogElement && event.target.id === 'footnote-dialog')) return;
+    const dialog = document.querySelector<HTMLDialogElement>('#footnote-dialog');
+    if (dialog?.open && event.target === dialog && backdropPointerDown && outsideDialog(event, dialog)) {
+      dialog.close();
+      return;
+    }
+    if (link?.hasAttribute('data-footnote-ref') && dialog) {
+      let id: string;
+      try { id = decodeURIComponent(link.hash.slice(1)); }
+      catch { return; }
+      const item = document.getElementById(id);
+      const content = item?.closest('.footnotes') && item.querySelector<HTMLElement>('.footnote-content');
+      const body = dialog.querySelector<HTMLElement>('.footnote-dialog-body');
+      if (content && body) {
+        event.preventDefault();
+        const copy = content.cloneNode(true) as HTMLElement;
+        // The original reference list remains in the page; never duplicate its IDs.
+        copy.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+        body.replaceChildren(...copy.childNodes);
+        dialog.querySelector('#footnote-dialog-title')!.textContent = `비고 ${link.textContent?.trim() ?? ''}`;
+        if (!dialog.open) {
+          footnoteOpener = link;
+          dialog.showModal();
+        }
+        body.scrollTop = 0;
+        body.focus({ preventScroll: true });
+        return;
+      }
+    }
+    // Other same-page links inside a note should navigate normally after closing.
+    if (link && dialog?.contains(link)) dialog.close();
+    if (link) revealFootnotes(link.hash);
+  });
+  document.addEventListener('close', (event) => {
+    if (!(event.target instanceof HTMLDialogElement) || event.target.id !== 'footnote-dialog') return;
+    event.target.querySelector('.footnote-dialog-body')?.replaceChildren();
+    if (footnoteOpener?.isConnected) footnoteOpener.focus({ preventScroll: true });
+    footnoteOpener = null;
+    backdropPointerDown = false;
+  }, true);
+  const revealLinkedFootnote = () => revealFootnotes(window.location.hash, true);
+  revealLinkedFootnote();
+  window.addEventListener('hashchange', revealLinkedFootnote);
+  document.addEventListener('astro:page-load', revealLinkedFootnote);
+</script>
+
+<style is:global>
+  @import 'rehype-callouts/theme/obsidian';
+</style>
+
+<style>
+  :global(html:has(#footnote-dialog:modal, #image-lightbox:modal)) {
+    overflow: hidden;
+  }
+  #footnote-dialog {
+    --footnote-dialog-top: clamp(24px, 10dvh, 96px);
+    position: fixed;
+    width: min(44rem, calc(100% - 24px));
+    max-width: none;
+    max-height: calc(100dvh - var(--footnote-dialog-top) - 24px);
+    margin: var(--footnote-dialog-top) auto auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-accent-border);
+    border-radius: 3px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 12px 40px var(--color-shadow);
+  }
+  #footnote-dialog[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  #footnote-dialog::backdrop { background: var(--color-dialog-backdrop); }
+  .post-content.footnote-dialog-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 1.25rem 1.5rem;
+    font-size: var(--text-ui);
+  }
+  .footnote-dialog-body:focus { outline: none; }
+  .footnote-dialog-body > :global(:first-child) { margin-block-start: 0; }
+  .footnote-dialog-body > :global(:last-child) { margin-block-end: 0; }
+  .footnote-dialog-footer { margin: 0; border-top: 1px solid var(--color-border); }
+  .footnote-dialog-footer button {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border: 0;
+    background: var(--color-surface-muted);
+    color: var(--color-link);
+    font: inherit;
+    font-size: var(--text-ui);
+    cursor: pointer;
+  }
+  .footnote-dialog-footer button:hover { background: var(--color-hover); }
+  .footnote-dialog-footer button:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -4px;
+  }
+
+  /* Post Header */
+  .post-header {
+    border-bottom: 1px solid var(--color-border);
+    padding: .75rem 0 .5rem 0;
+  }
+  .post-header h1 {
+    margin: 0;
+    color: var(--color-heading);
+    font-size: var(--text-title);
+    line-height: var(--leading-heading);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    scroll-margin-top: 4rem;
+  }
+  .post-description {
+    margin: 0.25em 0;
+    color: var(--color-secondary);
+    font-size: var(--text-ui);
+  }
+  .post-dates {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-small);
+  }
+  .post-categories ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin: 0.25em 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-small);
+    line-height: var(--leading-ui);
+  }
+  .post-categories a {
+    color: var(--color-secondary);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .post-categories a:hover,
+  .post-categories a:focus-visible {
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .post-categories a:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Post Content */
+  .post-content {
+    display: flow-root;
+    margin-bottom: 1rem;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .post-content :global(a) {
+    color: var(--color-link);
+    text-decoration: none;
+    text-underline-offset: 0.15em;
+  }
+  .post-content :global(a[rel~="external"]::after) {
+    content: '\2060↗' / '';
+    margin-inline-start: 0.12em;
+    font-size: 0.8em;
+  }
+  .post-content :global(a:visited) {
+    color: var(--color-visited);
+  }
+  .post-content :global(a:hover) {
+    color: var(--color-link-hover);
+    text-decoration: underline;
+  }
+  .post-content :global(a:focus-visible) {
+    text-decoration: underline;
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .post-content :global(h1),
+  .post-content :global(h2),
+  .post-content :global(h3),
+  .post-content :global(h4),
+  .post-content :global(h5),
+  .post-content :global(h6) {
+    clear: both;
+    /* Keep the heading gap after float clearance, rather than inside it. */
+    margin-block: 0 0.5em;
+    padding-block-start: 2em;
+    font-weight: 600;
+    line-height: var(--leading-heading);
+    scroll-margin-top: 4rem;
+  }
+
+  .post-content :global(h2) {
+    font-size: var(--text-heading);
+    padding-block-end: 0.35em;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .post-content :global(h3) {
+    font-size: var(--text-subheading);
+    padding-block-end: 0.35em;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .post-content :global(h2::before),
+  .post-content :global(h3::before) {
+    margin-inline-end: 0.4em;
+    color: var(--color-link);
+    font-family: var(--font-code);
+  }
+  .post-content :global(h2::before) {
+    content: '#';
+  }
+  .post-content :global(h3::before) {
+    content: '##';
+  }
+  .post-content :global(h4),
+  .post-content :global(h5),
+  .post-content :global(h6) {
+    font-size: var(--text-body);
+  }
+
+  .post-content :global(p),
+  .post-content :global(ul),
+  .post-content :global(ol),
+  .post-content :global(blockquote) {
+    margin-block: 1em;
+  }
+
+  .post-content :global(ul),
+  .post-content :global(ol) {
+    padding-inline-start: 1.5em;
+  }
+
+  .post-content :global(li > ul),
+  .post-content :global(li > ol) {
+    margin-block: 0.25em;
+  }
+
+  .post-content :global(li > p) {
+    margin-block: 0.25em;
+  }
+
+  .post-content :global(li > p + p) {
+    margin-block-start: 0.5em;
+  }
+
+  /* Heading padding supplies the gap; avoid adding the previous block's margin. */
+  .post-content > :global(:has(+ :is(h1, h2, h3, h4, h5, h6))),
+  .post-content > :global(:has(+ :is(script, style) + :is(h1, h2, h3, h4, h5, h6))) {
+    margin-block-end: 0;
+  }
+
+  .post-content :global(blockquote[data-greentext]) {
+    margin-inline: 0;
+    color: var(--color-greentext);
+  }
+  .post-content :global(.greentext-line) {
+    display: block;
+    position: relative;
+    padding-inline-start: 1.0em;
+  }
+  .post-content :global(.greentext-line::before) {
+    position: absolute;
+    inset-inline-start: 0;
+    content: '>';
+    font-family: var(--font-code);
+  }
+
+  /* Use the plugin's structure and icons with the blog's typography. */
+  .post-content :global(.callout) {
+    --rc-color-light: var(--color-link);
+
+    padding: 0.75rem;
+    border-inline-start: 3px solid var(--rc-color-light, var(--color-muted));
+    border-radius: 2px;
+    line-height: inherit;
+    mix-blend-mode: normal;
+  }
+  .post-content :global(.callout:is([data-callout='abstract'], [data-callout='summary'], [data-callout='tldr'], [data-callout='tip'], [data-callout='hint'], [data-callout='important'], [data-callout='success'], [data-callout='check'], [data-callout='done'])) {
+    --rc-color-light: var(--color-success);
+  }
+  .post-content :global(.callout:is([data-callout='question'], [data-callout='help'], [data-callout='faq'], [data-callout='warning'], [data-callout='attention'], [data-callout='caution'])) {
+    --rc-color-light: var(--color-warning);
+  }
+  .post-content :global(.callout:is([data-callout='failure'], [data-callout='missing'], [data-callout='fail'], [data-callout='danger'], [data-callout='error'], [data-callout='bug'])) {
+    --rc-color-light: var(--color-danger);
+  }
+  .post-content :global(.callout[data-callout='example']) {
+    --rc-color-light: var(--color-visited);
+  }
+  .post-content :global(.callout:is([data-callout='quote'], [data-callout='cite'])) {
+    --rc-color-light: var(--color-secondary);
+  }
+  .post-content :global(.callout-title) {
+    align-items: baseline;
+    gap: 0.5rem;
+    line-height: var(--leading-ui);
+  }
+  .post-content :global(.callout-title-text) {
+    min-width: 0;
+    flex: 1;
+  }
+  .post-content :global(.callout-title-icon),
+  .post-content :global(.callout-fold-icon) {
+    align-self: center;
+  }
+  .post-content :global(summary.callout-title:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+  .post-content :global(.callout-content > :first-child) {
+    margin-block-start: 0.5em;
+  }
+  .post-content :global(.callout-content > :last-child) {
+    margin-block-end: 0;
+  }
+
+  .post-content :global(a[data-footnote-ref]),
+  .post-content :global(a[data-footnote-backref]) {
+    color: var(--color-link);
+    text-decoration: none;
+    white-space: nowrap;
+    scroll-margin-top: 4rem;
+  }
+  .post-content :global(a[data-footnote-ref]:hover),
+  .post-content :global(a[data-footnote-backref]:hover) {
+    text-decoration: underline;
+  }
+  .post-content :global(a[data-footnote-ref]:focus-visible),
+  .post-content :global(a[data-footnote-backref]:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .post-content :global(.footnotes) {
+    margin-block: 1.5em 0.5em;
+  }
+  .post-content :global(.footnotes summary) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+    padding-block-end: 0.35em;
+    border-bottom: 1px solid var(--color-border);
+    cursor: pointer;
+    list-style: none;
+  }
+  .post-content :global(.footnotes summary::-webkit-details-marker) {
+    display: none;
+  }
+  .post-content :global(.footnotes summary::after) {
+    content: '▸';
+    color: var(--color-link);
+  }
+  .post-content :global(.footnotes details[open] > summary::after) {
+    content: '▾';
+  }
+  .post-content :global(.footnotes summary h2) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .post-content :global(.footnotes summary:hover) {
+    color: var(--color-link);
+  }
+  .post-content :global(.footnotes summary:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+  .post-content :global(.footnotes > details > :is(ol, ul)) {
+    font-size: var(--text-ui);
+    list-style: none;
+    padding-inline-start: 0;
+  }
+  .post-content :global(.footnotes > details > :is(ol, ul) > li) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 0.6em;
+    margin-block: 0.75em;
+    scroll-margin-top: 4rem;
+  }
+  .post-content :global(.footnote-number) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 3ch;
+    color: var(--color-link);
+    font-variant-numeric: tabular-nums;
+  }
+  .post-content :global(.footnote-content > :first-child) {
+    margin-block-start: 0;
+  }
+  .post-content :global(.footnote-content > :last-child) {
+    margin-block-end: 0;
+  }
+
+  .post-content :global(code:not(pre code)),
+  .post-content :global(kbd:not(pre kbd)),
+  .post-content :global(samp:not(pre samp)) {
+    font-size: 0.875em;
+    padding: 0.08em 0.35em;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .post-content :global(samp:not(pre samp)) {
+    border-color: var(--color-code-border);
+    background-color: var(--color-code-surface);
+    color: var(--color-code-text);
+  }
+  .post-content :global(code:not(pre code)),
+  .post-content :global(kbd:not(pre kbd)) {
+    color: var(--color-danger);
+  }
+  .post-content :global(code:not(pre code)) {
+    vertical-align: 0.05em;
+    background-color: var(--color-surface-muted);
+  }
+  .post-content :global(kbd:not(pre kbd)) {
+    display: inline-block;
+    padding-inline: 0.45em;
+    line-height: var(--leading-ui);
+    white-space: nowrap;
+    border-color: var(--color-border-strong);
+    border-bottom-width: 2px;
+  }
+  /* Expressive Code controls the font, padding and scrolling of its own blocks. */
+  .post-content :global(pre:not(.expressive-code pre)) {
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: var(--text-ui);
+    line-height: var(--leading-code);
+    padding: 1em;
+  }
+  .post-content :global(pre:not(.expressive-code pre) code) {
+    font-size: inherit;
+  }
+
+  .post-content :global(.expressive-code) {
+    margin-block: 1em;
+    min-width: 0;
+  }
+
+  .post-content :global(img),
+  .post-content :global(video) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .post-content :global(.post-image-caption) {
+    margin-block-start: 0.5rem;
+    color: var(--color-secondary);
+    font-size: var(--text-ui);
+    line-height: var(--leading-body);
+    text-align: center;
+  }
+  .post-content :global(.post-image-caption > :first-child) { margin-block-start: 0; }
+  .post-content :global(.post-image-caption > :last-child) { margin-block-end: 0; }
+
+  .post-content :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: var(--text-ui);
+  }
+  .post-content :global(th),
+  .post-content :global(td) {
+    padding: 6px 10px;
+    border: 1px solid var(--color-border);
+  }
+  .post-content :global(th) {
+    background-color: var(--color-surface-muted);
+    font-weight: 700;
+  }
+
+  .post-content :global(strong) {
+    font-weight: 700;
+  }
+  .post-content :global(mark) {
+    font-weight: 700;
+    background: linear-gradient(transparent 60%, var(--color-highlight) 60%);
+  }
+</style>

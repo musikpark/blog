@@ -43,6 +43,13 @@ or place the cursor inside it and choose **블록 수정**. Edit expressions and
 custom markup directly in MDX. **YouTube** accepts a video ID or a share URL.
 **인용** inserts a formatted citation at the cursor.
 
+**미리보기** renders the current editor contents on demand, including unsaved
+changes. Switch to **모바일** for a 390px viewport. Press Escape or choose
+**편집으로** to return. The preview shares article styles and Markdown plugins
+with the blog and renders literal media blocks. It sanitizes HTML and never
+evaluates draft JavaScript. It uses local image originals without build-time
+compression and skips YouTube poster requests. No public files are generated.
+
 Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
 public web roots. Run `npm --prefix admin test` for the file storage tests.

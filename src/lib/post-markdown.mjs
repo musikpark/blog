@@ -1,0 +1,74 @@
+import remarkCjkFriendly from 'remark-cjk-friendly';
+import remarkBreaks from 'remark-breaks';
+import remarkWikiLink from 'remark-wiki-link';
+import rehypePostLinks from './rehype-post-links.mjs';
+import remarkGreentext, { rehypeGreentextLines } from './remark-greentext.mjs';
+import rehypeCallouts from './rehype-callouts.mjs';
+import rehypeFootnotes, { remarkFootnotes } from './rehype-footnotes.ts';
+
+export const imageMarkdown = {
+  syntaxHighlight: /** @type {false} */ (false),
+  remarkPlugins: [remarkCjkFriendly, remarkBreaks],
+  rehypePlugins: [rehypePostLinks],
+};
+
+/** @type {import('@astrojs/markdown-remark').UnifiedProcessorOptions} */
+export const postMarkdown = {
+  remarkPlugins: [
+    remarkCjkFriendly,
+    remarkBreaks,
+    remarkGreentext,
+    [remarkWikiLink, {
+      aliasDivider: '|',
+      // GFM table aliases escape the divider: [[slug\|Alias]].
+      pageResolver: (name) => [name.trim().replace(/\\$/, '')],
+      hrefTemplate: (slug) => `/posts/${encodeURIComponent(slug)}/`,
+    }],
+    remarkFootnotes,
+  ],
+  rehypePlugins: [
+    rehypeCallouts,
+    rehypeGreentextLines,
+    rehypeFootnotes,
+    rehypePostLinks,
+  ],
+  remarkRehype: {
+    footnoteLabel: '비고',
+    // Keep the heading visible in the collapsible section and the TOC.
+    footnoteLabelProperties: {},
+  },
+};
+
+/** @type {NonNullable<Parameters<typeof import('astro-expressive-code').default>[0]>} */
+export const postCode = {
+  themes: ['github-dark'],
+  styleOverrides: {
+    codeFontFamily: 'var(--font-code)',
+    codeFontSize: 'var(--text-ui)',
+    codeLineHeight: 'var(--leading-code)',
+    codePaddingBlock: '0.875rem',
+    codePaddingInline: '0.875rem',
+    uiFontFamily: 'var(--font-body)',
+    uiFontSize: 'var(--text-small)',
+    uiLineHeight: 'var(--leading-ui)',
+    uiPaddingBlock: '0.375rem',
+    uiPaddingInline: '0.875rem',
+    borderRadius: '2px',
+    borderWidth: '1px',
+    // Keep custom code-block colors in src/styles/global.css.
+    borderColor: 'var(--color-code-border)',
+    frames: {
+      frameBoxShadowCssValue: 'none',
+      editorTabBarBackground: 'var(--color-code-chrome)',
+      editorTabBarBorderBottomColor: 'var(--color-code-border)',
+      editorActiveTabBackground: 'var(--color-code-chrome)',
+      editorActiveTabForeground: 'var(--color-code-title-text)',
+      editorActiveTabIndicatorTopColor: 'transparent',
+      editorActiveTabIndicatorBottomColor: 'transparent',
+      terminalTitlebarBackground: 'var(--color-code-chrome)',
+      terminalTitlebarForeground: 'var(--color-code-title-text)',
+      terminalTitlebarBorderBottomColor: 'var(--color-code-border)',
+      terminalBackground: 'var(--color-code-surface)',
+    },
+  },
+};

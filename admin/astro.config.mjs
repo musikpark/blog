@@ -5,6 +5,8 @@ import { pretendard } from '../src/lib/shared-font-css.mjs';
 
 export default defineConfig({
   output: 'server',
+  // Preview CSP allows first-party script files only, even for small components.
+  vite: { build: { assetsInlineLimit: 0 } },
   adapter: node({ mode: 'standalone', bodySizeLimit: maxImageBytes }),
   server: { host: '127.0.0.1', port: 4380 },
   security: { allowedDomains: [{ hostname: '127.0.0.1', protocol: 'http' }] },

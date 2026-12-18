@@ -1,9 +1,10 @@
 ---
 import { Image } from 'astro:assets';
 import ImageSource from './ImageSource.astro';
-import { imageBorders, resolvePostImage, renderImageText, registerPostImage, type PostImage } from '../../lib/post-images';
+import { imageBorders, resolvePostImage, renderImageText, registerPostImage, type PostImage, type PreviewText } from '../../lib/post-images';
 
 interface Props extends PostImage {
+  previewText?: PreviewText;
   align?: 'left' | 'center' | 'right';
   float?: 'left' | 'right';
   sizes?: string;
@@ -29,7 +30,8 @@ const displayHeight = Math.max(1, Math.round(displayWidth * intrinsicHeight / in
 const maxWidth = Math.min(intrinsicWidth, displayWidth * 2);
 const widths = [...new Set([320, 640, 960, displayWidth, maxWidth])]
   .filter((value) => value <= maxWidth).sort((a, b) => a - b);
-const captionHtml = await renderImageText(caption);
+const { previewText } = Astro.props;
+const captionHtml = await (previewText ?? renderImageText)(caption);
 const original = typeof image === 'string' ? image : image.src;
 const imageProps = typeof image === 'string' ? { src: image, inferSize: false as const } : { src: image };
 // Preserve compressed AVIFs, vector images, and GIF animation without re-encoding.
@@ -44,7 +46,7 @@ const preserveOriginal = typeof image === 'string'
     <button type="button" class="image-open" data-original={original} data-border={borderStyle}
       aria-haspopup="dialog" aria-label={alt ? `원본 보기 — ${alt}` : '원본 이미지 보기'}
       disabled={spoiler} aria-hidden={spoiler ? 'true' : undefined}>
-      {preserveOriginal ? (
+      {previewText || preserveOriginal ? (
         <img src={original} alt={alt}
           width={intrinsicWidth} height={intrinsicHeight} loading={loading} decoding="async" />
       ) : (
@@ -64,7 +66,7 @@ const preserveOriginal = typeof image === 'string'
         </svg>
       </button>
     )}
-    {source?.trim() && <ImageSource source={source} />}
+    {source?.trim() && <ImageSource source={source} previewText={previewText} />}
   </div>
   {captionHtml && <figcaption class="post-image-caption" set:html={captionHtml} />}
 </figure>

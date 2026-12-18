@@ -161,6 +161,63 @@ async function save() {
 }
 
 form.onsubmit = event => { event.preventDefault(); void save(); };
+
+const preview = document.querySelector<HTMLDialogElement>('#preview')!;
+const show = document.getElementById('show-preview')!;
+const area = document.getElementById('preview-area')!;
+const previewForm = preview.querySelector('form')!;
+const notice = area.querySelector('p')!;
+const sizes = preview.querySelectorAll<HTMLButtonElement>('[data-width]');
+for (const button of sizes) {
+  button.onclick = () => {
+    for (const other of sizes) other.setAttribute('aria-pressed', String(other === button));
+    area.classList.toggle('mobile', button.dataset.width === 'mobile');
+  };
+}
+show.onclick = () => {
+  const categories = [];
+  for (const [group, ids] of selected) {
+    const options = form.querySelector<HTMLSelectElement>('select[data-group="' + group + '"]')!.options;
+    for (const id of ids) {
+      categories.push({ title: [...options].find(o => o.value === id)?.text ?? id, minor: group === 'mcategories' });
+    }
+  }
+  const snapshot = previewForm.querySelector('input')!;
+  snapshot.value = JSON.stringify({
+    title: value('title'), description: value('description'), categories, body: editor.state.doc.toString(),
+    pubDate: show.dataset.published || new Date().toISOString(), updDate: show.dataset.updated || undefined,
+    theme: document.documentElement.dataset.theme || 'light',
+  });
+  notice.textContent = '미리보기를 불러오는 중…';
+  notice.hidden = false;
+  const frame = document.createElement('iframe');
+  area.querySelector('iframe')?.remove();
+  frame.name = previewForm.target;
+  frame.title = '게시글 미리보기';
+  frame.onload = () => {
+    const doc = frame.contentDocument;
+    if (doc?.URL === 'about:blank') return;
+    if (!doc?.querySelector('.post-header')) {
+      notice.textContent = '미리보기를 열지 못했습니다. 로그인 상태와 본문을 확인하세요.';
+      frame.remove();
+      return;
+    }
+    notice.hidden = true;
+    doc.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !doc.querySelector('dialog[open], .toc-panel[open]')) preview.close();
+    }, true);
+  };
+  preview.showModal();
+  area.append(frame);
+  previewForm.submit();
+  snapshot.value = '';
+};
+document.getElementById('close-preview')!.onclick = () => preview.close();
+preview.onclose = () => {
+  if (preview.open) return;
+  area.querySelector('iframe')?.remove();
+  editor.focus();
+};
 window.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
