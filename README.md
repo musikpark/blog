@@ -71,11 +71,32 @@ Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
 public web roots. Run `npm --prefix admin test` for the editor tests.
 
+## Remote development
+
+Use the server checkout as the working copy. Open it in VS Code with Remote - SSH
+and check the SSH host in the status bar before editing. The desktop copy is
+independent. Avoid copying it over the server checkout.
+
+1. In the remote terminal, run `git status -sb` and `git fetch origin`.
+   If the clean branch is behind, run `git pull --ff-only`.
+2. Run `npm run dev` or choose **Start Astro in the background** in Run and Debug.
+   Forward port 4321 in the VS Code Ports view and open the local address it shows.
+   Keep the development server on loopback. It includes unpublished posts.
+3. Stop the preview with **Stop Astro** or `npm run astro -- dev stop`.
+   Run `npm --prefix admin test` for editor changes and `npm run build` for a
+   local static build. Neither command deploys the site.
+4. Review the diff, stage the intended files and commit in the remote window.
+   Push `master` to `origin` after reviewing the outgoing commits. GitHub may
+   prompt for authentication on the first push from the remote workspace.
+
+Git tracks site code and configuration. Keep posts, images, drafts, secrets and
+machine-specific settings out of commits. Back up those files separately.
+Use the editor to publish articles. Coordinate dependency updates and editor
+rebuilds with the running container as described below.
+
 ## Server editor
 
-Open the server checkout over VS Code Remote - SSH. This directory is the source
-of truth. Local changes are not synchronized. The separate static site keeps
-serving the last deployment. Portainer can monitor the `musik-admin` project.
+The static site keeps serving the last deployment. Portainer can monitor the `musik-admin` project.
 Manage its Compose files from the server checkout.
 
 The default configuration binds only to server loopback. For initial setup on

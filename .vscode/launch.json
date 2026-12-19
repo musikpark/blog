@@ -2,8 +2,14 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "command": "./node_modules/.bin/astro dev",
-      "name": "Development server",
+      "command": "npm run dev",
+      "name": "Start Astro in the background",
+      "request": "launch",
+      "type": "node-terminal"
+    },
+    {
+      "command": "npm run astro -- dev stop",
+      "name": "Stop Astro",
       "request": "launch",
       "type": "node-terminal"
     }
