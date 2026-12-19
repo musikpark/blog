@@ -15,18 +15,19 @@ const count = document.getElementById('count')!;
 const container = document.getElementById('editor')!;
 const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 const selected = new Map<string, string[]>();
+const galleryNames = new Map<string, Map<string, string>>();
 let timer: number;
 let generation = 0;
 let clean = 0;
-let saving = false;
+let saving: Promise<void> | undefined;
 let publishing = false;
 
 function changed() {
   generation++;
   if (unpublishButton) unpublishButton.hidden = true;
-  if (publishButton) publishButton.disabled = saving;
+  if (publishButton) publishButton.disabled = !!saving || publishing;
   status.textContent = '저장 대기 중';
-  saveButton.disabled = saving;
+  saveButton.disabled = !!saving;
   clearTimeout(timer);
   timer = window.setTimeout(() => void save(), 1500);
 }
@@ -59,13 +60,15 @@ for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group
   const tags = document.getElementById(key)!;
   // Preserve the primary gallery and the order of all other selections.
   const ids: string[] = JSON.parse(tags.dataset.selected!);
+  const names = new Map(Array.from(select.options, option => [option.value, option.text] as const));
+  galleryNames.set(key, names);
   selected.set(key, ids);
   function render() {
     tags.replaceChildren();
     for (const option of select.options) option.disabled = ids.includes(option.value);
     for (const id of ids) {
       const button = document.createElement('button');
-      const name = [...select.options].find(o => o.value === id)?.text ?? id;
+      const name = names.get(id) ?? id;
       button.type = 'button';
       button.textContent = name + ' ×';
       button.setAttribute('aria-label', name + ' 제거');
@@ -126,29 +129,46 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
   };
 }
 
-async function save() {
-  if (saving || generation === clean) return;
+function save() {
+  // A publish confirmation can arrive while the autosave timer's request is in flight.
+  if (saving || generation === clean) return saving;
   clearTimeout(timer);
-  saving = saveButton.disabled = true;
+  saveButton.disabled = true;
   if (publishButton) publishButton.disabled = true;
   const version = generation;
+  saving = saveVersion(version).finally(() => {
+    saving = undefined;
+    if (publishButton) publishButton.disabled = publishing;
+    saveButton.disabled = generation === clean;
+    if (generation !== version) void save();
+  });
+  return saving;
+}
+
+async function saveVersion(version: number) {
   status.textContent = '저장 중…';
   error.hidden = true;
   try {
+    const body = editor.state.doc.toString();
     const response = await fetch('/api/drafts/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form.dataset, title: value('title'), description: value('description'),
-        slug: value('slug').trim(), body: editor.state.doc.toString(),
+        slug: value('slug').trim(), body,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
     });
-    if (response.status === 401) throw new Error('로그인이 만료됐습니다. 새 탭에서 로그인한 뒤 다시 저장하세요.');
+    if (response.redirected || [401, 403].includes(response.status)) {
+      throw new Error('새 탭에서 로그인 상태를 확인한 뒤 다시 저장하세요.');
+    }
+    if (response.status === 413) throw new Error('저장할 내용이 너무 큽니다. 글의 길이를 확인하세요.');
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || '저장하지 못했습니다.');
+    if (!response.ok || typeof data?.revision !== 'string' || !data.revision) {
+      throw new Error(data?.error || '저장 결과를 확인하지 못했습니다. 새 탭에서 초안을 확인하세요.');
+    }
     form.dataset.revision = data.revision;
     clean = version;
-    if (generation === version) refreshAttachments();
+    if (generation === version) refreshAttachments(body);
     if (!location.search.startsWith('?draft=')) {
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
       document.querySelector('h1')!.textContent = '초안 편집';
@@ -156,14 +176,10 @@ async function save() {
     }
     status.textContent = '저장됨';
   } catch (reason) {
-    error.textContent = reason instanceof Error ? reason.message : '저장하지 못했습니다.';
+    error.textContent = reason instanceof Error && !(reason instanceof SyntaxError || reason instanceof TypeError)
+      ? reason.message : '저장 결과를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 저장하세요.';
     error.hidden = false;
     status.textContent = '저장 실패';
-  } finally {
-    saving = false;
-    if (publishButton) publishButton.disabled = publishing;
-    saveButton.disabled = generation === clean;
-    if (generation !== version) void save();
   }
 }
 
@@ -207,7 +223,7 @@ if (publishButton) {
   dialog.oncancel = event => { if (publishing) event.preventDefault(); };
   cancel.onclick = () => dialog.close();
   confirm.onclick = async () => {
-    if (saving || publishing) return;
+    if (publishing) return;
     publishing = cancel.disabled = confirm.disabled = publishButton.disabled = true;
     error.hidden = true;
     try {
@@ -259,9 +275,9 @@ for (const button of sizes) {
 show.onclick = () => {
   const categories = [];
   for (const [group, ids] of selected) {
-    const options = form.querySelector<HTMLSelectElement>('select[data-group="' + group + '"]')!.options;
+    const names = galleryNames.get(group)!;
     for (const id of ids) {
-      categories.push({ title: [...options].find(o => o.value === id)?.text ?? id, minor: group === 'mcategories' });
+      categories.push({ title: names.get(id) ?? id, minor: group === 'mcategories' });
     }
   }
   const snapshot = previewForm.querySelector('input')!;

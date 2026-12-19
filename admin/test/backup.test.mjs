@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, lstat, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, lstat, symlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { symlink } from 'node:fs/promises';
 import { test } from 'node:test';
 
 test('backup requests and release status', { skip: process.platform === 'win32' }, async t => {
@@ -19,6 +18,11 @@ test('backup requests and release status', { skip: process.platform === 'win32' 
   const latest = { saved: Date.now(), release: [info.ino, info.mtimeNs, 'blue'].join(':') };
   const report = phase => writeFile(status, JSON.stringify({ phase, latest }));
   assert.equal((await backupStatus()).state, 'unavailable');
+  await writeFile(status, JSON.stringify({ phase: 'idle', latest: { saved: Date.now() } }));
+  assert.equal((await backupStatus()).state, 'unavailable');
+  await assert.rejects(requestBackup(), { status: 409 });
+  await writeFile(status, JSON.stringify({ phase: 'idle', latest: null }));
+  assert.deepEqual(await backupStatus(), { state: 'idle', saved: null, matches: null });
   await report('idle');
   assert.deepEqual(await backupStatus(), { state: 'idle', saved: latest.saved, matches: true });
   const results = await Promise.allSettled([requestBackup(), requestBackup()]);
@@ -27,8 +31,11 @@ test('backup requests and release status', { skip: process.platform === 'win32' 
   assert.equal((await backupStatus()).state, 'queued');
   await report('running');
   assert.equal((await backupStatus()).state, 'running');
-  await rm(join(root, 'backup/request'), { recursive: true });
+  await utimes(status, 1, 1);
+  assert.equal((await backupStatus()).state, 'stale');
   await report('failed');
+  assert.equal((await backupStatus()).state, 'queued');
+  await rm(join(root, 'backup/request'), { recursive: true });
   assert.equal((await backupStatus()).state, 'failed');
   await report('offline');
   await assert.rejects(requestBackup(), { status: 409 });

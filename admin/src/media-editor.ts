@@ -298,8 +298,7 @@ export function setupMedia(editor: EditorView) {
     }
   }
   attachments.ontoggle = render;
-  function refresh() {
-    const body = editor.state.doc.toString();
+  function refresh(body = editor.state.doc.toString()) {
     const next = body.includes('uploads/') ? [...new Set(Array.from(uploadsIn(body), ref => ref.name))] : [];
     if (next.join() === names.join()) return;
     names = next;

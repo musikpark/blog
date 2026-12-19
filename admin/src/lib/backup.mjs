@@ -11,13 +11,17 @@ export async function backupStatus() {
   if (!releasesRoot) throw new DraftError('서버에서만 백업할 수 있습니다.', 403);
   const link = join(releasesRoot, 'html');
   try {
-    const [text, file, info, slot, pending] = await Promise.all([
+    // The host publishes its final status before removing the request directory.
+    const pending = await lstat(request).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    const [text, file, info, slot] = await Promise.all([
       readFile(status, 'utf8'), lstat(status), lstat(link, { bigint: true }), readlink(link),
-      lstat(request).catch(error => { if (error.code !== 'ENOENT') throw error; }),
     ]);
     const { phase, latest } = JSON.parse(text);
     if (!['idle', 'offline', 'running', 'failed'].includes(phase) ||
-        (latest && !Number.isSafeInteger(latest.saved))) throw new Error('Invalid backup status');
+        (latest !== null && (!Number.isSafeInteger(latest?.saved) || latest.saved <= 0 ||
+          latest.saved > 8640000000000000 || typeof latest.release !== 'string' || !latest.release))) {
+      return { state: 'unavailable', saved: null, matches: null };
+    }
     const stale = Date.now() - file.mtimeMs > (phase === 'running' ? 900000 : 180000);
     const state = stale ? 'stale' : pending && !['running', 'offline'].includes(phase) ? 'queued' : phase;
     return {

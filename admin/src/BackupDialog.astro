@@ -75,7 +75,7 @@
     };
     let timer: number | undefined;
     let version = 0;
-    let waiting = false;
+    let previousSave: number | null | undefined;
     async function refresh(manual = false) {
       const token = ++version;
       window.clearTimeout(timer);
@@ -94,11 +94,13 @@
         if (!Object.hasOwn(messages, state)) throw new Error();
         const busy = state === 'queued' || state === 'running';
         time.textContent = saved ? format.format(saved) + ' KST' : state === 'idle' ? '없음' : '확인 불가';
-        release.textContent = matches === null ? '확인 불가' : matches ? '백업에 포함됨' : '백업 대기 중';
-        notice.textContent = waiting && state === 'idle' && saved ? '백업과 검증을 완료했습니다.'
+        release.textContent = matches === null ? '확인 불가' : matches ? '백업에 포함됨' : '백업에 미포함';
+        const completed = state === 'idle' && previousSave !== undefined && saved && saved !== previousSave;
+        notice.textContent = completed ? '백업과 검증을 완료했습니다.'
           : messages[state as keyof typeof messages];
         notice.toggleAttribute('data-error', !busy && state !== 'idle');
-        waiting = busy;
+        if (!busy) previousSave = undefined;
+        else if (previousSave === undefined) previousSave = saved;
         submit.disabled = state !== 'idle' && state !== 'failed';
         if (busy || (state === 'idle' && matches === false)) timer = window.setTimeout(refresh, 4000);
       } catch {
@@ -109,7 +111,7 @@
     }
     document.getElementById('backup')!.onclick = () => {
       help.open = false;
-      waiting = false;
+      previousSave = undefined;
       time.textContent = release.textContent = '확인 중';
       notice.textContent = '';
       dialog.showModal();
