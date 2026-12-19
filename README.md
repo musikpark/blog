@@ -125,6 +125,7 @@ mkdir -p ~/.musik-admin/build/node_modules/.astro
 mkdir -m 755 ../blog/releases
 cp -a ../blog/site ../blog/releases/blue
 ln -s blue ../blog/releases/html
+cp deploy/nginx/default.conf ../blog/nginx/default.conf
 cp deploy/compose.override.yaml ../blog/docker-compose.override.yml
 (cd ../blog && docker compose up -d --no-build web)
 ```
