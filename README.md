@@ -136,6 +136,13 @@ and private drafts stay out. Keep one editor instance and flat kebab-case
 post filenames. Use literal MDX props and put code examples in fenced blocks.
 The web build rejects JavaScript expressions, imports and exports.
 
+To deploy site changes without changing post visibility, choose **블로그 재빌드**
+on the server's post list and confirm **재빌드 및 배포**. This builds the current
+server files, including uncommitted edits to the site and published originals.
+Private drafts and unpublished articles stay out. The editor checks the output
+before switching the live site. No post or date is rewritten. This action
+does not fetch from Git, install dependencies or rebuild the editor itself.
+
 The two release folders alternate behind the `html` symlink. A failed build
 keeps the old site and draft. A successful publish saves the source, switches
 nginx to the new site and removes the submitted draft. It does not commit to Git.
@@ -156,6 +163,20 @@ The live release determines which posts the editor includes. An ordinary
 `npm run build` includes all matching source posts, even unpublished ones.
 The collection ignores filenames starting with `_`. The editor also ignores
 these files. Keep work in progress in private drafts.
+
+### Backup status
+
+Choose **백업** on the server's post list to check the last backup time (KST)
+and whether it includes the current deployment. **지금 백업** also saves changes
+that have not been published, including drafts saved on the server. The host
+keeps one verified copy. Closing the dialog does not cancel the request.
+
+The host runs `~/.local/bin/musik-backup scheduled` every minute. Its
+`~/.musik-admin/backup/status.json` file is the status heartbeat. The editor
+creates an empty `request` directory alongside it to queue a manual backup.
+The editor has no mount for the backup disk. Keep the host script and its
+cron entry when moving the installation. For recovery instructions see
+`RECOVERY.txt` in the backup directory.
 
 ### Cloudflare Access
 

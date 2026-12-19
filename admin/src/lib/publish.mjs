@@ -144,6 +144,10 @@ export function setPublished(slug, originalHash, visible, build = buildSite) {
   return release({ slug, original: slug, originalHash, wasLive: !visible, visible }, build);
 }
 
+export function rebuildSite(build = buildSite) {
+  return release({ rebuild: true }, build);
+}
+
 let running = false;
 async function release(request, build) {
   if (!releasesRoot) throw new DraftError('서버에서만 발행할 수 있습니다.', 403);
@@ -153,26 +157,32 @@ async function release(request, build) {
   try {
     const draft = request.id ? checkedDraft(request.id, request.revision) : null;
     const { slug, original } = draft ?? request;
-    if (!slugPattern.test(slug)) throw new DraftError('슬러그를 확인하세요.');
     const active = await readlink(join(releasesRoot, 'html'));
     if (!['blue', 'green'].includes(active)) throw new Error('Unexpected release root');
     const slot = active === 'blue' ? 'green' : 'blue';
     const live = await liveSlugs();
-    if (request.wasLive !== undefined && request.wasLive !== live.has(slug)) {
-      throw new DraftError('발행 상태가 변경됐습니다. 목록에서 다시 열어 확인하세요.', 409);
-    }
     const posts = await originals();
-    const target = posts.find(p => p.slug === slug);
-    if (original ? !target : target || live.has(slug)) throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
-    const path = target?.path ?? join(contentRoot, 'post', slug + '.mdx');
-    verifySource(draft ?? request, path);
-    const known = new Set(posts.map(post => post.slug));
+    const known = new Map(posts.map(post => [post.slug, post.path]));
+    if (known.size !== posts.length) throw new DraftError('슬러그가 같은 게시글 원본이 있습니다.', 409);
     for (const name of live) {
       if (!known.has(name)) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
     }
 
-    if (request.visible === false) live.delete(slug);
-    else live.add(slug);
+    // A full rebuild uses exactly the live set, even when it is empty.
+    let path;
+    if (!request.rebuild) {
+      if (!slugPattern.test(slug)) throw new DraftError('슬러그를 확인하세요.');
+      if (request.wasLive !== undefined && request.wasLive !== live.has(slug)) {
+        throw new DraftError('발행 상태가 변경됐습니다. 목록에서 다시 열어 확인하세요.', 409);
+      }
+      if (original ? !known.has(slug) : known.has(slug) || live.has(slug)) {
+        throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
+      }
+      path = known.get(slug) ?? join(contentRoot, 'post', slug + '.mdx');
+      verifySource(draft ?? request, path);
+      if (request.visible === false) live.delete(slug);
+      else live.add(slug);
+    }
     await mkdir(join(work, 'node_modules'), { recursive: true });
     await clearSnapshot();
     stagedBuild = true;
@@ -232,10 +242,10 @@ async function release(request, build) {
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
     if (draft) activate(draft, path, source, slot);
     else {
-      verifySource(request, path);
+      if (!request.rebuild) verifySource(request, path);
       switchSite(slot);
     }
-    return { slug };
+    return request.rebuild ? { postCount: live.size } : { slug };
   } finally {
     if (stagedBuild) await clearSnapshot().catch(error => console.error('Build cleanup failed:', error));
     running = false;

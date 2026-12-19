@@ -18,7 +18,7 @@ async function publicationTests() {
   const releases = process.env.MUSIK_RELEASES = join(root, 'releases');
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
-  const { publish, liveSlugs, setPublished } = await import('../src/lib/publish.mjs');
+  const { publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
   const { openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
@@ -110,6 +110,8 @@ async function publicationTests() {
     await assert.rejects(publish(edit.id, edit.revision, build, true), { status: 409 });
     await setPublished('second', secondHash, false, dir => build(dir, []));
     assert.equal((await liveSlugs()).size, 0);
+    assert.deepEqual(await rebuildSite(dir => build(dir, [])), { postCount: 0 });
+    assert.equal((await liveSlugs()).size, 0);
     await setPublished('first', first.originalHash, true, dir => build(dir, ['first']));
     await setPublished('second', secondHash, true, build);
     assert.deepEqual(await openPost('first'), first);
@@ -135,6 +137,7 @@ async function publicationTests() {
   });
 
   test('source changed during build is not replaced', async () => {
+    const before = await readlink(join(releases, 'html'));
     const edit = await draft({ ...await openPost('first') });
     await assert.rejects(publish(edit.id, edit.revision, async dir => {
       await build(dir);
@@ -142,6 +145,42 @@ async function publicationTests() {
     }), { status: 409 });
     assert.equal(await readFile(file, 'utf8'), original + 'VS Code');
     assert.equal(openDraft(edit.id).revision, edit.revision);
-    assert.equal(await readlink(join(releases, 'html')), 'blue');
+    assert.equal(await readlink(join(releases, 'html')), before);
+  });
+
+  test('rebuild deploys only live originals, keeps drafts and excludes concurrent publishing', async () => {
+    const first = await openPost('first');
+    const edit = await draft({ ...first, body: '비공개 초안' });
+    const before = await readlink(join(releases, 'html'));
+    await writeFile(join(root, 'public/site.txt'), 'updated');
+    const result = await rebuildSite(async dir => {
+      await assert.rejects(rebuildSite(build), { status: 409 });
+      await assert.rejects(publish(edit.id, edit.revision, build), { status: 409 });
+      assert.equal(await readFile(join(dir, 'src/content/post/first.mdx'), 'utf8'), await readFile(file, 'utf8'));
+      await build(dir);
+      await writeFile(join(dir, 'dist/site.txt'), await readFile(join(dir, 'public/site.txt')));
+    });
+    assert.deepEqual(result, { postCount: 2 });
+    assert.notEqual(await readlink(join(releases, 'html')), before);
+    assert.equal(await readFile(join(releases, 'html/site.txt'), 'utf8'), 'updated');
+    assert.deepEqual(await openPost('first'), first);
+    assert.equal(openDraft(edit.id).revision, edit.revision);
+    assert.deepEqual(await liveSlugs(), new Set(['first', 'second']));
+  });
+
+  test('a failed or incomplete rebuild leaves the active release in place', async () => {
+    const before = await readlink(join(releases, 'html'));
+    await assert.rejects(rebuildSite(async () => { throw new Error('broken'); }), /broken/);
+    await assert.rejects(rebuildSite(dir => build(dir, ['first'])), { status: 422 });
+    await assert.rejects(rebuildSite(dir => build(dir, ['first', 'second', 'hidden'])), { status: 422 });
+    const source = await readFile(file);
+    try {
+      await rm(file);
+      await assert.rejects(rebuildSite(build), /원본이 없습니다/);
+    } finally {
+      await writeFile(file, source);
+    }
+    assert.equal(await readlink(join(releases, 'html')), before);
+    assert.equal(await readFile(join(releases, 'html/site.txt'), 'utf8'), 'updated');
   });
 }
