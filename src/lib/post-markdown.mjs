@@ -42,6 +42,7 @@ export const postMarkdown = {
 /** @type {NonNullable<Parameters<typeof import('astro-expressive-code').default>[0]>} */
 export const postCode = {
   themes: ['github-dark'],
+  shiki: { langAlias: { AutoHotkey: 'ahk2', autohotkey: 'ahk2' } },
   styleOverrides: {
     codeFontFamily: 'var(--font-code)',
     codeFontSize: 'var(--text-ui)',

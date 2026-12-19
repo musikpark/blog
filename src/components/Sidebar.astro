@@ -1,35 +1,12 @@
 ---
 import { Image } from 'astro:assets';
-import { getCollection } from 'astro:content';
+import { getSidebarPages } from '../lib/site-stats';
 import Social from './Social.astro';
 import QuoteWidget from './QuoteWidget.astro';
 import profileImage from '../assets/imgs/profile cat foil.avif';
 import missingPostImage from '../assets/imgs/missing-image-mustbechange.avif';
 
-const [postEntries, galleryEntries] = await Promise.all([
-  getCollection('post'),
-  getCollection('gallery'),
-]);
-
-const recentPostsPerPage = 6;
-const recentPosts = postEntries
-  .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime() || a.id.localeCompare(b.id))
-  .slice(0, recentPostsPerPage * 5);
-const recentPages = Array.from(
-  { length: Math.max(1, Math.ceil(recentPosts.length / recentPostsPerPage)) },
-  (_, index) => recentPosts.slice(index * recentPostsPerPage, (index + 1) * recentPostsPerPage),
-);
-
-const galleries = galleryEntries.sort((a, b) => {
-  const yomiA = a.data.yomi || a.data.title;
-  const yomiB = b.data.yomi || b.data.title;
-  return yomiA.localeCompare(yomiB, 'ko');
-});
-const galleriesPerPage = 14;
-const galleryPages = Array.from(
-  { length: Math.max(1, Math.ceil(galleries.length / galleriesPerPage)) },
-  (_, index) => galleries.slice(index * galleriesPerPage, (index + 1) * galleriesPerPage),
-);
+const { recentPages, galleryPages } = await getSidebarPages();
 ---
 
 <div class="sidebar-about">

@@ -53,6 +53,13 @@ export function registerPostImage(locals: object, pendingImage: Promise<PostImag
 const assets = import.meta.glob<ImageMetadata>(
   '/src/assets/**/*.{avif,webp,png,jpg,jpeg,gif,svg}', { import: 'default' },
 );
+const byFilename = new Map<string, string[]>();
+for (const path of Object.keys(assets)) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const paths = byFilename.get(name) ?? [];
+  paths.push(path);
+  byFilename.set(name, paths);
+}
 
 /** Resolve paths relative to src/assets, or a unique filename such as "chip log.avif". */
 export async function resolvePostImage(src: PostImage['src']) {
@@ -60,7 +67,8 @@ export async function resolvePostImage(src: PostImage['src']) {
   if (src.startsWith('/') && !src.startsWith('/src/assets/')) return src;
   if (/^https?:\/\//.test(src)) return src;
   const key = src.startsWith('/src/assets/') ? src : `/src/assets/${src}`;
-  const matches = assets[key] ? [key] : Object.keys(assets).filter((path) => path.endsWith(`/${src}`));
+  const files = byFilename.get(src.slice(src.lastIndexOf('/') + 1)) ?? [];
+  const matches = assets[key] ? [key] : files.filter(path => path.endsWith(`/${src}`));
   if (matches.length !== 1) {
     throw new Error(`<Img>: ${matches.length ? 'Ambiguous' : 'Missing'} image "${src}". Use a path relative to src/assets, e.g. "imgs/chip log.avif".`);
   }

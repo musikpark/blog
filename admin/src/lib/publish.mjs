@@ -3,17 +3,26 @@ import { randomUUID, createHash } from 'node:crypto';
 import {
   lstatSync, readFileSync, renameSync, rmSync, writeFileSync, linkSync, symlinkSync,
 } from 'node:fs';
-import { chmod, cp, mkdir, readdir, readlink, rm, writeFile, stat } from 'node:fs/promises';
+import { chmod, cp, mkdir, readdir, readlink, rm, writeFile, stat, readFile } from 'node:fs/promises';
 import { join, resolve, relative } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
 import { draftPath, DraftError, openDraft, originals } from './library.mjs';
 import { publishImages } from './images.mjs';
+import { unusedOriginals } from './asset-scan.mjs';
 
 const root = resolve(contentRoot, '../..');
 const work = join(root, 'build');
+const buildInputs = ['src', 'public', 'package.json', 'tsconfig.json', 'astro.config.mjs'];
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+// Keep reusable image and font caches. Clear interrupted builds on the next run.
+async function clearSnapshot() {
+  for (const name of [...buildInputs, 'dist', '.astro', 'node_modules/.astro/data-store.json']) {
+    await rm(join(work, name), { recursive: true, force: true });
+  }
+}
 
 // Public originals can be private on disk. Only the release copy is readable by nginx.
 async function prepareRelease(dir) {
@@ -140,6 +149,7 @@ async function release(request, build) {
   if (!releasesRoot) throw new DraftError('서버에서만 발행할 수 있습니다.', 403);
   if (running) throw new DraftError('블로그를 빌드 중입니다. 잠시 후 다시 시도하세요.', 409);
   running = true;
+  let stagedBuild = false;
   try {
     const draft = request.id ? checkedDraft(request.id, request.revision) : null;
     const { slug, original } = draft ?? request;
@@ -163,21 +173,22 @@ async function release(request, build) {
 
     if (request.visible === false) live.delete(slug);
     else live.add(slug);
-    // Build a clean source snapshot. Keep the expensive font and image caches.
     await mkdir(join(work, 'node_modules'), { recursive: true });
-    for (const name of ['src', 'public', 'dist', '.astro']) {
-      await rm(join(work, name), { force: true, recursive: true });
-    }
-    await rm(join(work, 'node_modules/.astro/data-store.json'), { force: true });
-    for (const name of ['src', 'public', 'package.json', 'tsconfig.json', 'astro.config.mjs']) {
+    await clearSnapshot();
+    stagedBuild = true;
+    for (const name of buildInputs) {
       await cp(join(root, name), join(work, name), {
         recursive: true, filter: file => file !== join(contentRoot, 'post'),
       });
     }
     const staged = file => join(work, relative(root, file));
     await mkdir(staged(join(contentRoot, 'post')), { recursive: true });
+    const snapshot = new Map();
     for (const post of posts) {
-      if (live.has(post.slug) && post.slug !== draft?.slug) await cp(post.path, staged(post.path));
+      if (!live.has(post.slug) || post.slug === draft?.slug) continue;
+      const bytes = await readFile(post.path);
+      snapshot.set(post.path, createHash('sha256').update(bytes).digest('hex'));
+      await writeFile(staged(post.path), bytes);
     }
     let source;
     if (draft) {
@@ -199,22 +210,34 @@ async function release(request, build) {
       if (!file.isFile() || !file.size) throw new DraftError('빌드 결과에 페이지가 없습니다. ' + name, 422);
     }
 
+    const skip = await unusedOriginals(output, staged(imagesRoot));
     const standby = join(releasesRoot, slot);
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
     await rm(standby, { recursive: true, force: true });
-    await cp(output, standby, { recursive: true });
+    await cp(output, standby, { recursive: true, filter: file => !skip.has(file) });
     await prepareRelease(standby);
-    if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
-    verifySource(draft ?? request, path);
+    for (const [file, hash] of snapshot) {
+      const bytes = await readFile(file).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!bytes || createHash('sha256').update(bytes).digest('hex') !== hash) {
+        throw new DraftError('빌드 중 다른 게시글이 변경됐습니다. 다시 발행하세요.', 409);
+      }
+    }
     if (draft) {
       checkedDraft(draft.id, draft.revision);
+      verifySource(draft, path);
       await publishImages(draft.body);
-      activate(draft, path, source, slot);
-    } else {
+    }
+    if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
+    if (draft) activate(draft, path, source, slot);
+    else {
+      verifySource(request, path);
       switchSite(slot);
     }
     return { slug };
   } finally {
+    if (stagedBuild) await clearSnapshot().catch(error => console.error('Build cleanup failed:', error));
     running = false;
   }
 }

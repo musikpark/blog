@@ -59,6 +59,7 @@ async function publicationTests() {
       await assert.rejects(publish(post.id, post.revision, build), { status: 409 });
       throw new Error('failed build');
     }), /failed build/);
+    await assert.rejects(readFile(join(root, 'build/src/content/post/second.mdx')), { code: 'ENOENT' });
     assert.equal(openDraft(post.id).revision, post.revision);
     await assert.rejects(publish(post.id, post.revision, async dir => {
       await build(dir);
@@ -73,6 +74,7 @@ async function publicationTests() {
   test('publishing switches releases, removes only the published draft and preserves metadata on update', async () => {
     const post = await draft();
     await publish(post.id, post.revision, build);
+    await assert.rejects(readFile(join(root, 'build/dist/index.html')), { code: 'ENOENT' });
     assert.throws(() => openDraft(post.id), { status: 404 });
     assert.equal(await readlink(join(releases, 'html')), 'green');
     assert.deepEqual(await liveSlugs(), new Set(['first', 'second']));
@@ -113,6 +115,23 @@ async function publicationTests() {
     assert.deepEqual(await openPost('first'), first);
     assert.equal(openDraft(edit.id).revision, edit.revision);
     assert.equal((await liveSlugs()).size, 2);
+  });
+
+  test('a change to a different live post cancels the release and keeps the draft', async () => {
+    const edit = await draft({ ...await openPost('first') });
+    const other = join(content, 'post/second.mdx');
+    const saved = await readFile(other);
+    const active = await readlink(join(releases, 'html'));
+    try {
+      await assert.rejects(publish(edit.id, edit.revision, async dir => {
+        await build(dir);
+        await writeFile(other, 'changed');
+      }), /다른 게시글/);
+      assert.equal(await readlink(join(releases, 'html')), active);
+      assert.equal(openDraft(edit.id).revision, edit.revision);
+    } finally {
+      await writeFile(other, saved);
+    }
   });
 
   test('source changed during build is not replaced', async () => {

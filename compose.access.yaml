@@ -9,7 +9,6 @@ services:
       CF_ACCESS_EMAIL: ${CF_ACCESS_EMAIL:?Set the owner email}
     ports: !reset []
     volumes:
-      - ./src:/workspace/src:ro
       - ./src/content/post:/workspace/src/content/post
       - ./src/assets/imgs:/workspace/src/assets/imgs
       - ./public:/workspace/public:ro

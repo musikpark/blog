@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -51,7 +51,24 @@ test('reject duplicate saves, concurrent modifications and stale originals', asy
   const results = await Promise.allSettled(['one', 'two'].map(body => saveDraft({ ...draft, revision, body })));
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
-  await assert.rejects(saveDraft({ ...empty(), original: 'first', originalHash: 'old' }), { status: 409 });
+  await assert.rejects(saveDraft({ ...empty(), original: 'first', slug: 'first', originalHash: 'old' }), { status: 409 });
+});
+
+test('body autosaves skip collection scans and changed references are still validated', async () => {
+  const draft = { ...empty(), slug: 'new-post', categories: ['dev'], mcategories: ['blog'] };
+  const saved = await saveDraft(draft);
+  const dirs = ['gallery', 'minor-gallery', 'post'];
+  for (const dir of dirs) await rename(join(root, dir), join(root, '_' + dir));
+  let update;
+  try {
+    update = await saveDraft({ ...draft, revision: saved.revision, body: '변경' });
+  } finally {
+    for (const dir of dirs) await rename(join(root, '_' + dir), join(root, dir));
+  }
+  assert.equal(openDraft(draft.id).body, '변경');
+  for (const change of [{ slug: 'first' }, { categories: ['dev', 'missing'] }, { mcategories: ['dev'] }]) {
+    await assert.rejects(saveDraft({ ...draft, revision: update.revision, ...change }), { status: 400 });
+  }
 });
 
 test('trash and restore preserve incomplete drafts and reject stale operations', async () => {

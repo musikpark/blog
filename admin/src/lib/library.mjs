@@ -17,11 +17,11 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
 // Treat MDX as text. Never import, compile or execute a draft in this process.
-function splitDocument(text) {
+function splitDocument(text, metadataOnly = false) {
   const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(text);
   if (!match || match.index !== 0) throw new Error('문서 앞부분의 YAML을 확인하세요.');
   const meta = parse(match[1], { maxAliasCount: 0 });
-  return { meta, body: text.slice(match[0].length).replace(/\r\n/g, '\n') };
+  return { meta, body: metadataOnly ? '' : text.slice(match[0].length).replace(/\r\n/g, '\n') };
 }
 
 async function files(dir, pattern) {
@@ -96,7 +96,7 @@ async function listDrafts(dir) {
       if (error.code !== 'ENOENT') throw error;
     });
     if (source === undefined) return; // Moved while the list was loading.
-    const { meta } = splitDocument(source);
+    const { meta } = splitDocument(source, true);
     return { id, slug: meta._draft.slug, savedAt: meta._draft.savedAt, meta,
       revision: hash(source), deletedAt: Number(timestamp ?? 0) };
   }));
@@ -140,7 +140,7 @@ export function changeTrash({ action, id, revision, deletedAt }) {
 export async function listDocuments() {
   const drafts = await listDrafts(draftsRoot);
   const posts = await Promise.all((await originals()).map(async ({ path, slug }) => {
-    const { meta } = splitDocument(await readFile(path, 'utf8'));
+    const { meta } = splitDocument(await readFile(path, 'utf8'), true);
     return { slug, meta };
   }));
   drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -148,25 +148,38 @@ export async function listDocuments() {
   return { posts, drafts };
 }
 
+async function validateChoices(group, ids) {
+  const available = new Set((await galleryFiles(group)).map(g => g.id));
+  if (ids.some(id => !available.has(id))) throw new DraftError('선택한 갤러리를 찾을 수 없습니다.');
+}
+
 export async function saveDraft(input) {
   const { id, revision, original, slug, title, description, body, categories, mcategories } = input;
   const path = draftPath(id);
+  if (original && slug !== original) throw new DraftError('기존 글의 슬러그를 유지해 주세요.', 409);
   if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug !== original) {
     throw new DraftError('슬러그에는 영문 소문자, 숫자와 단어 사이의 하이픈만 쓸 수 있습니다.');
   }
-  const [regular, minor, posts] = await Promise.all([
-    galleryFiles('gallery'), galleryFiles('minor-gallery'), originals(),
-  ]);
-  if (slug && posts.some(p => p.slug === slug && slug !== original)) {
-    throw new DraftError('같은 슬러그를 가진 게시글이 있습니다.');
+  // Body-only autosaves need no collection scans. Recheck the draft after any I/O.
+  let current = currentDraft(id);
+  const checks = [];
+  if (slug && slug !== original && slug !== current?.slug) {
+    checks.push(originals().then(posts => {
+      if (posts.some(p => p.slug === slug)) throw new DraftError('같은 슬러그를 가진 게시글이 있습니다.');
+    }));
   }
-  if (categories.some(id => !regular.some(g => g.id === id)) ||
-      mcategories.some(id => !minor.some(g => g.id === id))) {
-    throw new DraftError('선택한 갤러리를 찾을 수 없습니다.');
+  if (categories.some(key => !current?.meta.categories?.includes(key))) {
+    checks.push(validateChoices('gallery', categories));
   }
-  const base = !revision && original ? await openPost(original) : null;
+  if (mcategories.some(key => !current?.meta.mcategories?.includes(key))) {
+    checks.push(validateChoices('minor-gallery', mcategories));
+  }
+  let base;
+  if (checks.length || (!revision && original)) {
+    [base] = await Promise.all([!revision && original ? openPost(original) : null, ...checks]);
+    current = currentDraft(id);
+  }
   // Keep the version check and atomic replacement together in this single Node process.
-  const current = currentDraft(id);
   if ((current?.revision ?? '') !== revision ||
       (current && current.original !== original) ||
       (base && base.originalHash !== input.originalHash)) {

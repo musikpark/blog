@@ -1,10 +1,31 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { contentRoot, draftsRoot, imagesRoot, trashRoot } from '../../paths.mjs';
 
 const source = /\.(?:mdx?|astro|[cm]?[jt]sx?|css|s[ac]ss|less|html?|jsonc?|ya?ml|toml|svg|vue|svelte)$/i;
 const image = /\.(?:avif|webp|png|jpe?g|gif|svg)$/i;
 const normalize = text => text.normalize('NFC').toLowerCase();
+
+// The post image glob emits originals even for excluded posts. Inspect final
+// output, including download links and lightbox data, independently of scanAssets.
+// Keep unknown naming schemes, transformed variants and all source files intact.
+export async function unusedOriginals(output, originals) {
+  const names = new Set();
+  for await (const path of walk(originals, true)) names.add(basename(path));
+  const candidates = new Map();
+  const used = new Set();
+  for await (const path of walk(output)) {
+    if (dirname(path) === join(output, '_astro') && image.test(path)) {
+      const match = /^(.+)(\.[\w-]{8})(\.[^.]+)$/.exec(basename(path));
+      if (match && names.has(match[1] + match[3])) candidates.set(path, match[2]);
+    }
+    if (/\.(?:html?|[cm]?js|css|json|xml|svg|webmanifest|txt)$/i.test(path)) {
+      const text = await readFile(path, 'utf8');
+      for (const match of text.matchAll(/\.[\w-]{8}(?=\.)/g)) used.add(match[0]);
+    }
+  }
+  return new Set([...candidates].filter(([, hash]) => !used.has(hash)).map(([path]) => path));
+}
 
 async function* walk(dir, optional = false) {
   const stat = await lstat(dir).catch(error => {

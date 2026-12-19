@@ -4,16 +4,18 @@ Source code for [musik.gallery](https://musik.gallery), a static blog built with
 
 ## Getting started
 
-The development server URL is printed on startup. The default port is `4321`.
+Run `npm ci` from the repository root. Restore the private content and assets
+before building. The default development port is `4321`.
 
 | Command | Description |
 | --- | --- |
+| `npm run dev` | Start the background development server |
 | `npm run astro -- dev status` | Check the background development server status |
 | `npm run astro -- dev logs` | View development server logs |
 | `npm run astro -- dev stop` | Stop the development server |
 | `npm run build` | Build the static site into `dist/` |
 | `npm run preview` | Preview the production build locally |
-| `npm run deploy` | Legacy deployment for hosts without server publishing |
+| `npm --prefix admin test` | Run the editor tests after installing its dependencies |
 
 ## Local editor
 
@@ -117,7 +119,13 @@ The two release folders alternate behind the `html` symlink. A failed build
 keeps the old site and draft. A successful publish saves the source, switches
 nginx to the new site and removes the submitted draft. It does not commit to Git.
 Dates use Japan time. Edits preserve the original publication date and URL.
-Stop using the legacy deploy command on this host.
+Use the editor for publication on this host. The legacy `npm run deploy` command
+is only for installations without server publishing.
+
+The editor checks for changes to other live articles during a build. It also
+omits unreferenced hashed originals from the new release by inspecting rendered
+pages, styles and scripts. Source images remain untouched. This output check
+is separate from the read-only image report, which also considers private drafts.
 
 Open a published original and choose **발행 취소** in the settings panel to
 remove its page and list entries. Open it under **미발행** and choose **발행**
