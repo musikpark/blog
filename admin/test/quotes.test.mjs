@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parse } from 'yaml';
+import { parsePublicQuotes } from '../../src/lib/quotes.mjs';
+
+test('quote edits retain other YAML fields and never expose private data', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'musik-quotes-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  process.env.MUSIK_CONTENT_DIR = root;
+  const { listQuotes, changeQuote, changeSchema } = await import('../src/lib/quotes.mjs');
+  await mkdir(join(root, 'quotes'));
+  const path = join(root, 'quotes', 'quotes.yaml');
+  const read = () => readFile(path, 'utf8');
+  await writeFile(path, '# Instructions\n\n- original: Old\n  custom: keep\n  translations: { fr: bonjour }\n');
+  const run = (change, revision = listQuotes().revision) => changeQuote(changeSchema.parse({ revision, ...change }));
+  const quote = { original: 'Word: #1\nSecond line', notes: 'private note', tags: ['funny', 'r18'],
+    translations: { ko: 'Korean', ja: 'Japanese', en: 'English' }, source: { type: 'book', title: 'Book' } };
+  const first = listQuotes();
+  run({ action: 'save', index: 0, quote });
+  const edited = await read();
+  assert.match(edited, /# Instructions/);
+  assert.equal(parse(edited)[0].custom, 'keep');
+  assert.equal(parse(edited)[0].translations.fr, 'bonjour');
+  assert.equal(listQuotes().entries[0].original, quote.original);
+  assert.deepEqual(parsePublicQuotes(edited), [{ text: 'Korean', source: { title: '『Book』' } }]);
+  const add = { action: 'save', index: null, quote };
+  assert.throws(() => run(add), { status: 409 });
+  assert.throws(() => run({ action: 'delete', index: 0 }, first.revision), { status: 409 });
+  assert.throws(() => run({ ...add, quote: { original: '   ' } }));
+  assert.throws(() => run({ ...add, quote: { original: 'url', source: { url: 'javascript:void(0)' } } }));
+  assert.throws(() => run({ ...add, quote: { original: 'tags', tags: ['bad tag'] } }));
+  assert.equal(await read(), edited);
+  run({ ...add, quote: { original: 'secret', private: true } });
+  assert.equal(listQuotes().entries.length, 2);
+  assert.equal(parsePublicQuotes(await read()).length, 1);
+  run({ action: 'delete', index: 0 });
+  assert.deepEqual(parsePublicQuotes(await read()), []);
+  run({ action: 'delete', index: 0 });
+  assert.deepEqual(listQuotes().entries, []);
+  assert.match(await read(), /# Instructions/);
+  run({ ...add, quote: { original: 'first again' } });
+  assert.deepEqual(parsePublicQuotes(await read()), [{ text: 'first again' }]);
+});

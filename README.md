@@ -71,6 +71,22 @@ Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
 public web roots. Run `npm --prefix admin test` for the editor tests.
 
+## Galleries, quotes, media and manual
+
+Move the private `src/content/quotes.yaml` file to `src/content/quotes/quotes.yaml`
+and move `src/content/minor-gallery-groups.yaml` into `src/content/gallery-groups/`
+before upgrading. Recreate the editor with the Access override. Mount only the
+individual gallery, minor-gallery, gallery-groups and quotes directories for
+these edits. Existing gallery IDs stay fixed. Removing a gallery keeps images
+that other entries may share. Rebuild in **사이트 관리** to publish changes.
+
+**콘텐츠 검사** checks literal internal references and lists media. Duplicate
+checks compare file contents on demand. Review usage before removing anything.
+Private uploads have a 24-hour grace period. Original media is read-only here.
+
+The read-only manual loads `src/content/admin-manual.md` on request.
+Use level-two headings for its contents. Both files stay outside Git.
+
 ## Remote development
 
 Use the server checkout as the working copy. Open it in VS Code with Remote - SSH
@@ -138,7 +154,7 @@ post filenames. Use literal MDX props and put code examples in fenced blocks.
 The web build rejects JavaScript expressions, imports and exports.
 
 To deploy site changes without changing post visibility, choose **블로그 재빌드**
-on the server's post list and confirm **재빌드 및 배포**. This builds the current
+in **사이트 관리** and confirm **재빌드 및 배포**. This builds the current
 server files, including uncommitted edits to the site and published originals.
 Private drafts and unpublished articles stay out. The editor checks the output
 before switching the live site. No post or date is rewritten. This action
@@ -167,7 +183,7 @@ these files. Keep work in progress in private drafts.
 
 ### Backup status
 
-Choose **백업** on the server's post list to check the last backup time (KST)
+Choose **백업** in **사이트 관리** to check the last backup time (KST)
 and whether it includes the current deployment. **지금 백업** also saves changes
 that have not been published, including drafts saved on the server. The host
 keeps one verified copy. Closing the dialog does not cancel the request.
@@ -212,8 +228,9 @@ src/
 │   ├── post/           # Markdown and MDX articles
 │   ├── gallery/        # Regular galleries
 │   ├── minor-gallery/  # Minor galleries
-│   ├── minor-gallery-groups.yaml  # Groups for the minor gallery directory
-│   └── quotes.yaml    # Quotes
+│   ├── gallery-groups/minor-gallery-groups.yaml  # Groups for the minor gallery directory
+│   ├── quotes/quotes.yaml  # Quotes
+│   └── admin-manual.md     # Private editor manual
 ├── content.config.ts  # Content schemas
 ├── pages/             # Pages and routes
 ├── lib/               # Shared logic

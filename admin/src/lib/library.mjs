@@ -13,11 +13,17 @@ export class DraftError extends Error {
 }
 
 const folder = join(contentRoot, 'post');
+// A delete scans several folders asynchronously. Detect moves and autosaves
+// during that scan, and invalidate in-flight gallery checks after a delete.
+let documentVersion = 0;
+let galleryVersion = 0;
+export const documentRevision = () => documentVersion;
+export const galleryDeleted = () => { galleryVersion++; };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
 // Treat MDX as text. Never import, compile or execute a draft in this process.
-function splitDocument(text, metadataOnly = false) {
+export function splitDocument(text, metadataOnly = false) {
   const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(text);
   if (!match || match.index !== 0) throw new Error('문서 앞부분의 YAML을 확인하세요.');
   const meta = parse(match[1], { maxAliasCount: 0 });
@@ -30,7 +36,7 @@ async function files(dir, pattern) {
     .map(entry => join(entry.parentPath, entry.name));
 }
 
-async function galleryFiles(group) {
+export async function galleryFiles(group) {
   const root = join(contentRoot, group);
   const paths = await files(root, /\.ya?ml$/);
   return paths.map(path => ({
@@ -135,6 +141,7 @@ export function changeTrash({ action, id, revision, deletedAt }) {
   }
   mkdirSync(moving ? trashRoot : draftsRoot, { recursive: true, mode: 0o700 });
   renameSync(source, target);
+  documentVersion++;
 }
 
 export async function listDocuments() {
@@ -154,6 +161,7 @@ async function validateChoices(group, ids) {
 }
 
 export async function saveDraft(input) {
+  const checkedVersion = galleryVersion;
   const { id, revision, original, slug, title, description, body, categories, mcategories } = input;
   const path = draftPath(id);
   if (original && slug !== original) throw new DraftError('기존 글의 슬러그를 유지해 주세요.', 409);
@@ -180,6 +188,7 @@ export async function saveDraft(input) {
     current = currentDraft(id);
   }
   // Keep the version check and atomic replacement together in this single Node process.
+  if (galleryVersion !== checkedVersion) throw new DraftError('갤러리가 변경됐습니다. 다시 저장하세요.', 409);
   if ((current?.revision ?? '') !== revision ||
       (current && current.original !== original) ||
       (base && base.originalHash !== input.originalHash)) {
@@ -197,6 +206,7 @@ export async function saveDraft(input) {
   try {
     writeFileSync(temporary, text, { flag: 'wx', mode: 0o600, flush: true });
     renameSync(temporary, path);
+    documentVersion++;
   } finally {
     rmSync(temporary, { force: true });
   }

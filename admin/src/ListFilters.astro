@@ -1,0 +1,35 @@
+---
+interface Props { tabs: (string | number)[][]; label: string; placeholder: string }
+const { tabs, label, placeholder } = Astro.props;
+---
+<div class="filters bar">
+  <div role="group" aria-label={label + " 상태"}>
+    {tabs.map(([kind, label, count]) => <button data-filter={kind} aria-pressed={kind === 'all'}>{label} <small>{count}</small></button>)}
+  </div>
+  <label class="search">
+    <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+    <input type="search" placeholder={placeholder} aria-label={label + " 검색"} />
+  </label>
+</div>
+
+<script>
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+  const entries = [...document.querySelectorAll<HTMLElement>('[data-kind]')].map(el => ({
+    el, search: [...el.querySelectorAll('.summary, .tags, [data-search]')].map(item => item.textContent).join(' ').toLowerCase(),
+  }));
+  const search = document.querySelector<HTMLInputElement>('[type="search"]')!;
+  let selected = 'all';
+  function filter() {
+    const term = search.value.trim().toLowerCase();
+    for (const { el, search } of entries) {
+      el.hidden = (selected !== 'all' && el.dataset.kind !== selected) || !search.includes(term);
+    }
+    document.getElementById('empty')!.hidden = entries.some(item => !item.el.hidden);
+  }
+  buttons.forEach(button => button.onclick = () => {
+    selected = button.dataset.filter!;
+    buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    filter();
+  });
+  search.oninput = filter;
+</script>

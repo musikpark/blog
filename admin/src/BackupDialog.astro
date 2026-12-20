@@ -95,6 +95,9 @@
         const busy = state === 'queued' || state === 'running';
         time.textContent = saved ? format.format(saved) + ' KST' : state === 'idle' ? '없음' : '확인 불가';
         release.textContent = matches === null ? '확인 불가' : matches ? '백업에 포함됨' : '백업에 미포함';
+        document.getElementById('last-save')!.textContent = time.textContent;
+        document.getElementById('backup-state')!.textContent = state === 'idle'
+          ? '현재 배포본 · ' + release.textContent : messages[state as keyof typeof messages];
         const completed = state === 'idle' && previousSave !== undefined && saved && saved !== previousSave;
         notice.textContent = completed ? '백업과 검증을 완료했습니다.'
           : messages[state as keyof typeof messages];

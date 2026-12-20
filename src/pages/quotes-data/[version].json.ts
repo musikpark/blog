@@ -1,5 +1,5 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
-import source from '../../content/quotes.yaml?raw';
+import source from '../../content/quotes/quotes.yaml?raw';
 import { createQuoteData } from '../../lib/quotes.mjs';
 
 const { json, version } = createQuoteData(source);

@@ -27,7 +27,7 @@ export async function unusedOriginals(output, originals) {
   return new Set([...candidates].filter(([, hash]) => !used.has(hash)).map(([path]) => path));
 }
 
-async function* walk(dir, optional = false) {
+export async function* walk(dir, optional = false) {
   const stat = await lstat(dir).catch(error => {
     if (!optional || error.code !== 'ENOENT') throw error;
   });

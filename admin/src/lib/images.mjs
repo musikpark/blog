@@ -76,17 +76,17 @@ async function save(bytes, hash) {
 
 export const isAvifSequence = bytes => bytes.toString('ascii', 4, 12) === 'ftypavis';
 
-export async function thumbnail(name, asset = false) {
+export async function thumbnail(name, asset = false, root = imagesRoot) {
   if (asset) {
     if (!/\.(?:avif|webp|png|jpe?g|gif)$/i.test(name)) return null;
-    let dir = imagesRoot;
+    let dir = root;
     for (const part of name.split('/')) {
       if (!part || part === '.' || part === '..' || /[\\:\x00-\x1f]|[. ]$/.test(part)) return null;
       if (!(await lstat(dir)).isDirectory()) return null;
       dir = join(dir, part);
     }
   } else if (!uploadName.test(name)) return null;
-  const file = join(asset ? imagesRoot : uploadsRoot, name);
+  const file = join(asset ? root : uploadsRoot, name);
   const stat = await lstat(file).catch(() => null);
   if (!stat?.isFile() || stat.size > maxImageBytes) return null;
   const bytes = await readFile(file);
@@ -96,13 +96,11 @@ export async function thumbnail(name, asset = false) {
     .resize(200, 200, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
 }
 
-// Only the publication step may write to the blog. Keep the shared draft originals.
-export async function publishImages(body, destination = imagesRoot) {
-  const references = [...uploadsIn(body)];
-  if (!references.length) return body;
-  const names = new Set(references.map(ref => ref.name));
+// Reuse verified uploads without ever overwriting a shared original.
+export async function copyUploads(names, destination) {
   const files = [];
   for (const name of names) {
+    if (!uploadName.test(name)) throw new ImageError('첨부 파일 이름을 확인하세요.');
     const source = join(uploadsRoot, name);
     const target = join(destination, name);
     const stat = await lstat(source).catch(() => null);
@@ -124,6 +122,12 @@ export async function publishImages(body, destination = imagesRoot) {
     }
     await writeFile(target, bytes, { flag: 'wx' });
   }
+}
+
+export async function publishImages(body, destination = imagesRoot) {
+  const references = [...uploadsIn(body)];
+  if (!references.length) return body;
+  await copyUploads(new Set(references.map(ref => ref.name)), destination);
   let result = '', last = 0;
   for (const { from, to, name } of references) {
     result += body.slice(last, from) + 'imgs/' + name;

@@ -149,6 +149,7 @@ export function rebuildSite(build = buildSite) {
 }
 
 let running = false;
+export const isPublishing = () => running;
 async function release(request, build) {
   if (!releasesRoot) throw new DraftError('서버에서만 발행할 수 있습니다.', 403);
   if (running) throw new DraftError('블로그를 빌드 중입니다. 잠시 후 다시 시도하세요.', 409);

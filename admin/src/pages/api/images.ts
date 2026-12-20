@@ -1,4 +1,6 @@
 import type { APIRoute } from 'astro';
+import { join } from 'node:path';
+import { contentRoot } from '../../../paths.mjs';
 import { maxImageBytes } from '../../image-options.mjs';
 import { ImageError, isAvifSequence, storeImage, thumbnail } from '../../lib/images.mjs';
 
@@ -17,7 +19,9 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 export const GET: APIRoute = async ({ url }) => {
-  const preview = await thumbnail(url.searchParams.get('name') ?? '', url.searchParams.get('scope') === 'assets').catch(() => null);
+  const scope = url.searchParams.get('scope');
+  const root = scope === 'gallery' || scope === 'minor-gallery' ? join(contentRoot, scope) : undefined;
+  const preview = await thumbnail(url.searchParams.get('name') ?? '', !!root || scope === 'assets', root).catch(() => null);
   if (!preview) return new Response(null, { status: 404 });
   return new Response(new Uint8Array(preview), {
     headers: { 'Content-Type': isAvifSequence(preview) ? 'image/avif' : 'image/webp', 'X-Content-Type-Options': 'nosniff' },

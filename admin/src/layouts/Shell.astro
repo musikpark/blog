@@ -8,6 +8,16 @@ import logo from '../../../public/favicon/favicon-96x96.png';
 
 interface Props { title: string; login?: boolean }
 const { title, login = false } = Astro.props;
+const sections = [
+  { href: '/', label: '게시글' },
+  { href: '/galleries/', label: '갤러리' },
+  { href: '/quotes/', label: '명언' },
+  { href: '/media/', label: '콘텐츠 검사' },
+  { href: '/site/', label: '사이트 관리' },
+  { href: '/manual/', label: '매뉴얼' },
+];
+const path = Astro.url.pathname === '/unused-images/' ? '/media/' : Astro.url.pathname;
+const active = sections.find(({ href }) => href !== '/' && path.startsWith(href)) ?? sections[0];
 ---
 <!doctype html>
 <html lang="ko">
@@ -23,7 +33,7 @@ const { title, login = false } = Astro.props;
     </script>
   </head>
   <body>
-    <header>
+    <header class:list={{ 'login-header': login }}>
       <div class="wrap bar">
         <a class="brand" href="/" aria-label="무식 갤러리 관리자 홈">
           <img src={logo.src} alt="" width="40" height="40" />
@@ -37,6 +47,15 @@ const { title, login = false } = Astro.props;
           {!login && <form method="post" action="/api/logout/"><button>로그아웃</button></form>}
         </div>
       </div>
+      {!login && (
+        <nav class="admin-nav" aria-label="관리 메뉴">
+          <div class="wrap">
+            {sections.map(section => (
+              <a href={section.href} aria-current={section === active ? 'page' : undefined}>{section.label}</a>
+            ))}
+          </div>
+        </nav>
+      )}
     </header>
     <main class="wrap"><slot /></main>
     <script>

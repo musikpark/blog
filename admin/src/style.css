@@ -4,7 +4,34 @@ body { font-size: 15px; }
 .bar, .brand, .tools, button, .primary, .back { display: flex; align-items: center; }
 .bar { justify-content: space-between; }
 .tools, .brand { gap: 12px; }
-header { background: var(--color-surface); border-bottom: 4px solid var(--color-brand); }
+header { background: var(--color-surface); }
+.login-header { border-bottom: 4px solid var(--color-brand); }
+.admin-nav { background: var(--color-brand-soft); }
+.admin-nav .wrap { display: flex; }
+.admin-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.375rem;
+  padding: .375em 1.25em;
+  color: var(--color-on-brand);
+  font-size: var(--text-ui);
+  font-weight: 700;
+  line-height: var(--leading-ui);
+}
+.admin-nav a:is([aria-current], :hover, :focus-visible) {
+  color: var(--color-on-brand-hover);
+  background: var(--color-brand);
+}
+.admin-nav a[aria-current] { box-shadow: inset 0 -3px var(--color-on-brand-hover); }
+.admin-nav a:focus-visible { outline: 2px solid var(--color-on-brand); outline-offset: -3px; }
+@media (min-width: 768px) {
+  .admin-nav a { min-height: 2.625rem; }
+}
+@media (max-width: 740px) {
+  .admin-nav .wrap { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .admin-nav a { padding-inline: 0; font-size: 14px; }
+}
 header .bar { min-height: 72px; }
 .brand svg { width: 178px; height: auto; }
 .brand span { border-left: 1px solid var(--color-border); padding-left: 12px; color: var(--color-link); font-weight: 650; }
@@ -122,7 +149,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 .toolbar button:hover { background: var(--color-selected); color: var(--color-link); }
 #insert-images { gap: 5px; }
 #media-tip { margin: 8px 16px; }
-#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog {
+#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
   width: min(460px, calc(100% - 28px));
   max-height: 90dvh;
   margin: auto;
@@ -134,7 +161,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   border-radius: 4px;
   overscroll-behavior: contain;
 }
-:is(#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
+:is(#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
 #media-dialog form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #media-dialog .note { margin: -10px 0 0; font-size: 13px; }
 #media-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -180,13 +207,6 @@ html:has(#preview[open]) { overflow: hidden; }
 #preview-area p { z-index: 1; margin-top: 3rem; color: var(--color-secondary); }
 #preview iframe { width: 100%; height: 100%; border: 0; background: var(--color-page); }
 #preview .mobile iframe { width: min(390px, 100%); box-shadow: 0 0 0 1px var(--color-border); }
-@media (max-width: 590px) {
-  .heading .tools:has(#rebuild) { width: 100%; flex-wrap: wrap; }
-  .heading .tools:has(#rebuild) .primary { margin-left: auto; }
-}
-@media (max-width: 375px) {
-  .heading .tools:has(#rebuild) svg { display: none; }
-}
 @media (max-width: 480px) {
   #preview [role=group] { display: none; }
   .heading .tools:has(#status) { width: 100%; flex-wrap: wrap; justify-content: end; }

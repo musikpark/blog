@@ -10,6 +10,10 @@ services:
     ports: !reset []
     volumes:
       - ./src/content/post:/workspace/src/content/post
+      - ./src/content/quotes:/workspace/src/content/quotes
+      - ./src/content/gallery:/workspace/src/content/gallery
+      - ./src/content/minor-gallery:/workspace/src/content/minor-gallery
+      - ./src/content/gallery-groups:/workspace/src/content/gallery-groups
       - ./src/assets/imgs:/workspace/src/assets/imgs
       - ./public:/workspace/public:ro
       - ./package.json:/workspace/package.json:ro

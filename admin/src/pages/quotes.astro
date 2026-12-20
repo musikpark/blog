@@ -1,0 +1,142 @@
+---
+import Shell from '../layouts/Shell.astro';
+import ListFilters from '../ListFilters.astro';
+import { listQuotes } from '../lib/quotes.mjs';
+import { formatQuote } from '../../../src/lib/quote-display.mjs';
+import { DraftError } from '../lib/library.mjs';
+
+let data: ReturnType<typeof listQuotes> | undefined;
+let problem = '';
+try { data = listQuotes(); }
+catch (error) {
+  problem = error instanceof DraftError ? error.message : '명언 파일을 읽지 못했습니다. src/content/quotes/quotes.yaml을 확인하세요.';
+  Astro.response.status = 500;
+}
+const entries = data?.entries ?? [];
+const hidden = entries.filter(entry => entry.private).length;
+const tabs = [['all', '전체', entries.length], ['public', '공개', entries.length - hidden], ['private', '비공개', hidden]];
+const types = ['book', 'film', 'animation', 'series', 'game', 'song', 'video', 'podcast', 'article', 'social-post', 'forum', 'speech', 'interview', 'conversation', 'personal', 'proverb'];
+---
+<Shell title="명언 관리">
+  <div class="heading bar">
+    <h1>명언 관리</h1>
+    <button class="primary" id="add-quote" disabled={!data} aria-haspopup="dialog">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 1v14M1 8h14"/></svg>
+      명언 추가
+    </button>
+  </div>
+  {problem && <p role="alert" class="danger">{problem}</p>}
+  {Astro.url.searchParams.has('saved') && data &&
+    <p class="published" role="status">명언 파일을 저장했습니다. 블로그에 적용하려면 재빌드하세요.<a href="/site/">사이트 관리 →</a></p>}
+  <ListFilters tabs={tabs} label="명언" placeholder="문구, 발언자, 출처, 태그 검색" />
+  <div class="list">
+    <div class="row labels"><span>상태</span><span>명언</span><span>발언자 · 출처</span><span>태그</span></div>
+    {entries.map((entry, index) => {
+      const quote = formatQuote(entry);
+      return (
+        <div class="row" data-kind={entry.private ? 'private' : 'public'} data-quote={JSON.stringify(entry)}>
+          <span class="kind">{entry.private ? '비공개' : '공개'}</span>
+          <button class="summary" data-index={index} aria-haspopup="dialog">
+            <strong>{quote.text}</strong>
+            {entry.translations?.ko && <small>{entry.original}</small>}
+          </button>
+          <div class="author" data-search>
+            <span>{quote.speaker}</span><small>{quote.source?.title}</small>
+          </div>
+          <div class="tags">{entry.tags?.map(tag => <span>{tag}</span>)}</div>
+          <span hidden data-search>{[entry.translations?.ja, entry.translations?.en, entry.source?.location, entry.source?.url, entry.description, entry.notes].join(' ')}</span>
+        </div>
+      );
+    })}
+    <p id="empty" role="status" hidden={entries.length > 0 || !!problem}>표시할 명언이 없습니다.</p>
+  </div>
+  <p class="note">문구를 선택하면 번역과 출처를 수정할 수 있습니다. 저장한 내용은 다음 블로그 배포 때 반영됩니다.</p>
+
+  <dialog id="quote-dialog" aria-labelledby="quote-heading">
+    <form id="quote-form" data-revision={data?.revision}>
+      <div class="bar">
+        <h2 id="quote-heading">명언 추가</h2>
+        <label class="private"><input type="checkbox" name="private" /> 비공개</label>
+      </div>
+      <div class="fields">
+        <label>원문 (필수)<textarea name="original" rows="3" required autofocus></textarea></label>
+        <label>한국어 번역<textarea name="ko" rows="3" placeholder="비워 두면 원문이 표시됩니다."></textarea></label>
+        <details>
+          <summary>일본어 · 영어 번역</summary>
+          <label>일본어<textarea name="ja" rows="2"></textarea></label>
+          <label>영어<textarea name="en" rows="2"></textarea></label>
+        </details>
+        <div class="pair">
+          <label>발언자<input name="speaker" /></label>
+          <label>출처 유형<input name="type" list="source-types" placeholder="book, film, song…" /></label>
+          <datalist id="source-types">{types.map(type => <option value={type} />)}</datalist>
+          <label>출처 제목<input name="title" /></label>
+          <label>위치<input name="location" placeholder="쪽수, 회차, 시각 등" /></label>
+        </div>
+        <label>출처 URL<input name="url" type="url" placeholder="https://" pattern="https?://.+" /></label>
+        <label>설명<textarea name="description" rows="2"></textarea></label>
+        <label>태그<input name="tags" placeholder="funny, moving, inspiring" /></label>
+        <label>개인 비고 · 블로그에 표시되지 않음<textarea name="notes" rows="2"></textarea></label>
+      </div>
+      <section class="sample" aria-label="위젯 미리보기">
+        <strong>위젯 미리보기</strong>
+        <blockquote></blockquote>
+        <div data-speaker></div><div data-source></div><div data-description></div>
+        <p hidden>비공개 명언은 위젯에 표시되지 않습니다.</p>
+      </section>
+      <div class="actions">
+        <p class="danger" role="alert" hidden></p>
+        <div class="tools">
+          <button type="button" class="danger" id="delete-quote">삭제</button>
+          <button type="button" id="cancel-quote">취소</button>
+          <button type="submit" class="primary">저장</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+</Shell>
+
+<script>
+  import '../quote-editor';
+</script>
+
+<style>
+  .row { display: grid; grid-template-columns: 66px minmax(0, 1fr) 20% 18%; align-items: center; position: relative; gap: 16px; padding: 16px; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+  .labels { padding-block: 10px; color: var(--color-secondary); background: var(--color-surface-muted); font-size: var(--text-small); }
+  .row[data-kind]:hover { background: var(--color-hover); }
+  .row[data-kind=private] .kind { color: var(--color-link); font-weight: 650; }
+  .summary { border: 0; background: none; text-align: left; padding: 0; line-height: 1.6; }
+  .summary::after { content: ''; position: absolute; inset: 0; }
+  .row small, .row strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .row small { font-size: var(--text-small); color: var(--color-secondary); }
+  .author { font-size: var(--text-ui); }
+  #quote-dialog { width: min(840px, calc(100% - 28px)); padding: 0; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr) 255px; gap: 18px 24px; padding: 20px 22px 0; }
+  .bar, .actions { grid-column: 1 / -1; }
+  .fields, .pair, label { display: grid; min-width: 0; gap: 12px; }
+  label { gap: 5px; font-size: var(--text-ui); font-weight: 600; }
+  .private { display: flex; align-items: center; }
+  .pair { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  input, textarea { font-weight: 400; line-height: 1.5; resize: vertical; }
+  summary { cursor: pointer; color: var(--color-link); font-size: var(--text-ui); }
+  details label { margin-top: 10px; }
+  .sample { align-self: start; position: sticky; top: 14px; padding: 12px; border: 1px solid var(--color-border); font-size: var(--text-ui); overflow-wrap: anywhere; }
+  .sample strong { display: block; border-bottom: 1px dashed var(--color-border-strong); padding-bottom: 8px; }
+  blockquote { margin: 10px 0; white-space: pre-line; line-height: var(--leading-body); font-family: 'Yu Mincho','Hiragino Mincho ProN','Noto Serif JP','Noto Serif KR',Batang,Georgia,serif; font-feature-settings: normal; }
+  .sample div { color: var(--color-secondary); text-align: right; font-size: var(--text-small); white-space: pre-line; }
+  .sample [data-description] { margin-top: 4px; text-align: left; color: var(--color-muted); }
+  .sample p { color: var(--color-link); font-size: var(--text-small); margin: 8px 0 0; }
+  .actions { position: sticky; bottom: 0; background: var(--color-surface); border-top: 1px solid var(--color-border); padding: 12px 0; }
+  .actions p { margin: 0 0 8px; }
+  .tools { justify-content: end; }
+  #delete-quote { margin-right: auto; }
+  @media (max-width: 740px) {
+    .labels { display: none; }
+    .row[data-kind] { grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; padding: 14px 6px; align-items: start; }
+    .kind { padding-top: 3px; }
+    .author, .tags { grid-column: 2; }
+    .author small { display: inline; margin-left: 6px; }
+    form { grid-template-columns: minmax(0, 1fr); padding: 14px 12px 0; }
+    .sample { position: static; }
+  }
+</style>
