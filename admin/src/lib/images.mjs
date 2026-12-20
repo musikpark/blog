@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
 import { uploadsIn } from '../media.mjs';
 import { formats, maxImageBytes } from '../image-options.mjs';
+import { cachedImage, fileVersion } from './image-cache.mjs';
 
 export class ImageError extends Error {
   constructor(message, status = 415) {
@@ -87,13 +88,24 @@ export async function thumbnail(name, asset = false, root = imagesRoot) {
     }
   } else if (!uploadName.test(name)) return null;
   const file = join(asset ? root : uploadsRoot, name);
-  const stat = await lstat(file).catch(() => null);
+  const stat = await lstat(file, { bigint: true }).catch(() => null);
   if (!stat?.isFile() || stat.size > maxImageBytes) return null;
-  const bytes = await readFile(file);
-  // The bundled decoder cannot thumbnail AVIF sequences. Let the browser play them.
-  if (asset && name.toLowerCase().endsWith('.avif') && isAvifSequence(bytes)) return bytes;
-  return sharp(bytes, limits).autoOrient()
-    .resize(200, 200, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
+  const version = fileVersion(file, stat);
+  return cachedImage('thumb:' + version, async () => {
+    // A queued job can outlive a file replacement. Check the opened file again.
+    const handle = await open(file, 'r');
+    let bytes;
+    try {
+      if (fileVersion(file, await handle.stat({ bigint: true })) !== version) {
+        throw new ImageError('이미지가 변경됐습니다.', 409);
+      }
+      bytes = await handle.readFile();
+    } finally { await handle.close(); }
+    // The bundled decoder cannot thumbnail AVIF sequences. Let the browser play them.
+    if (asset && name.toLowerCase().endsWith('.avif') && isAvifSequence(bytes)) return bytes;
+    return sharp(bytes, limits).autoOrient()
+      .resize(200, 200, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
+  });
 }
 
 // Reuse verified uploads without ever overwriting a shared original.

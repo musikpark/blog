@@ -1,25 +1,27 @@
 ---
 import Shell from '../layouts/Shell.astro';
-import { inspect, duplicates, dimensions } from '../lib/inspect.mjs';
+import { inspect, duplicateGroups, mediaPage } from '../lib/inspect.mjs';
 import { sizeLabel } from '../lib/inventory.mjs';
 import { accept, maxImageBytes } from '../image-options.mjs';
 
 const params = Astro.url.searchParams;
-const view = params.get('view') || 'check';
+const selected = params.get('view');
+const view = selected === 'files' || selected === 'duplicates' ? selected : 'check';
 const scopes = new Map([['assets','본문 원본'], ['uploads','비공개 업로드'], ['gallery','일반 썸네일'], ['minor-gallery','마이너 썸네일']]);
 const search = params.get('q')?.trim() || '';
 const scope = params.get('scope') || '';
 let problem = false;
-const result = await inspect().catch(error => { console.error(error); problem = true; });
-const { issues = [], files = [], count } = result ?? {};
-const groups = view === 'duplicates' ? await duplicates(files).catch(() => { problem = true; return []; }) : [];
-const filtered = files.filter(file => (!scopes.has(scope) || file.scope === scope) &&
-  [file.name, ...file.used].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b) => b.size - a.size || a.key.localeCompare(b.key));
-const pages = Math.max(1, Math.ceil(filtered.length / 40));
-const page = Math.min(pages, Math.max(1, parseInt(params.get('page') || '1',10) || 1));
+function failed(error: unknown) {
+  console.error(error);
+  problem = true;
+}
+const report = view === 'check' ? await inspect().catch(failed) : undefined;
+const media = view === 'files'
+  ? await mediaPage(scope, search, parseInt(params.get('page') || '1', 10)).catch(failed) : undefined;
+const groups = view === 'duplicates' ? await duplicateGroups().catch(error => { failed(error); return []; }) : [];
+const { issues = [], count, imageCount } = report || {};
+const { page = 1, pages = 1, batch = [], total = 0, bytes = 0 } = media || {};
 const pageUrl = (n: number) => '/media/?' + new URLSearchParams({view:'files',scope,q:search,page:String(n)});
-const batch = view === 'files' ? filtered.slice((page-1)*40,page*40) : [];
-for (const file of batch) file.dimensions = await dimensions(file);
 ---
 <Shell title="콘텐츠 검사">
   <div class="bar heading">
@@ -46,7 +48,7 @@ for (const file of batch) file.dimensions = await dimensions(file);
       <button>검색</button>
     </form>
     <div class="bar">
-      <p class="asset-count">{filtered.length}개 · {sizeLabel(filtered.reduce((sum, file) => sum + file.size,0))}</p>
+      <p class="asset-count">{total}개 · {sizeLabel(bytes)}</p>
       {pages > 1 && <nav class="tools note" aria-label="미디어 페이지">
         {page > 1 && <a class="back" href={pageUrl(page - 1)}>← 이전</a>}
         {page} / {pages}
@@ -73,7 +75,7 @@ for (const file of batch) file.dimensions = await dimensions(file);
     </div>)}</div>
   </> : <>
     <div class="bar">
-      <p class="asset-count">문서 {count}건 · 이미지 {files.length}개 · 확인 필요 {issues.length}건</p>
+      <p class="asset-count">문서 {count}건 · 이미지 {imageCount}개 · 확인 필요 {issues.length}건</p>
       <a class="back" href="/media/">다시 검사</a>
     </div>
     <div class="list">

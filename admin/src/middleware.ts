@@ -6,6 +6,8 @@ const origin = access ? 'https://' + webHost : 'http://127.0.0.1:' + (process.en
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { url, request, session } = context;
+  // Only the static font stylesheet is rendered at build time, without a session.
+  if (context.isPrerendered && url.pathname === '/fonts.css') return next();
   const api = url.pathname.startsWith('/api/') || url.pathname === '/preview/';
   const login = url.pathname === '/login/';
   const writing = !['GET', 'HEAD'].includes(request.method);

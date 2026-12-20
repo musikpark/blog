@@ -1,5 +1,5 @@
 ---
-import { Font } from 'astro:assets';
+import Fonts from '../Fonts.astro';
 import { themes } from '../../../src/lib/themes';
 import '../../../src/styles/global.css';
 import '../style.css';
@@ -27,7 +27,7 @@ const active = sections.find(({ href }) => href !== '/' && path.startsWith(href)
     <meta name="robots" content="noindex,nofollow" />
     <title>{title} | 무식 갤러리 관리</title>
     <link rel="icon" href={logo.src} />
-    <Font cssVariable="--font-pretendard" />
+    <Fonts />
     <script is:inline>
       try { document.documentElement.dataset.theme = localStorage.getItem('musik.theme') || 'light'; } catch {}
     </script>

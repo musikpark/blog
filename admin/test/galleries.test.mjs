@@ -18,7 +18,7 @@ test('gallery editing, reference guards and media inspection', async t => {
   }
   const { catalog, changeGallery, galleryChange } = await import('../src/lib/galleries.mjs');
   const { storeImage } = await import('../src/lib/images.mjs');
-  const { inspect, duplicates, dimensions } = await import('../src/lib/inspect.mjs');
+  const { inspect, duplicateGroups, mediaPage } = await import('../src/lib/inspect.mjs');
   const run = input => changeGallery(galleryChange.parse(input));
   const groups = join(content, 'gallery-groups/minor-gallery-groups.yaml');
   await writeFile(groups, '# Keep\n- id: first\n  title: First\n  order: 10\n');
@@ -59,15 +59,28 @@ test('gallery editing, reference guards and media inspection', async t => {
     const doc = join(dir,'_article.mdx');
     await writeFile(doc, source);
     await assert.rejects(run(del), { status: 409 });
-    const { files, issues } = await inspect();
+    const { imageCount, issues } = await inspect();
+    const { batch: files } = await mediaPage('', '', 1);
     assert.equal(issues.length, 3);
+    assert.equal(imageCount, 2);
     assert.equal(files.find(file => file.scope === 'gallery').used.size, 2);
-    assert.equal(await dimensions(files[0]), '5 × 4');
-    assert.equal((await duplicates(files))[0].length, 2);
+    assert.equal(files[0].dimensions, '5 × 4');
+    assert.equal((await mediaPage('gallery', 'minor-gallery/new-one', 1)).total, 1);
+    assert.equal((await mediaPage('uploads', 'minor-gallery/new-one', 1)).total, 0);
+    assert.equal((await duplicateGroups())[0].length, 2);
     await rm(doc);
   }
   await run(del);
   await run(delGroup);
   assert.equal((await catalog()).groups.length, 1);
   assert.deepEqual(await readFile(join(content,'gallery',upload)), bytes);
+  // A malformed gallery should not prevent checking image bytes or private uploads.
+  await writeFile(groups, 'invalid: [');
+  await writeFile(join(content, 'gallery/bad.yaml'), 'invalid: [');
+  await assert.rejects(inspect());
+  assert.equal((await duplicateGroups())[0].length, 2);
+  assert.equal((await mediaPage('uploads', '', 1)).total, 1);
+  await writeFile(join(root, 'uploads', upload), await sharp(bytes).resize(7, 8).png().toBuffer());
+  assert.equal((await mediaPage('uploads', '', 1)).batch[0].dimensions, '7 × 8');
+  assert.equal((await duplicateGroups()).length, 0);
 });

@@ -53,10 +53,7 @@ function commit(path, source, doc, groups = false) {
   } finally { rmSync(temp, { force: true }); }
 }
 
-export async function catalog() {
-  const { data, revision } = decode(read(groupPath), true);
-  const groups = data.map(({ id, title, order }) => ({ kind: 'group', id, title, order, revision }))
-    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'ko'));
+export async function galleryEntries() {
   const galleries = [];
   for (const kind of kinds) {
     for (const { id, path } of await galleryFiles(kind)) {
@@ -66,10 +63,20 @@ export async function catalog() {
         image: thumbnail ? posix.normalize(kind + '/' + thumbnail) : '' });
     }
   }
-  galleries.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  return galleries;
+}
+
+export async function catalog({ includeImages = true } = {}) {
+  const { data, revision } = decode(read(groupPath), true);
+  const groups = data.map(({ id, title, order }) => ({ kind: 'group', id, title, order, revision }))
+    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'ko'));
+  const galleries = await galleryEntries();
+  if (includeImages) galleries.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
   const images = [];
-  for await (const image of imageFiles(kinds)) {
-    if (!image.name.includes('/') && !/\.svg$/i.test(image.name)) images.push(image.key);
+  if (includeImages) {
+    for await (const image of imageFiles(kinds)) {
+      if (!image.name.includes('/') && !/\.svg$/i.test(image.name)) images.push(image.key);
+    }
   }
   return { groups, galleries, images: images.sort(), groupRevision: revision };
 }
@@ -117,7 +124,7 @@ export async function changeGallery(change) {
   saving = true;
   try {
     const { kind, id, action, revision, upload } = change;
-    const { groups, galleries, images } = await catalog();
+    const { groups, galleries, images } = await catalog({ includeImages: !!change.thumbnail && !upload });
     if (kind === 'group') {
       if (isPublishing()) throw conflict();
       return editGroup(change, galleries);

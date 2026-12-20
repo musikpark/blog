@@ -1,0 +1,4 @@
+---
+import { Font } from 'astro:assets';
+---
+{import.meta.env.DEV ? <Font cssVariable="--font-pretendard" /> : <link rel="stylesheet" href="/fonts.css" />}

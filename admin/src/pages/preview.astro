@@ -1,5 +1,5 @@
 ---
-import { Font } from 'astro:assets';
+import Fonts from '../Fonts.astro';
 import { z } from 'astro/zod';
 import '../../../src/styles/global.css';
 import PostArticle from '../../../src/components/post/PostArticle.astro';
@@ -34,7 +34,7 @@ const hasImages = result?.sections.some(({ block }) => block?.kind?.startsWith('
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title || '제목 없음'} | 미리보기</title>
-    <Font cssVariable="--font-pretendard" />
+    <Fonts />
   </head>
   <body>
     <main>
