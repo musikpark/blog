@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { parse, stringify } from 'yaml';
+import { isMap, isScalar, parse, parseDocument, stringify } from 'yaml';
+import { isDeepStrictEqual } from 'node:util';
 import { contentRoot, draftsRoot, trashRoot } from '../../paths.mjs';
 
 export class DraftError extends Error {
@@ -22,11 +23,16 @@ export const galleryDeleted = () => { galleryVersion++; };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
+function frontmatter(text) {
+  const match = /^(\uFEFF?---[ \t]*\r?\n)([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(text);
+  if (!match || match.index !== 0) throw new Error('문서 앞부분의 YAML을 확인하세요.');
+  return match;
+}
+
 // Treat MDX as text. Never import, compile or execute a draft in this process.
 export function splitDocument(text, metadataOnly = false) {
-  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(text);
-  if (!match || match.index !== 0) throw new Error('문서 앞부분의 YAML을 확인하세요.');
-  const meta = parse(match[1], { maxAliasCount: 0 });
+  const match = frontmatter(text);
+  const meta = parse(match[2], { maxAliasCount: 0 });
   return { meta, body: metadataOnly ? '' : text.slice(match[0].length).replace(/\r\n/g, '\n') };
 }
 
@@ -59,12 +65,49 @@ export async function originals() {
   }));
 }
 
+// Only the memo's YAML span is mutable here. Keep all other bytes (including
+// comments, date spelling, BOM and body line endings) in the content revision.
+function memoSpan(source) {
+  const [, opening, yaml] = frontmatter(source);
+  const doc = parseDocument(yaml);
+  if (doc.errors.length || !isMap(doc.contents) || doc.contents.flow) {
+    throw new DraftError('메모를 저장하려면 글 앞부분의 YAML 형식을 확인하세요.');
+  }
+  const pair = doc.contents.items.find(item => item.key?.value === 'memo');
+  if (pair && (!isScalar(pair.value) || !pair.key.range || !pair.value.range)) {
+    throw new DraftError('메모는 텍스트로 입력하세요.');
+  }
+  const from = opening.length + (pair ? pair.key.range[0] : yaml.length);
+  const to = pair ? opening.length + pair.value.range[2] : from;
+  return { from, to, eol: opening.endsWith('\r\n') ? '\r\n' : '\n' };
+}
+
+export function postVersion(source, meta) {
+  if (!Object.hasOwn(meta, 'memo')) return hash(source);
+  const { from, to } = memoSpan(source);
+  return hash(source.slice(0, from) + source.slice(to));
+}
+
+function replaceMemo(source, memo) {
+  const { from, to, eol } = memoSpan(source);
+  const line = memo ? stringify({ memo }, { lineWidth: 0 }).replaceAll('\n', eol) : '';
+  const next = source.slice(0, from) + line + source.slice(to);
+  const before = splitDocument(source);
+  if (memo) before.meta.memo = memo;
+  else delete before.meta.memo;
+  if (!isDeepStrictEqual(before, splitDocument(next))) {
+    throw new DraftError('다른 항목을 변경하지 않고 메모를 저장할 수 없습니다.');
+  }
+  return next;
+}
+
 export async function openPost(slug) {
   // Only paths discovered in the collection are eligible for reading.
   const post = (await originals()).find(item => item.slug === slug);
   if (!post) throw new DraftError('게시글을 찾을 수 없습니다.', 404);
   const source = await readFile(post.path, 'utf8');
-  return { ...splitDocument(source), slug, original: slug, originalHash: hash(source) };
+  const doc = splitDocument(source);
+  return { ...doc, slug, original: slug, originalHash: postVersion(source, doc.meta) };
 }
 
 export function draftPath(id) {
@@ -150,6 +193,11 @@ export async function listDocuments() {
     const { meta } = splitDocument(await readFile(path, 'utf8'), true);
     return { slug, meta };
   }));
+  // An edit draft shares the original's current memo, even after restoration.
+  const memos = new Map(posts.map(post => [post.slug, post.meta.memo]));
+  for (const draft of drafts) {
+    if (draft.meta._draft.original) draft.meta.memo = memos.get(draft.meta._draft.original);
+  }
   drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   posts.sort((a, b) => String(b.meta.updDate ?? b.meta.pubDate).localeCompare(String(a.meta.updDate ?? a.meta.pubDate)));
   return { posts, drafts };
@@ -200,15 +248,46 @@ export async function saveDraft(input) {
     ...source?.meta, title, description, categories, mcategories,
     _draft: { slug, original, originalHash: source?.originalHash ?? '', savedAt },
   };
+  if (original) delete meta.memo;
+  else if (input.memo !== undefined) {
+    if (input.memo.trim()) meta.memo = input.memo.trim();
+    else delete meta.memo;
+  }
   const text = '---\n' + stringify(meta, { lineWidth: 0 }) + '---\n' + body;
   mkdirSync(draftsRoot, { recursive: true, mode: 0o700 });
-  const temporary = join(draftsRoot, randomUUID() + '.tmp');
+  writeDocument(path, text);
+  return { revision: hash(text), savedAt };
+}
+
+function writeDocument(path, text, mode = 0o600) {
+  const temporary = path + '.' + randomUUID() + '.tmp';
   try {
-    writeFileSync(temporary, text, { flag: 'wx', mode: 0o600, flush: true });
+    writeFileSync(temporary, text, { flag: 'wx', mode, flush: true });
     renameSync(temporary, path);
     documentVersion++;
   } finally {
     rmSync(temporary, { force: true });
   }
-  return { revision: hash(text), savedAt };
+}
+
+// Called after resolving the original path. Keep the final check and rename
+// synchronous, just like saveDraft. Never create a draft for a memo-only edit.
+export function saveMemo(input, path) {
+  const original = 'original' in input;
+  if (!original) path = draftPath(input.id);
+  const stat = path && lstatSync(path, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new DraftError('글을 찾을 수 없습니다.', 404);
+  const source = readFileSync(path, 'utf8');
+  const { meta } = splitDocument(source, true);
+  const stale = original
+    ? postVersion(source, meta) !== input.originalHash || (meta.memo ?? '') !== input.previous
+    : meta._draft?.original || hash(source) !== input.revision;
+  if (stale) throw new DraftError('글이나 메모가 변경됐습니다. 새로 열어 확인하세요.', 409);
+  const memo = input.memo.trim();
+  if ((meta.memo ?? '') !== memo) {
+    const next = replaceMemo(source, memo);
+    writeDocument(path, next, stat.mode & 0o777);
+    return { memo, revision: original ? undefined : hash(next) };
+  }
+  return { memo, revision: input.revision };
 }

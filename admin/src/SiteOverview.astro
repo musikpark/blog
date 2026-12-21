@@ -1,0 +1,132 @@
+---
+import { lstat, readlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import BackupDialog from './BackupDialog.astro';
+import { contentRoot, imagesRoot, privateRoot, releasesRoot } from '../paths.mjs';
+import { liveSlugs, isPublishing } from './lib/publish.mjs';
+import { backupStatus } from './lib/backup.mjs';
+import { sizeLabel, usage } from './lib/inventory.mjs';
+
+const live = await liveSlugs();
+const link = releasesRoot && join(releasesRoot, 'html');
+const backup = live && await backupStatus();
+const format = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium', hour12: false, timeZone: 'Asia/Seoul' });
+const labels = { idle: '대기 중', queued: '요청됨', running: '진행 중', failed: '실패', offline: '디스크 연결 확인', stale: '갱신 지연', unavailable: '확인 불가' };
+const sizes = [];
+if (Astro.url.searchParams.has('storage')) {
+  const dirs = [
+    ['콘텐츠와 갤러리', contentRoot], ['본문 이미지', imagesRoot],
+    ['초안', join(privateRoot, 'drafts')], ['휴지통', join(privateRoot, 'trash')], ['비공개 업로드', join(privateRoot, 'uploads')],
+  ];
+  if (link) {
+    const slot = await readlink(link);
+    if (['blue','green'].includes(slot)) dirs.push(['현재 배포본', join(releasesRoot!, slot)]);
+    dirs.push(['빌드 캐시', join(privateRoot, 'build/node_modules/.astro')]);
+  }
+  for (const [title, dir] of dirs) sizes.push([title, await usage(dir).then(sizeLabel).catch(() => '확인 불가')]);
+}
+---
+{live && <>
+  <dialog id="rebuild-dialog" aria-labelledby="rebuild-heading" aria-describedby="rebuild-info">
+    <h2 id="rebuild-heading">블로그 전체를 다시 빌드하고 배포할까요?</h2>
+    <p class="note" id="rebuild-info">서버에 저장한 코드와 현재 발행된 글의 원본을 반영합니다. 커밋하지 않은 변경 사항도 포함됩니다.</p>
+    <p class="note">초안과 미발행 글은 제외됩니다. 빌드에 실패하면 기존 블로그가 유지됩니다.</p>
+    <p role="status" hidden>블로그를 빌드하고 있습니다. 배포가 끝날 때까지 기다려 주세요.</p>
+    <p role="alert" hidden></p>
+    <div class="tools">
+      <button type="button" autofocus>취소</button>
+      <button type="button" class="primary">재빌드 및 배포</button>
+    </div>
+  </dialog>
+  <p id="rebuilt" class="published" role="status" hidden></p>
+</>}
+
+{link && live && backup ? <>
+  <section>
+    <div class="bar"><h2>블로그 배포</h2>
+    {live && <button type="button" class="back" id="rebuild" aria-haspopup="dialog">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M14 7a6 6 0 1 0-.5 3M14 2v5H9"/></svg>
+      블로그 재빌드
+    </button>}
+
+    </div>
+    <dl>
+      <dt>최근 배포</dt><dd id="deployed">{format.format((await lstat(link)).mtime)} KST</dd>
+      <dt>발행된 글</dt><dd>{live.size}개{isPublishing() && ' · 빌드 중'}</dd>
+    </dl>
+    <p class="note">갤러리, 명언, 테마와 발행된 글의 변경 사항을 반영합니다. 초안과 미발행 글은 제외합니다.</p>
+  </section>
+  <section class="list">
+    <div class="bar"><h2>백업과 복구</h2>
+    {live && <button type="button" class="back" id="backup" aria-haspopup="dialog">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><path d="M2 10 4 3h8l2 7v3H2zM2 9h12M10 11h2"/></svg>
+      백업 관리
+    </button>}
+
+    </div>
+    <dl>
+      <dt>최근 백업</dt><dd id="last-save">{backup.saved ? format.format(backup.saved) + ' KST' : '기록 없음'}</dd>
+      <dt>상태</dt><dd id="backup-state">{labels[backup.state as keyof typeof labels]}{backup.matches !== null && (backup.matches ? ' · 현재 배포본 포함' : ' · 현재 배포본 미포함')}</dd>
+    </dl>
+    <p class="note">최신 백업 한 개만 보관합니다. 수동 백업과 터미널 복구 안내는 백업 관리에서 확인하세요.</p>
+  </section>
+  <BackupDialog />
+</> : <p class="note">배포와 백업은 서버 관리자에서 사용할 수 있습니다.</p>}
+<section class="list">
+  <div class="bar"><h2>저장 공간</h2><a class="back" href="/site/?storage#usage">{sizes.length ? '다시 계산' : '용량 계산'}</a></div>
+  <p class="note" id="usage">요청한 때에만 폴더별 파일 크기를 합산합니다. 백업 디스크는 제외합니다.</p>
+  <dl>{sizes.map(([title, size]) => <><dt>{title}</dt><dd>{size}</dd></>)}</dl>
+</section>
+<style>
+  section { padding: 14px 8px 20px; }
+  dl { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
+  dd { margin: 0; font-weight: 600; }
+  dt { color: var(--color-secondary); }
+  @media(max-width: 520px) { dl { grid-template-columns: 98px 1fr; font-size: 14px; } }
+</style>
+<script>
+  const rebuild = document.querySelector<HTMLButtonElement>('#rebuild');
+  if (rebuild) {
+    const dialog = document.querySelector<HTMLDialogElement>('#rebuild-dialog')!;
+    const [cancel, submit] = dialog.querySelectorAll('button');
+    const progress = dialog.querySelector<HTMLElement>('[role=status]')!;
+    const error = dialog.querySelector<HTMLElement>('[role=alert]')!;
+    const result = document.getElementById('rebuilt')!;
+    rebuild.onclick = () => {
+      error.hidden = true;
+      dialog.showModal();
+    };
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+    submit.onclick = async () => {
+      cancel.disabled = submit.disabled = true;
+      document.querySelectorAll<HTMLElement>('.published').forEach(el => el.hidden = true);
+      error.hidden = true;
+      progress.hidden = false;
+      const start = performance.now();
+      try {
+        const response = await fetch('/api/publish/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'rebuild' }),
+        });
+        const data = await response.json();
+        if (response.ok && Number.isInteger(data.postCount)) {
+          result.textContent = '블로그 배포 완료 · 발행된 글 ' + data.postCount + '개 · ' + ((performance.now() - start) / 1000).toFixed(1) + '초';
+          document.getElementById('deployed')!.textContent = '방금 배포함';
+          document.getElementById('backup-state')!.textContent = '백업 관리에서 갱신 상태를 확인하세요.';
+          result.hidden = false;
+          dialog.close();
+        } else {
+          error.textContent = data.error || '배포 결과를 확인하지 못했습니다.';
+          error.hidden = false;
+        }
+      } catch {
+        error.textContent = '연결이 끊겨 배포 결과를 확인하지 못했습니다. 다시 시도하기 전에 블로그를 확인하세요.';
+        error.hidden = false;
+      } finally {
+        progress.hidden = true;
+        cancel.disabled = submit.disabled = false;
+      }
+    };
+  }
+</script>

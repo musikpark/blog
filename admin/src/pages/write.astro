@@ -12,6 +12,12 @@ const post = params.get('post');
 let doc;
 try {
   doc = draft ? openDraft(draft) : post ? await openPost(post) : null;
+  if (draft && doc?.original) {
+    const original = await openPost(doc.original).catch(error => {
+      if (!(error instanceof DraftError && error.status === 404)) throw error;
+    });
+    if (original) doc.meta.memo = original.meta.memo;
+  }
 } catch (error) {
   if (error instanceof DraftError) return new Response(error.message, { status: error.status });
   throw error;
@@ -86,6 +92,10 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           </div>
         ))}
         {doc?.original && <p class="note">기존 글의 주소는 유지됩니다.</p>}
+        <label>관리자 메모
+          <textarea id="memo" rows="3" maxlength="10000" placeholder="다음에 수정할 내용 등">{meta.memo ?? ''}</textarea>
+          <span class="note">관리자 목록에서만 표시됩니다. 메모만 바꾸면 재빌드 없이 저장됩니다.</span>
+        </label>
         <details id="attachments" hidden>
           <summary></summary>
           <div></div>

@@ -9,7 +9,7 @@ const root = await mkdtemp(join(tmpdir(), 'musik-library-'));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.MUSIK_ADMIN_DATA = join(root, 'private');
 process.env.MUSIK_CONTENT_DIR = root;
-const { changeTrash, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
+const { changeTrash, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 for (const group of ['post', 'gallery', 'minor-gallery']) await mkdir(join(root, group));
 await writeFile(join(root, 'gallery', 'dev.yaml'), 'title: 개발');
 await writeFile(join(root, 'minor-gallery', 'blog.yaml'), 'title: 블로그');
@@ -19,6 +19,48 @@ await writeFile(file, original);
 const empty = () => ({
   id: randomUUID(), revision: '', original: '', originalHash: '', slug: '',
   title: '', description: '', body: '', categories: [], mcategories: [],
+});
+
+test('memo-only saves preserve the exact MDX, timestamps and revision of the article', async () => {
+  const path = join(root, 'post', 'memo.mdx');
+  const before = '\uFEFF' + original.replace('title: 글', 'title: 글 # keep\r\nupdDate: 2026-12-21T12:34:56');
+  await writeFile(path, before);
+  const { originalHash } = await openPost('memo');
+  const memo = '스크린샷: 교체 #1\n참고 자료 추가\n---\n</textarea>';
+  const input = { original: 'memo', originalHash, previous: '', memo };
+  const edit = { ...empty(), slug: 'memo', original: 'memo', originalHash, title: '초안', body: '편집 중' };
+  const draft = await saveDraft(edit);
+  const count = (await listDocuments()).drafts.length;
+  saveMemo(input, path);
+  const post = await openPost('memo');
+  assert.equal(post.meta.memo, memo);
+  assert.equal(post.originalHash, originalHash);
+  assert.equal(post.meta.updDate, '2026-12-21T12:34:56');
+  assert.equal((await listDocuments()).drafts.length, count);
+  assert.equal((await listDocuments()).drafts.find(row => row.id === edit.id).meta.memo, memo);
+  assert.equal(openDraft(edit.id).revision, draft.revision);
+  assert.throws(() => saveMemo(input, path), { status: 409 });
+  saveMemo({ ...input, previous: memo, memo: '다음' }, path);
+  saveMemo({ ...input, previous: '다음', memo: '  ' }, path);
+  assert.equal(await readFile(path, 'utf8'), before);
+  await writeFile(path, before + 'edit');
+  assert.throws(() => saveMemo(input, path), { status: 409 });
+  await rm(path);
+});
+
+test('only a new draft owns its memo and a memo edit preserves savedAt', async () => {
+  const input = { ...empty(), title: '새 글', memo: '첫 메모', body: '내용' };
+  const { revision, savedAt } = await saveDraft(input);
+  const request = { id: input.id, revision, memo: '메모 수정' };
+  const result = saveMemo(request);
+  assert.throws(() => saveMemo(request), { status: 409 });
+  const saved = openDraft(input.id);
+  assert.equal(saved.meta.memo, request.memo);
+  assert.equal(saved.savedAt, savedAt);
+  assert.equal(saved.revision, result.revision);
+  assert.equal(saved.body, input.body);
+  saveMemo({ ...request, revision: saved.revision, memo: '' });
+  assert.ok(!Object.hasOwn(openDraft(input.id).meta, 'memo'));
 });
 
 test('incomplete drafts and literal MDX round-trip without execution', async () => {

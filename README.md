@@ -71,7 +71,7 @@ Use `MUSIK_ADMIN_DATA` to relocate the key, drafts, and uploads together, or
 `MUSIK_CONTENT_DIR` to select another content tree. Use absolute paths outside
 public web roots. Run `npm --prefix admin test` for the editor tests.
 
-## Galleries, quotes, media and manual
+## Galleries, quotes, site management and manual
 
 Move the private `src/content/quotes.yaml` file to `src/content/quotes/quotes.yaml`
 and move `src/content/minor-gallery-groups.yaml` into `src/content/gallery-groups/`
@@ -80,11 +80,12 @@ individual gallery, minor-gallery, gallery-groups and quotes directories for
 these edits. Existing gallery IDs stay fixed. Removing a gallery keeps images
 that other entries may share. Rebuild in **사이트 관리** to publish changes.
 
-**콘텐츠 검사** checks literal internal references and lists media. Duplicate
-checks compare file contents on demand. Review usage before removing anything.
+**사이트 관리** opens with deployment, backup and storage controls.
+Use **참조 검사**, **중복 이미지** or **미사용 이미지** to run each check on demand.
+Upload images in the post or gallery editor. Review usage before removing files.
 Private uploads have a 24-hour grace period. Original media is read-only here.
 
-The read-only manual loads `src/content/admin-manual.md` on request.
+Under **사이트 관리**, the read-only **매뉴얼** tab loads `src/content/admin-manual.md` on request.
 Use level-two headings for its contents. Both files stay outside Git.
 
 ## Remote development

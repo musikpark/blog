@@ -14,11 +14,11 @@ header { background: var(--color-surface); }
   justify-content: center;
   min-height: 2.375rem;
   padding: .375em 1.25em;
-  color: var(--color-on-brand);
   font-size: var(--text-ui);
   font-weight: 700;
   line-height: var(--leading-ui);
 }
+.admin-nav a:any-link { color: var(--color-on-brand); }
 .admin-nav a:is([aria-current], :hover, :focus-visible) {
   color: var(--color-on-brand-hover);
   background: var(--color-brand);
@@ -107,7 +107,7 @@ p[role=alert] { color: var(--color-danger); }
 #cleanup label { cursor: pointer; }
 #cleanup input { accent-color: var(--color-brand); margin: 0 4px 0 0; vertical-align: middle; }
 .image-scope { gap: 20px; border-bottom: 1px solid var(--color-border); }
-.image-scope a { padding-bottom: 9px; color: var(--color-secondary); }
+.image-scope a:any-link { padding-bottom: 9px; color: var(--color-secondary); }
 .image-scope a[aria-current], .image-scope a:hover { color: var(--color-link); }
 .image-scope a[aria-current] { font-weight: 700; border-bottom: 2px solid var(--color-accent-border); }
 .asset-count { font-weight: 600; }
@@ -133,7 +133,11 @@ p[role=alert] { color: var(--color-danger); }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 265px; align-items: start; gap: 24px; margin-bottom: 48px; }
 .paper, aside { border: 1px solid var(--color-border); border-top: 2px solid var(--color-accent-border); background: var(--color-surface); }
 aside { padding: 18px; display: grid; gap: 20px; }
-aside input, aside select { display: block; margin-top: 8px; width: 100%; }
+aside input, aside select, #memo { display: block; margin-top: 8px; width: 100%; }
+#memo { resize: vertical; font-weight: 400; line-height: 1.5; }
+#memo + .note { display: block; font-weight: 400; margin-top: 5px; }
+.entry .post-memo { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; color: var(--color-secondary); line-height: 1.5; white-space: pre-wrap; }
+.post-memo span { flex: none; padding: 0 5px; border-radius: 3px; color: var(--color-link); background: var(--color-selected); font-size: 12px; font-weight: 600; }
 aside label, .picker > span { font-weight: 600; font-size: 14px; }
 aside .tags:not(:empty) { margin-top: 8px; }
 aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: anywhere; }

@@ -1,12 +1,9 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
-import sharp from 'sharp';
-import { catalog, galleryEntries } from './galleries.mjs';
-import { documents, imageFiles, dirs, kinds } from './inventory.mjs';
+import { catalog } from './galleries.mjs';
+import { documents, imageFiles, dirs } from './inventory.mjs';
 import { liveSlugs } from './publish.mjs';
-import { maxImageBytes } from '../image-options.mjs';
-import { cachedImage, fileVersion } from './image-cache.mjs';
 
 function mediaReferences(body, meta) {
   const clean = body.replace(/^\s*(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^\s*\1\s*$/gm, '').replace(/\x60[^\x60\n]*\x60/g, '');
@@ -26,50 +23,13 @@ function mediaReferences(body, meta) {
   return { clean, refs };
 }
 
-async function inventory(scopes) {
-  const files = new Map();
-  for await (const file of imageFiles(scopes)) {
-    const stat = await lstat(file.path, { bigint: true });
-    if (!stat.isFile()) continue;
-    files.set(file.key, { ...file, size: Number(stat.size), version: fileVersion(file.path, stat) });
-  }
-  return files;
-}
-
-// Gallery thumbnails and article images have separate reference sources.
-async function addUsage(files) {
-  const scopes = new Set([...files.values()].map(file => file.scope));
-  if (kinds.some(kind => scopes.has(kind))) {
-    for (const g of await galleryEntries()) files.get(g.image)?.used.add(g.kind + '/' + g.id);
-  }
-  if (scopes.has('assets') || scopes.has('uploads')) {
-    for await (const { label, body, meta } of documents({ imageReferencesOnly: true })) {
-      if (!meta) continue;
-      for (const key of mediaReferences(body, meta).refs) files.get(key)?.used.add(label);
-    }
-  }
-}
-
-export async function mediaPage(scope, query, requestedPage) {
-  const items = await inventory(Object.hasOwn(dirs, scope) ? [scope] : Object.keys(dirs));
-  const term = query.toLowerCase();
-  for (const file of items.values()) file.used = new Set();
-  // Only a usage search needs references for files outside this page.
-  if (term) await addUsage(items);
-  const matches = [...items.values()].filter(file => !term ||
-    [file.name, ...file.used].join(' ').toLowerCase().includes(term));
-  matches.sort((a,b) => b.size - a.size || a.key.localeCompare(b.key));
-  const pages = Math.max(1, Math.ceil(matches.length / 40));
-  const page = Math.min(pages, Math.max(1, requestedPage || 1));
-  const batch = matches.slice((page - 1) * 40, page * 40);
-  if (!term) await addUsage(new Map(batch.map(file => [file.key, file])));
-  await Promise.all(batch.map(async file => { file.dimensions = await dimensions(file); }));
-  return { batch, page, pages, total: matches.length, bytes: matches.reduce((sum, file) => sum + file.size, 0) };
-}
-
 export async function duplicateGroups() {
-  const files = await inventory(Object.keys(dirs));
-  return duplicates([...files.values()]);
+  const files = [];
+  for await (const file of imageFiles(Object.keys(dirs))) {
+    const stat = await lstat(file.path);
+    if (stat.isFile()) files.push({ ...file, size: stat.size });
+  }
+  return duplicates(files);
 }
 
 // Inspect only literal local references. Never execute MDX or contact linked sites.
@@ -134,14 +94,4 @@ async function duplicates(files) {
     }
   }
   return [...hashes.values()].filter(group => group.length > 1);
-}
-
-async function dimensions(file) {
-  if (file.size > maxImageBytes || /\.svg$/i.test(file.name)) return '';
-  try {
-    return await cachedImage('dimensions:' + file.version, async () => {
-      const { width, height } = await sharp(file.path, { limitInputPixels: 50_000_000 }).metadata();
-      return width + ' × ' + height;
-    });
-  } catch { return '이미지 확인 필요'; }
 }

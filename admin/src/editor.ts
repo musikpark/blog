@@ -22,12 +22,31 @@ let clean = 0;
 let saving: Promise<void> | undefined;
 let publishing = false;
 
-function changed() {
+const memo = document.querySelector<HTMLTextAreaElement>('#memo')!;
+let savedMemo = memo.value;
+let contentVersion = 0;
+let savedContent = 0;
+
+function updateButtons() {
+  const pendingContent = contentVersion !== savedContent;
+  const memoOnly = !pendingContent && !!(form.dataset.original || form.dataset.revision);
+  saveButton.textContent = memoOnly && generation !== clean ? '메모 저장' : '초안 저장';
+  saveButton.disabled = !!saving || generation === clean;
+  if (unpublishButton) {
+    unpublishButton.hidden = pendingContent || !!form.dataset.revision;
+    unpublishButton.disabled = !!saving || generation !== clean;
+  }
+  if (publishButton) {
+    const unchanged = publishButton.dataset.live === 'yes' && !form.dataset.revision && !pendingContent;
+    publishButton.disabled = !!saving || publishing || unchanged;
+  }
+}
+
+function changed(event?: Event) {
   generation++;
-  if (unpublishButton) unpublishButton.hidden = true;
-  if (publishButton) publishButton.disabled = !!saving || publishing;
+  if (event?.target !== memo) contentVersion++;
+  updateButtons();
   status.textContent = '저장 대기 중';
-  saveButton.disabled = !!saving;
   clearTimeout(timer);
   timer = window.setTimeout(() => void save(), 1500);
 }
@@ -53,6 +72,7 @@ const editor = new EditorView({
 delete container.dataset.body;
 const refreshAttachments = setupMedia(editor);
 count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
+memo.oninput = changed;
 for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.oninput = changed;
 
 for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group]')) {
@@ -138,23 +158,49 @@ function save() {
   const version = generation;
   saving = saveVersion(version).finally(() => {
     saving = undefined;
-    if (publishButton) publishButton.disabled = publishing;
-    saveButton.disabled = generation === clean;
+    updateButtons();
     if (generation !== version) void save();
   });
   return saving;
+}
+
+async function saveMemo(text: string) {
+  const { id, revision, original, originalHash } = form.dataset;
+  const response = await fetch('/api/memo/', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(original ? { original, originalHash, previous: savedMemo, memo: text }
+      : { id, revision, memo: text }),
+  });
+  if (response.redirected || [401, 403].includes(response.status)) {
+    throw new Error('새 탭에서 로그인 상태를 확인한 뒤 다시 저장하세요.');
+  }
+  const data = await response.json();
+  if (!response.ok || typeof data?.memo !== 'string' || (!original && !data.revision)) {
+    throw new Error(data?.error || '메모를 저장하지 못했습니다.');
+  }
+  if (!original) form.dataset.revision = data.revision;
+  savedMemo = data.memo;
 }
 
 async function saveVersion(version: number) {
   status.textContent = '저장 중…';
   error.hidden = true;
   try {
+    const content = contentVersion;
+    const text = memo.value.trim();
+    const existing = !!form.dataset.original;
+    if (savedContent === content && (existing || form.dataset.revision)) {
+      if (text !== savedMemo) await saveMemo(text);
+      clean = version;
+      status.textContent = '메모 저장됨';
+      return;
+    }
     const body = editor.state.doc.toString();
     const response = await fetch('/api/drafts/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form.dataset, title: value('title'), description: value('description'),
-        slug: value('slug').trim(), body,
+        slug: value('slug').trim(), body, memo: existing ? undefined : text,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
     });
@@ -167,13 +213,16 @@ async function saveVersion(version: number) {
       throw new Error(data?.error || '저장 결과를 확인하지 못했습니다. 새 탭에서 초안을 확인하세요.');
     }
     form.dataset.revision = data.revision;
-    clean = version;
-    if (generation === version) refreshAttachments(body);
+    savedContent = content;
+    if (contentVersion === content) refreshAttachments(body);
     if (!location.search.startsWith('?draft=')) {
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
       document.querySelector('h1')!.textContent = '초안 편집';
       document.title = '초안 편집 | 무식 갤러리 관리';
     }
+    if (!existing) savedMemo = text;
+    else if (text !== savedMemo) await saveMemo(text);
+    clean = version;
     status.textContent = '저장됨';
   } catch (reason) {
     error.textContent = reason instanceof Error && !(reason instanceof SyntaxError || reason instanceof TypeError)
@@ -227,15 +276,14 @@ if (publishButton) {
     publishing = cancel.disabled = confirm.disabled = publishButton.disabled = true;
     error.hidden = true;
     try {
-      const useOriginal = !!form.dataset.original && !form.dataset.revision && generation === clean;
-      if (!useOriginal) {
-        if (withdrawing) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');
-        state.textContent = '초안을 저장하고 있습니다…';
-        if (generation !== clean) await save();
-        if (!error.hidden || !form.dataset.revision || generation !== clean) {
-          throw new Error(error.textContent || '초안을 먼저 저장하세요.');
-        }
+      if (generation !== clean) {
+        state.textContent = '변경 사항을 저장하고 있습니다…';
+        await save();
+        if (!error.hidden || generation !== clean) throw new Error(error.textContent || '먼저 저장하세요.');
       }
+      const useOriginal = !!form.dataset.original && !form.dataset.revision;
+      if (withdrawing && !useOriginal) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');
+      if (!useOriginal && !form.dataset.revision) throw new Error('초안을 먼저 저장하세요.');
       state.textContent = status.textContent = '블로그를 빌드하고 있습니다…';
       const { id, revision, original, originalHash } = form.dataset;
       const response = await fetch('/api/publish/', {
@@ -253,7 +301,8 @@ if (publishButton) {
         ? reason.message : '연결이 끊겼습니다. 다시 발행하기 전에 새 탭에서 게시글 목록을 확인하세요.';
       error.hidden = false;
       status.textContent = withdrawing ? '발행 취소 실패' : '발행 실패';
-      publishing = cancel.disabled = confirm.disabled = publishButton.disabled = false;
+      publishing = cancel.disabled = confirm.disabled = false;
+      updateButtons();
       dialog.close();
       error.scrollIntoView({ block: 'nearest' });
     }

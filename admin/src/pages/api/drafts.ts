@@ -7,6 +7,7 @@ const choices = z.array(field).max(200);
 const schema = z.strictObject({
   id: z.uuid(), revision: field, original: field, originalHash: field,
   slug: field, title: field, description: z.string().max(10000),
+  memo: z.string().max(10000).optional(),
   categories: choices, mcategories: choices, body: z.string().max(500000),
 });
 

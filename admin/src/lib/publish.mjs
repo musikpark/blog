@@ -8,7 +8,7 @@ import { join, resolve, relative } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
-import { draftPath, DraftError, openDraft, originals } from './library.mjs';
+import { draftPath, DraftError, openDraft, originals, postVersion, splitDocument } from './library.mjs';
 import { publishImages } from './images.mjs';
 import { unusedOriginals } from './asset-scan.mjs';
 
@@ -64,10 +64,12 @@ function checkedDraft(id, revision) {
 
 function verifySource(draft, path) {
   const info = lstatSync(path, { throwIfNoEntry: false });
-  const hash = info?.isFile() && createHash('sha256').update(readFileSync(path)).digest('hex');
-  if (draft.original ? hash !== draft.originalHash : info) {
+  const source = draft.original && info?.isFile() ? readFileSync(path, 'utf8') : null;
+  const meta = source && splitDocument(source, true).meta;
+  if (draft.original ? !meta || postVersion(source, meta) !== draft.originalHash : info) {
     throw new DraftError('게시글 원본이 변경됐습니다. 목록에서 다시 열어 확인하세요.', 409);
   }
+  return meta?.memo;
 }
 
 export function buildSite(cwd) {
@@ -104,7 +106,10 @@ function switchSite(slot) {
 // interleave the revision check, source update and atomic nginx root switch.
 function activate(draft, path, source, slot) {
   checkedDraft(draft.id, draft.revision);
-  verifySource(draft, path);
+  const memo = verifySource(draft, path);
+  if (draft.original && (memo || '') !== (draft.meta.memo || '')) {
+    throw new DraftError('빌드 중 메모가 변경됐습니다. 다시 발행하세요.', 409);
+  }
   const temp = path + '.' + randomUUID();
   const previous = temp + '.previous';
   const draftFile = draftPath(draft.id);
@@ -180,7 +185,11 @@ async function release(request, build) {
         throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
       }
       path = known.get(slug) ?? join(contentRoot, 'post', slug + '.mdx');
-      verifySource(draft ?? request, path);
+      const memo = verifySource(draft ?? request, path);
+      if (draft?.original) {
+        if (memo) draft.meta.memo = memo;
+        else delete draft.meta.memo;
+      }
       if (request.visible === false) live.delete(slug);
       else live.add(slug);
     }

@@ -12,11 +12,9 @@ const sections = [
   { href: '/', label: '게시글' },
   { href: '/galleries/', label: '갤러리' },
   { href: '/quotes/', label: '명언' },
-  { href: '/media/', label: '콘텐츠 검사' },
   { href: '/site/', label: '사이트 관리' },
-  { href: '/manual/', label: '매뉴얼' },
 ];
-const path = Astro.url.pathname === '/unused-images/' ? '/media/' : Astro.url.pathname;
+const path = Astro.url.pathname;
 const active = sections.find(({ href }) => href !== '/' && path.startsWith(href)) ?? sections[0];
 ---
 <!doctype html>
@@ -44,7 +42,7 @@ const active = sections.find(({ href }) => href !== '/' && path.startsWith(href)
           <select id="theme" aria-label="표시 테마">
             {themes.map(theme => <option value={theme.id}>{theme.label}</option>)}
           </select>
-          {!login && <form method="post" action="/api/logout/"><button>로그아웃</button></form>}
+          {!login && <a class="back" href="https://musik.gallery/" target="_blank" rel="noopener noreferrer">블로그 보기 ↗</a>}
         </div>
       </div>
       {!login && (

@@ -19,7 +19,7 @@ async function publicationTests() {
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
   const { publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
-  const { openDraft, openPost, saveDraft } = await import('../src/lib/library.mjs');
+  const { openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
   await writeFile(join(content, 'gallery/dev.yaml'), 'title: 개발');
@@ -72,7 +72,7 @@ async function publicationTests() {
   });
 
   test('publishing switches releases, removes only the published draft and preserves metadata on update', async () => {
-    const post = await draft();
+    const post = await draft({ memo: '새 글 메모' });
     await publish(post.id, post.revision, build);
     await assert.rejects(readFile(join(root, 'build/dist/index.html')), { code: 'ENOENT' });
     assert.throws(() => openDraft(post.id), { status: 404 });
@@ -81,10 +81,13 @@ async function publicationTests() {
     const saved = await openPost('second');
     assert.match(saved.meta.pubDate, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/);
     assert.ok(!('_draft' in saved.meta));
+    assert.equal(saved.meta.memo, '새 글 메모');
     const edit = await draft({ ...await openPost('first'), title: '수정됨' });
+    saveMemo({ original: 'first', originalHash: edit.originalHash, memo: '최신 메모', previous: '' }, file);
     await publish(edit.id, edit.revision, build);
     const updated = await openPost('first');
     assert.equal(updated.meta.title, '수정됨');
+    assert.equal(updated.meta.memo, '최신 메모');
     assert.equal(updated.meta.pubDate, '2026-12-13T12:00:00');
     assert.equal(updated.meta.image, './a.jpg');
     assert.ok(updated.meta.updDate);

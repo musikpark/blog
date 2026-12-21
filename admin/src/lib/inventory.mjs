@@ -9,14 +9,13 @@ export const kinds = ['gallery', 'minor-gallery'];
 export const dirs = { assets: imagesRoot, uploads: uploadsRoot,
   gallery: join(contentRoot, 'gallery'), 'minor-gallery': join(contentRoot, 'minor-gallery') };
 
-export async function* documents({ imageReferencesOnly = false } = {}) {
+export async function* documents() {
   for (const [scope, dir] of [['게시글', join(contentRoot, 'post')], ['초안', draftsRoot], ['휴지통', trashRoot]]) {
     for await (const path of walk(dir, scope !== '게시글')) {
       if (!/\.mdx?$/i.test(path)) continue;
       const file = relative(dir, path).split(sep).join('/');
       const source = await readFile(path, 'utf8');
       const label = scope + ' · ' + file;
-      if (imageReferencesOnly && !source.includes('imgs/') && !source.includes('uploads/')) continue;
       let parsed;
       try { parsed = splitDocument(source); }
       catch { yield { label, source, error: '문서 앞부분의 YAML을 확인하세요.' }; continue; }

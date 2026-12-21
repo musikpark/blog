@@ -60,13 +60,17 @@ const rows = [
     「{withdrawn.meta.title}」 발행을 취소했습니다. 원본과 초안은 보관됩니다.
     <a href={'/write/?post=' + encodeURIComponent(withdrawn.slug)}>미발행 글 열기</a>
   </p>}
-  <ListFilters tabs={tabs} label="글" placeholder="제목, 슬러그, 갤러리 검색" />
+  <ListFilters tabs={tabs} label="글" placeholder="제목, 슬러그, 갤러리, 메모 검색" />
   <div class="list">
     <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span>최근 수정일</span></div>
     {rows.map(({ kind, url, meta, date, slug, draft }) => (
       <div class="entry" data-kind={kind} data-id={draft?.id} data-revision={draft?.revision}>
         <span class="kind">{kind === 'draft' ? '초안' : kind === 'unpublished' ? '미발행' : live ? '발행됨' : '게시글'}</span>
-        <a class="summary" href={url}><strong>{meta.title || '제목 없음'}</strong><small>{slug || '슬러그 미지정'}</small></a>
+        <a class="summary" href={url}>
+          <strong>{meta.title || '제목 없음'}</strong>
+          <small>{slug || '슬러그 미지정'}</small>
+          {meta.memo && <small class="post-memo"><span>메모</span>{meta.memo}</small>}
+        </a>
         <div class="tags">
           {meta.categories?.map((id: string) => <span>{labels.get(id) ?? id}</span>)}
           {meta.mcategories?.map((id: string) => <span>{minors.get(id) ?? id}ⓜ</span>)}
@@ -77,7 +81,7 @@ const rows = [
     ))}
     <p id="empty" hidden={rows.length > 0}>표시할 글이 없습니다.</p>
   </div>
-  <p class="note">게시글을 수정하면 새 초안으로 저장됩니다. {live && '미발행 글은 직접 발행할 때까지 블로그에 표시되지 않습니다.'}</p>
+  <p class="note">본문을 수정하면 새 초안으로 저장됩니다. 메모만 바꾸면 수정일은 유지됩니다. {live && '미발행 글은 직접 발행할 때까지 블로그에 표시되지 않습니다.'}</p>
   <DraftDialog />
 </Shell>
 

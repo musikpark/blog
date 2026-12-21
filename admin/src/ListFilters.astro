@@ -1,28 +1,28 @@
 ---
-interface Props { tabs: (string | number)[][]; label: string; placeholder: string }
+interface Props { tabs: (string | number)[][]; label: string; placeholder?: string }
 const { tabs, label, placeholder } = Astro.props;
 ---
 <div class="filters bar">
   <div role="group" aria-label={label + " 상태"}>
-    {tabs.map(([kind, label, count]) => <button data-filter={kind} aria-pressed={kind === 'all'}>{label} <small>{count}</small></button>)}
+    {tabs.map(([kind, label, count], index) => <button data-filter={kind} aria-pressed={index === 0}>{label} <small>{count}</small></button>)}
   </div>
-  <label class="search">
+  {placeholder && <label class="search">
     <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
     <input type="search" placeholder={placeholder} aria-label={label + " 검색"} />
-  </label>
+  </label>}
 </div>
 
 <script>
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+  const search = document.querySelector<HTMLInputElement>('.filters [type="search"]');
   const entries = [...document.querySelectorAll<HTMLElement>('[data-kind]')].map(el => ({
-    el, search: [...el.querySelectorAll('.summary, .tags, [data-search]')].map(item => item.textContent).join(' ').toLowerCase(),
+    el, text: search ? [...el.querySelectorAll('.summary, .tags, [data-search]')].map(item => item.textContent).join(' ').toLowerCase() : '',
   }));
-  const search = document.querySelector<HTMLInputElement>('[type="search"]')!;
-  let selected = 'all';
+  let selected = buttons[0]?.dataset.filter;
   function filter() {
-    const term = search.value.trim().toLowerCase();
-    for (const { el, search } of entries) {
-      el.hidden = (selected !== 'all' && el.dataset.kind !== selected) || !search.includes(term);
+    const term = search?.value.trim().toLowerCase();
+    for (const { el, text } of entries) {
+      el.hidden = (selected !== 'all' && el.dataset.kind !== selected) || (!!term && !text.includes(term));
     }
     document.getElementById('empty')!.hidden = entries.some(item => !item.el.hidden);
   }
@@ -31,5 +31,5 @@ const { tabs, label, placeholder } = Astro.props;
     buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     filter();
   });
-  search.oninput = filter;
+  if (search) search.oninput = filter;
 </script>
