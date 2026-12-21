@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -48,7 +48,7 @@ test('image blocks quote literal MDX values and preserve order', () => {
   assert.ok(formatImages(items, 'carousel', '', '').includes('mode="carousel"'));
 });
 
-test('publication copies only actual image sources, keeps private files and rejects conflicts', async () => {
+test('staging copies only actual image sources, keeps private files and rejects conflicts', async () => {
   const bytes = await sample().png().toBuffer();
   const src = await storeImage(bytes);
   const dest = src.replace('uploads/', 'imgs/');
@@ -59,8 +59,8 @@ test('publication copies only actual image sources, keeps private files and reje
   const body = example + single + '\n\n' + collage;
   const expected = example + single.replace(src, dest) + '\n\n' + collage.replace(src, dest);
   await assert.rejects(readFile(target), { code: 'ENOENT' });
-  assert.equal(await publishImages(body), expected);
-  assert.equal(await publishImages(body), expected);
+  assert.equal((await publishImages(body)).body, expected);
+  assert.equal((await publishImages(body)).body, expected);
   assert.deepEqual(await readFile(target), bytes);
   assert.deepEqual(await readFile(join(root, src)), bytes);
   assert.equal((await readdir(join(root, 'src/assets/imgs'))).length, 1);
@@ -89,4 +89,36 @@ test('video time conversion, validation and citation match the editor convention
   assert.equal(videoInput('https://example.com/watch?v=F1j1Zx0mXME'), undefined);
   assert.equal(formatCitation(['이름', '"제목"', '잡지', '', 'pp. 1 – 4', '(2026)', '참고']),
     '이름 〈제목〉 **잡지** pp. 1-4 (2026). 참고.');
+});
+
+test('preserves filenames and bytes, resolving collisions in private and published files', async () => {
+  const png = await sample().png().toBuffer();
+  const other = await sample().resize(30).png().toBuffer();
+  const name = '도쿄 東京 + 산책 (1).PNG';
+  const first = 'uploads/' + name;
+  const second = first.replace('.PNG', '-2.PNG');
+  assert.equal(await storeImage(png, name), first);
+  assert.deepEqual(await Promise.all([storeImage(other, name), storeImage(other, name)]), [second, second]);
+  assert.equal(await storeImage(png, '별도 이름.png'), 'uploads/별도 이름.png');
+  const body = formatImages([{ src: first }, { src: second }], '2', '', '');
+  assert.equal((await publishImages(body)).body, body.replaceAll('uploads/', 'imgs/'));
+  assert.deepEqual(await readFile(join(root, 'src/assets/imgs', name)), png);
+  assert.deepEqual(await readFile(join(root, second)), other);
+  await rm(join(root, first));
+  assert.equal(await storeImage(other, name), second);
+  assert.equal(await storeImage(png, name), first);
+  const gallery = join(root, 'src/content/gallery');
+  await mkdir(gallery, { recursive: true });
+  await writeFile(join(gallery, 'cover.png'), other);
+  assert.equal(await storeImage(png, 'cover.png', gallery), 'uploads/cover-2.png');
+  assert.equal(await storeImage(png, 'cover.png'), 'uploads/cover.png');
+  assert.equal(await storeImage(png, '../cover.exe'), 'uploads/_cover.png');
+  assert.equal(await storeImage(await sample().jpeg().toBuffer(), '원본.JPEG'), 'uploads/원본.JPEG');
+});
+
+test('concurrent different uploads never replace each other', async () => {
+  const inputs = await Promise.all([8, 9, 10].map(width => sample().resize(width).png().toBuffer()));
+  const paths = await Promise.all(inputs.map(bytes => storeImage(bytes, '동시.png')));
+  assert.deepEqual(new Set(paths), new Set(['uploads/동시.png', 'uploads/동시-2.png', 'uploads/동시-3.png']));
+  for (const [index, path] of paths.entries()) assert.deepEqual(await readFile(join(root, path)), inputs[index]);
 });

@@ -4,4 +4,5 @@ export const formats = {
   jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif',
 };
 export const accept = Object.keys(formats).map(type => 'image/' + type).join(',');
-export const uploadName = /^[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/;
+// A single visible filename, safe for local paths, MDX attributes and Astro imports.
+export const uploadName = /^(?![.\s])[^\\/:*?"<>|#%\x00-\x1f\x7f]+\.(?:jpe?g|png|webp|gif|avif)$/i;

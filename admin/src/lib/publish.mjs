@@ -9,7 +9,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
 import { draftPath, DraftError, openDraft, originals, postVersion, splitDocument } from './library.mjs';
-import { publishImages } from './images.mjs';
+import { copyUploads, publishImages } from './images.mjs';
+import { cleanCopiedUploads } from './cleanup.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { unusedOriginals } from './asset-scan.mjs';
 
@@ -211,10 +212,11 @@ async function release(request, build) {
       snapshot.set(post.path, createHash('sha256').update(bytes).digest('hex'));
       await writeFile(staged(post.path), bytes);
     }
-    let source;
-    const coverUpload = draft?.meta.image?.startsWith('uploads/') ? draft.meta.image.slice(8) : undefined;
+    let source, uploads;
     if (draft) {
-      const body = await publishImages(draft.body, staged(imagesRoot), coverUpload);
+      const coverUpload = draft.meta.image?.startsWith('uploads/') ? draft.meta.image.slice(8) : undefined;
+      const prepared = await publishImages(draft.body, staged(imagesRoot), coverUpload);
+      uploads = prepared.uploads;
       if (coverUpload) draft.meta.image = coverUpload;
       const name = coverName(draft.meta.image ?? '');
       if (name && !lstatSync(join(staged(imagesRoot), name), { throwIfNoEntry: false })?.isFile()) {
@@ -223,7 +225,7 @@ async function release(request, build) {
       // The collection expects unquoted wall-clock timestamps in Japan time.
       const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
       draft.meta[original ? 'updDate' : 'pubDate'] = now;
-      source = '---\n' + stringify(draft.meta, { lineWidth: 0 }) + '---\n' + body;
+      source = '---\n' + stringify(draft.meta, { lineWidth: 0 }) + '---\n' + prepared.body;
       await writeFile(staged(path), source);
     }
     await build(work);
@@ -254,11 +256,13 @@ async function release(request, build) {
     if (draft) {
       checkedDraft(draft.id, draft.revision);
       verifySource(draft, path);
-      await publishImages(draft.body, imagesRoot, coverUpload);
+      await copyUploads(uploads.keys(), imagesRoot, staged(imagesRoot));
     }
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
-    if (draft) activate(draft, path, source, slot);
-    else {
+    if (draft) {
+      activate(draft, path, source, slot);
+      cleanCopiedUploads(uploads, imagesRoot);
+    } else {
       if (!request.rebuild) verifySource(request, path);
       switchSite(slot);
     }

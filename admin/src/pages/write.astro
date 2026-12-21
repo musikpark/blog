@@ -83,6 +83,9 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             <label title="따옴표, 줄표, 말줄임표, 화살표, 부등호, 분수를 입력할 때 자동 변환합니다. Ctrl/⌘ + Z로 되돌릴 수 있습니다.">
               <input type="checkbox" id="smart-typography" checked autocomplete="off" />기호 자동 변환
             </label>
+            <label title="이미지 블록에 커서를 놓으면 MDX 코드가 보입니다. 우클릭하면 수정 창을 엽니다.">
+              <input type="checkbox" id="live-images" checked autocomplete="off" />이미지 실시간 미리보기
+            </label>
           </div>
           <span id="count"></span>
         </div>
@@ -148,6 +151,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     </form>
   </dialog>
   <script>
+    import '../live-images.css';
     import '../editor';
   </script>
 </Shell>

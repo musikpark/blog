@@ -8,11 +8,12 @@ import sanitize, { defaultSchema } from 'rehype-sanitize';
 import expressiveCode, { createRenderer } from 'rehype-expressive-code';
 import { postMarkdown, postCode, imageMarkdown } from '../../../src/lib/post-markdown.mjs';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
+import { uploadName } from '../image-options.mjs';
 import { mediaBlocks } from '../media.mjs';
 
 // The only file roots visible to a preview are raster uploads and published post images.
 export function imagePath(src) {
-  if (/^uploads\/[a-f0-9]{32}\.(?:jpg|jpeg|png|webp|gif|avif)$/.test(src)) {
+  if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) {
     return join(uploadsRoot, src.slice(8));
   }
   const name = src.replace(/^(?:\/src\/assets\/)?imgs\//, '');

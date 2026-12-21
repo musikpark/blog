@@ -60,9 +60,9 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
   <div class="list images">
     {batch.map(({ name, modified, size }) => (
       <label title={name}>
-        <img src={'/api/images/?name=' + name} alt="" width="160" height="120" loading="lazy" decoding="async" />
+        <img src={'/api/images/?name=' + encodeURIComponent(name)} alt="" width="160" height="120" loading="lazy" decoding="async" />
         <span><input type="checkbox" value={name} data-size={size} data-modified={modified} />
-          {name.slice(0, 8)}…{name.slice(32)}</span>
+          {name}</span>
         <small>{sizeLabel(size)} · {new Date(modified + 9 * 3600000).toISOString().slice(0, 10)}</small>
       </label>
     ))}

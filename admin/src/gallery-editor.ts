@@ -85,7 +85,7 @@ function setup(dialog: HTMLDialogElement) {
     status.hidden = true;
     form.inert = true;
     try {
-      if (action === 'save' && !group && selected) payload.upload = (await uploadImage(selected)).slice('uploads/'.length);
+      if (action === 'save' && !group && selected) payload.upload = (await uploadImage(selected, kind.value)).slice('uploads/'.length);
       const result = await fetch('/api/galleries/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });

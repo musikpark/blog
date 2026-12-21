@@ -2,6 +2,7 @@ import { lstatSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { contentRoot, draftsRoot, trashRoot, uploadsRoot } from '../../paths.mjs';
 import { ImageError, uploading, uploadName } from './images.mjs';
+import { fileVersion } from './image-cache.mjs';
 import { uploadsIn } from '../media.mjs';
 
 const day = 24 * 60 * 60 * 1000;
@@ -24,10 +25,19 @@ function collectReferences(dir, used, optional = false) {
     if (!/\.mdx?(?:\.published)?$/i.test(entry.name)) continue;
     if (!entry.isFile()) throw new ImageError('문서의 파일 형식을 확인하세요.', 409);
     const text = readFileSync(path, 'utf8');
+    if (!/uploads[\\/]/i.test(text)) continue;
     // Preserve literal references even in frontmatter, Markdown and unfinished MDX.
     // An independent imgs/ copy does not need its private uploads/ counterpart.
-    for (const match of text.matchAll(/uploads[\\/]+([a-f0-9]{32}\.(?:jpg|png|webp|gif|avif))/gi)) {
-      used.add(match[1].toLowerCase());
+    for (const match of text.matchAll(/uploads[\\/]+/gi)) {
+      const start = match.index + match[0].length;
+      const tail = text.slice(start, start + 255).split(/["\\/\r\n]/, 1)[0];
+      for (const ext of tail.matchAll(/\.(?:jpe?g|png|webp|gif|avif)/gi)) {
+        const name = tail.slice(0, ext.index + ext[0].length);
+        used.add(name);
+        if (name.includes('%')) {
+          try { used.add(decodeURIComponent(name)); } catch { /* Incomplete URL. */ }
+        }
+      }
     }
     if (text.includes('\\')) {
       for (const ref of uploadsIn(text)) used.add(ref.name);
@@ -35,17 +45,42 @@ function collectReferences(dir, used, optional = false) {
   }
 }
 
-// Run only on explicit scans. In the single editor process, no save, restore or
-// publication can interleave the final reference check and unlink operations.
+function referencedUploads() {
+  const used = new Set();
+  collectReferences(draftsRoot, used, true);
+  collectReferences(trashRoot, used, true);
+  collectReferences(join(contentRoot, 'post'), used);
+  return used;
+}
+
+// Called only after activation or a successful gallery save. Keep the reference
+// check and removal synchronous so another editor save cannot interleave them.
+export function cleanCopiedUploads(versions, destination) {
+  if (!versions.size) return;
+  try {
+    const used = referencedUploads();
+    for (const [name, version] of versions) {
+      if (used.has(name) || uploading(name) || !uploadName.test(name)) continue;
+      const source = join(uploadsRoot, name);
+      const stat = lstatSync(source, { bigint: true, throwIfNoEntry: false });
+      // Re-uploading even identical bytes refreshes the file's timestamps.
+      if (!stat?.isFile() || fileVersion(source, stat) !== version) continue;
+      const copy = lstatSync(join(destination, name), { bigint: true, throwIfNoEntry: false });
+      if (copy?.isFile() && copy.size === stat.size) unlinkSync(source);
+    }
+  } catch (error) {
+    // Publication already succeeded. Leave uncertain files for the manual scan.
+    console.error('Upload cleanup skipped:', error);
+  }
+}
+
+// Manual scans also protect recent uploads, including unsaved edits.
 export function scanUploads() {
   const files = entries(uploadsRoot, true).filter(e => e.isFile() && uploadName.test(e.name));
   const unused = [];
   let recent = 0;
   if (files.length) {
-    const used = new Set();
-    collectReferences(draftsRoot, used, true);
-    collectReferences(trashRoot, used, true);
-    collectReferences(join(contentRoot, 'post'), used);
+    const used = referencedUploads();
     const cutoff = Date.now() - day;
     for (const { name } of files) {
       if (used.has(name)) continue;

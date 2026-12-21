@@ -6,6 +6,7 @@ import { z } from 'astro/zod';
 import { contentRoot } from '../../paths.mjs';
 import { DraftError, galleryFiles, documentRevision, galleryDeleted } from './library.mjs';
 import { uploadName, copyUploads } from './images.mjs';
+import { cleanCopiedUploads } from './cleanup.mjs';
 import { isPublishing } from './publish.mjs';
 import { dirs, documents, imageFiles, kinds } from './inventory.mjs';
 
@@ -152,9 +153,9 @@ export async function changeGallery(change) {
       return;
     }
     if (!change.description) throw new DraftError('갤러리 설명을 입력하세요.');
-    let thumbnail;
+    let thumbnail, copied;
     if (upload) {
-      await copyUploads([upload], dirs[kind]);
+      copied = await copyUploads([upload], dirs[kind]);
       thumbnail = './' + upload;
       if (!lstatSync(join(dirs[kind], upload), { throwIfNoEntry: false })?.isFile()) throw conflict();
     } else if (change.thumbnail) {
@@ -173,5 +174,6 @@ export async function changeGallery(change) {
     }
     if (isPublishing()) throw conflict();
     commit(path, source, doc);
+    if (copied) cleanCopiedUploads(copied, dirs[kind]);
   } finally { saving = false; }
 }

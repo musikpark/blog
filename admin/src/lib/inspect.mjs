@@ -22,8 +22,8 @@ function mediaReferences(body, meta) {
     if (name) refs.add('assets/' + name);
     else remember(meta.image);
   }
-  for (const match of clean.matchAll(/\bsrc\s*(?:=|:)\s*\{?\s*["']([^"'\n]+)["']|!\[[^\]\n]*\]\(([^\s)]+)|\bfrom\s+["']([^"'\n]+)["']/g)) {
-    remember(match[1] || match[2] || match[3]);
+  for (const match of clean.matchAll(/\bsrc\s*(?:=|:)\s*\{?\s*(["'])([^\n]*?)\1|!\[[^\]\n]*\]\(([^\s)]+)|\bfrom\s+["']([^"'\n]+)["']/g)) {
+    remember(match[2] || match[3] || match[4]);
   }
   return { clean, refs };
 }

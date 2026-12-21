@@ -38,17 +38,22 @@ confirmation. Existing posts and uploaded files are preserved.
 Use the image button, paste an image, or drop files into the editor. Choose
 individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
 accepts up to 10 JPEG, PNG, WebP, GIF, or AVIF files at a time (10 MiB each).
-It stores original bytes under `~/.musik-admin/uploads/` and reuses identical files.
+It keeps the original bytes and filename under `~/.musik-admin/uploads/`.
+A matching name and content reuse the file. Different content gets a suffix
+such as `photo-2.png`, including collisions in the publication folder.
+Unsafe characters, excessively long names and incorrect extensions are adjusted.
 Expand the attachment list to jump to an image in a saved draft.
 Removing a reference keeps the file. The publication helper copies referenced
 uploads to `src/assets/imgs/` and rewrites their MDX paths to `imgs/...`.
-Private originals remain available to other drafts. Publishing is enabled only
-on the server.
+Once the new release is live, the editor removes only the private copies it
+just published. A successful gallery save does the same for its thumbnail.
+Files still referenced by saved drafts, trash or post sources are retained,
+as are uploads refreshed during the build. Failed saves keep the uploads.
 
-Open **휴지통 → 미사용 이미지 검사** to review unused private uploads on demand.
+Open **사이트 관리 → 미사용 이미지 → 비공개 업로드** to review other uploads on demand.
 The editor checks saved drafts, trashed drafts and post sources, then repeats
-the check before permanently deleting only selected files. New and repeated
-uploads are protected for 24 hours. Save open edits first. Published copies
+the check before permanently deleting only selected files. Manual cleanup protects new and repeated
+uploads for 24 hours. Save open edits first. Published copies
 under `src/assets/imgs/` are independent and never deleted by this tool.
 
 The **블로그 원본** tab lists possible unused files under `src/assets/imgs/`.

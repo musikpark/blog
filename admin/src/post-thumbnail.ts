@@ -4,10 +4,10 @@ import { maxImageBytes, uploadName } from './image-options.mjs';
 import { mediaBlocks } from './media.mjs';
 import { uploadImage } from './upload-image';
 
-function previewUrl(src: string) {
+export function previewUrl(src: string) {
   const name = coverName(src);
   if (name) return '/api/images/?scope=assets&name=' + encodeURIComponent(name);
-  if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) return '/api/images/?name=' + src.slice(8);
+  if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) return '/api/images/?name=' + encodeURIComponent(src.slice(8));
   return '';
 }
 

@@ -36,13 +36,26 @@ test('gallery editing, reference guards and media inspection', async t => {
   assert.ok(!galleryChange.safeParse({ ...first, relatedSites: [{title:'x',url:'javascript:alert(1)'}] }).success);
   await assert.rejects(run({ ...first, thumbnail: '../path.png' }), /썸네일/);
   const bytes = await sharp({ create: { width: 5, height: 4, channels: 3, background: 'red' } }).png().toBuffer();
-  const upload = (await storeImage(bytes)).slice(8);
+  const upload = (await storeImage(bytes, '갤러리 + 섬네일.png')).slice(8);
+  assert.equal(upload, '갤러리 + 섬네일.png');
   await run({ ...first, upload, relatedSites: [{ title: 'Web', url:'https://example.org' }] });
+  const privateFile = join(root, 'uploads', upload);
+  await assert.rejects(readFile(privateFile), { code: 'ENOENT' });
+  assert.deepEqual(await readFile(join(content, 'gallery', upload)), bytes);
+  assert.deepEqual(await duplicateGroups(), []);
+  // A fresh upload followed by a failed save must remain available for retry.
+  await storeImage(bytes, upload);
   await assert.rejects(run({ ...first, upload }), { status: 409 });
+  assert.deepEqual(await readFile(privateFile), bytes);
   const minor = { ...first, kind: 'minor-gallery', id: 'new-one', group: 'other', thumbnail: 'gallery/' + upload };
   await assert.rejects(run({ ...minor, id: '2d' }), /마이너/);
   await assert.rejects(run({ ...minor, group: 'missing' }), /그룹/);
-  await run(minor);
+  await run({ ...minor, upload });
+  assert.deepEqual(await readFile(join(content, 'minor-gallery', upload)), bytes);
+  await assert.rejects(readFile(privateFile), { code: 'ENOENT' });
+  await rm(join(content, 'minor-gallery', upload));
+  await storeImage(bytes, upload);
+  await run({ ...minor, create: false, revision: (await catalog()).galleries.find(g => g.id === 'new-one').revision });
   const path = join(content, 'minor-gallery/new-one.yaml');
   assert.equal(parse(await readFile(path, 'utf8')).thumbnail, '../gallery/' + upload);
   const data = await catalog();

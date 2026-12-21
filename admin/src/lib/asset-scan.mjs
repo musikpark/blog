@@ -56,7 +56,7 @@ function markReferences(text, names, used) {
       if (!paths) continue;
       const exact = paths.find(path => prefix.endsWith('imgs/' + path));
       if (exact) used.add(exact);
-      else if (prefix.endsWith('uploads/' + file) && /^[a-f0-9]{32}\./.test(file)) break;
+      else if (prefix.endsWith('uploads/' + file)) break;
       else for (const path of paths) used.add(path);
       break;
     }

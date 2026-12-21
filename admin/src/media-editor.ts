@@ -2,6 +2,8 @@ import type { EditorView } from '@codemirror/view';
 import { accept, maxFiles, maxImageBytes } from './image-options.mjs';
 import { formatCitation, formatImages, formatVideo, mediaAt, uploadsIn, videoInput } from './media.mjs';
 
+import { imagePosition } from './live-images.mjs';
+import { previewUrl } from './post-thumbnail';
 import { uploadImage as upload } from './upload-image';
 
 function insertBlock(editor: EditorView, pos: number, block: string) {
@@ -90,8 +92,11 @@ export function setupMedia(editor: EditorView) {
         const preview = new Image();
         preview.alt = '';
         if (file) preview.src = URL.createObjectURL(file);
-        else if (src.startsWith('uploads/')) preview.src = '/api/images/?name=' + encodeURIComponent(src.slice(8));
-        else preview.hidden = true;
+        else {
+          const url = previewUrl(src);
+          if (url) preview.src = url;
+          else preview.hidden = true;
+        }
         const label = document.createElement('label');
         const alt = document.createElement('input');
         alt.value = String(item.alt ?? '');
@@ -160,7 +165,8 @@ export function setupMedia(editor: EditorView) {
     }
   };
   editor.dom.addEventListener('contextmenu', event => {
-    const offset = editor.posAtCoords({ x: event.clientX, y: event.clientY });
+    const widget = (event.target as Element).closest('.live-images');
+    const offset = widget ? imagePosition(editor, widget) : editor.posAtCoords({ x: event.clientX, y: event.clientY });
     if (offset !== null && editAt(offset)) event.preventDefault();
   });
 
@@ -251,8 +257,11 @@ export function setupMedia(editor: EditorView) {
       if (editing || mode === 'citation') {
         const { from, to, indent } = editing ?? { from: pos, to: pos, indent: '' };
         const insert = block.replaceAll('\n', '\n' + indent);
+        const nextLine = mode === 'image' && editor.state.doc.sliceString(to, to + 1) === '\n';
         editor.dispatch({
-          changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true,
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length + (nextLine ? 1 : 0) },
+          scrollIntoView: true,
         });
       } else insertBlock(editor, pos, block);
       dialog.close();
@@ -273,11 +282,11 @@ export function setupMedia(editor: EditorView) {
     for (const name of names) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.title = '본문에서 이미지 위치 보기';
+      button.title = name + ' · 본문에서 이미지 위치 보기';
       const preview = new Image();
       preview.alt = name;
       preview.loading = 'lazy';
-      preview.src = '/api/images/?name=' + name;
+      preview.src = '/api/images/?name=' + encodeURIComponent(name);
       button.append(preview);
       button.onclick = () => {
         for (const ref of uploadsIn(editor.state.doc.toString())) {
@@ -293,7 +302,7 @@ export function setupMedia(editor: EditorView) {
   attachments.ontoggle = render;
   function refresh(body = editor.state.doc.toString()) {
     const next = body.includes('uploads/') ? [...new Set(Array.from(uploadsIn(body), ref => ref.name))] : [];
-    if (next.join() === names.join()) return;
+    if (next.length === names.length && next.every((name, i) => name === names[i])) return;
     names = next;
     attachments.hidden = !names.length;
     attachments.querySelector('summary')!.textContent = '첨부 이미지 ' + names.length;

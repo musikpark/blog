@@ -23,7 +23,7 @@ test('protects drafts, trash, hidden posts and incomplete markup before removing
   await mkdir(draftsRoot);
   await mkdir(trashRoot);
   const bytes = await sharp({ create: { width: 5, height: 3, channels: 3, background: 'red' } }).png().toBuffer();
-  const src = await storeImage(bytes);
+  const src = await storeImage(bytes, '사진 1 + 2.PNG');
   const name = src.split('/')[1];
   const path = join(root, src);
   const single = formatImages([{ src }], 'single', '', '');
@@ -32,14 +32,14 @@ test('protects drafts, trash, hidden posts and incomplete markup before removing
   const trashed = join(trashRoot, 'other.mdx');
   const hidden = join(posts, 'nested/_hidden.md');
   const published = join(posts, 'published.mdx');
-  await writeFile(published, await publishImages(single));
-  await writeFile(join(uploadsRoot, 'manual.png'), 'private');
+  await writeFile(published, (await publishImages(single)).body);
+  await writeFile(join(uploadsRoot, '.manual.png'), 'private');
   await writeFile(join(uploadsRoot, 'pending.tmp'), 'private');
   assert.equal(scanUploads().recent, 1);
   await age(path);
   const selection = scanUploads().unused;
   assert.deepEqual(selection.map(file => file.name), [name]);
-  await storeImage(bytes);
+  await storeImage(bytes, name);
   assert.throws(() => deleteUploads(selection), { status: 409 });
   await age(path);
   await writeFile(draft, collage);
@@ -58,14 +58,14 @@ test('protects drafts, trash, hidden posts and incomplete markup before removing
   deleteUploads(selection);
   await assert.rejects(readFile(path), { code: 'ENOENT' });
   assert.deepEqual(await readFile(join(imagesRoot, name)), bytes);
-  assert.equal(await readFile(join(uploadsRoot, 'manual.png'), 'utf8'), 'private');
+  assert.equal(await readFile(join(uploadsRoot, '.manual.png'), 'utf8'), 'private');
   assert.equal(scanUploads().unused.length, 0);
 });
 
 test('ignores upload links and stops if document coverage is uncertain', { skip: process.platform === 'win32' }, async () => {
   await mkdir(uploadsRoot, { recursive: true });
   await mkdir(posts, { recursive: true });
-  const target = join(uploadsRoot, 'manual.png');
+  const target = join(uploadsRoot, '.manual.png');
   await writeFile(target, 'keep');
   const link = join(uploadsRoot, 'a'.repeat(32) + '.png');
   await age(target);

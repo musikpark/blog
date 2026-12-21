@@ -82,10 +82,24 @@ async function publicationTests() {
     assert.ok(!Object.hasOwn(openDraft(input.id).meta, 'image'));
   });
 
+  test('a changed upload cannot replace the version used by the build', async () => {
+    const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: 'red' } }).png().toBuffer();
+    const image = await storeImage(bytes, '표지 1.png');
+    const post = await draft({ image });
+    await assert.rejects(publish(post.id, post.revision, async dir => {
+      await build(dir);
+      await writeFile(join(root, 'data', image), await sharp(bytes).resize(4).png().toBuffer());
+    }), { status: 409 });
+    await assert.rejects(readFile(join(root, 'src/assets/imgs', image.slice(8))), { code: 'ENOENT' });
+    assert.equal(openDraft(post.id).meta.image, image);
+  });
+
   test('publishing switches releases, removes only the published draft and preserves metadata on update', async () => {
     const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: 'red' } }).png().toBuffer();
     const image = await storeImage(bytes);
     const post = await draft({ memo: '새 글 메모', image });
+    await assert.rejects(publish(post.id, post.revision, async () => { throw new Error('build failed'); }), /build failed/);
+    assert.deepEqual(await readFile(join(root, 'data', image)), bytes);
     assert.equal(openDraft(post.id).meta.image, image);
     const name = image.slice(8);
     await publish(post.id, post.revision, async dir => {
@@ -93,6 +107,7 @@ async function publicationTests() {
       await build(dir);
     });
     assert.deepEqual(await readFile(join(root, 'src/assets/imgs', name)), bytes);
+    await assert.rejects(readFile(join(root, 'data', image)), { code: 'ENOENT' });
     await assert.rejects(readFile(join(root, 'build/dist/index.html')), { code: 'ENOENT' });
     assert.throws(() => openDraft(post.id), { status: 404 });
     assert.equal(await readlink(join(releases, 'html')), 'green');
@@ -113,6 +128,27 @@ async function publicationTests() {
     assert.equal(updated.meta.image, './a.jpg');
     assert.ok(updated.meta.updDate);
     assert.equal(await readlink(join(releases, 'html')), 'blue');
+  });
+
+  test('release only removes committed uploads that are unchanged and no longer shared', async () => {
+    const bytes = await sharp({ create: { width: 12, height: 9, channels: 3, background: 'navy' } }).png().toBuffer();
+    const names = ['본문 + 1.png', '초안 공유.png', '휴지통.png', '다시 첨부.png', '미발행.png', '무관.png'];
+    const paths = await Promise.all(names.map(name => storeImage(bytes, name)));
+    const body = paths.slice(0, 5).map(src => '<Img src="' + src + '" />').join('\n\n');
+    const post = await draft({ ...await openPost('second'), body, image: paths[0] });
+    await mkdir(join(root, 'data/trash'), { recursive: true });
+    await writeFile(join(root, 'data/trash/old.mdx'), '<Img src="' + paths[2] + '" />');
+    await writeFile(join(content, 'post/hidden.mdx'), original + '\n<Img src="' + paths[4] + '" />');
+    await publish(post.id, post.revision, async dir => {
+      await build(dir);
+      await draft({ slug: 'other', image: paths[1] });
+      await storeImage(bytes, names[3]);
+    });
+    await assert.rejects(readFile(join(root, 'data', paths[0])), { code: 'ENOENT' });
+    for (const path of paths.slice(1)) assert.deepEqual(await readFile(join(root, 'data', path)), bytes);
+    for (const name of names.slice(0, 5)) assert.deepEqual(await readFile(join(root, 'src/assets/imgs', name)), bytes);
+    assert.equal((await openPost('second')).body, body.replaceAll('uploads/', 'imgs/'));
+    await writeFile(join(content, 'post/hidden.mdx'), original);
   });
 
   test('withdrawal and republication keep originals, drafts and dates, including the last post', async () => {

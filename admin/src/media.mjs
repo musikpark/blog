@@ -1,3 +1,5 @@
+import { uploadName } from "./image-options.mjs";
+
 // MDX image, video and citation options shared by the editor and preview.
 export const borders = [
   ["none", "없음"], ["thin", "얇은 실선"], ["thick", "두꺼운 실선"],
@@ -182,7 +184,7 @@ function parseMedia(text, start) {
 }
 
 // Only standalone components, outside fenced examples (draft bodies exclude frontmatter).
-function* mediaStarts(text, limit = text.length) {
+export function* mediaStarts(text, limit = text.length) {
   const pattern = /^([ \t]*)(?:(```+|~~~+).*|<(?:Img(?:Collage)?|YouTube)\b)/gm;
   let fence;
   for (let match; (match = pattern.exec(text)) && match.index <= limit;) {
@@ -196,7 +198,7 @@ function* mediaStarts(text, limit = text.length) {
   }
 }
 
-function readBlock(text, from) {
+export function readBlock(text, from) {
   try {
     const block = parseMedia(text, from);
     const end = text.indexOf("\n", block.to);
@@ -241,8 +243,9 @@ export function* uploadsIn(text) {
   for (const block of mediaBlocks(text)) {
     if (block.kind === "invalid") continue;
     for (const source of block.sources) {
-      const match = /^uploads\/([a-f0-9]{32}\.(?:jpg|png|webp|gif|avif))$/.exec(source.src);
-      if (match) yield { ...source, name: match[1] };
+      if (source.src.startsWith("uploads/") && uploadName.test(source.src.slice(8))) {
+        yield { ...source, name: source.src.slice(8) };
+      }
     }
   }
 }

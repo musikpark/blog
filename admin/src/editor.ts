@@ -1,9 +1,10 @@
-import { EditorState } from '@codemirror/state';
+import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { smartTypography } from './smart-typography.mjs';
+import { liveImages } from './live-images.mjs';
 import { setupMedia } from './media-editor';
 import { setupThumbnail } from './post-thumbnail';
 
@@ -61,12 +62,22 @@ typography.onchange = () => {
   try { localStorage.setItem(typographyKey, typography.checked ? 'on' : 'off'); } catch {}
 };
 
+const imageToggle = document.querySelector<HTMLInputElement>('#live-images')!;
+const imageKey = 'musik.liveImages';
+const imageMode = new Compartment();
+try { imageToggle.checked = localStorage.getItem(imageKey) !== 'off'; } catch {}
+imageToggle.onchange = () => {
+  editor.dispatch({ effects: imageMode.reconfigure(imageToggle.checked ? liveImages : []) });
+  try { localStorage.setItem(imageKey, imageToggle.checked ? 'on' : 'off'); } catch {}
+};
+
 const editor = new EditorView({
   parent: container,
   state: EditorState.create({
     doc: container.dataset.body,
     extensions: [
       markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle),
+      imageMode.of(imageToggle.checked ? liveImages : []),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
@@ -82,6 +93,11 @@ const editor = new EditorView({
 });
 delete container.dataset.body;
 const refreshAttachments = setupMedia(editor);
+document.addEventListener('pointerdown', event => {
+  for (const source of container.querySelectorAll<HTMLDetailsElement>('.live-source[open]')) {
+    if (!source.contains(event.target as Node)) source.open = false;
+  }
+});
 const getThumbnail = setupThumbnail(editor, changed, state => {
   uploadingCover = state;
   updateButtons();

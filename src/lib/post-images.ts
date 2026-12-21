@@ -51,7 +51,7 @@ export function registerPostImage(locals: object, pendingImage: Promise<PostImag
 }
 
 const assets = import.meta.glob<ImageMetadata>(
-  '/src/assets/**/*.{avif,webp,png,jpg,jpeg,gif,svg}', { import: 'default' },
+  '/src/assets/**/*.{avif,webp,png,jpg,jpeg,gif,svg}', { import: 'default', caseSensitive: false },
 );
 const byFilename = new Map<string, string[]>();
 for (const path of Object.keys(assets)) {

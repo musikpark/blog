@@ -33,9 +33,10 @@ test('preview sanitizes article and caption markup and leaves examples as code',
 
 test('preview image access stays within raster image directories', () => {
   assert.ok(imagePath('imgs/a photo.png'));
+  assert.ok(imagePath('uploads/서울 야경.JPEG'));
   assert.equal(imagePath('a photo.png'), imagePath('imgs/a photo.png'));
   for (const path of ['../access-key', 'imgs/../file.png', 'imgs/..\\a.jpg', 'file.svg',
-    'uploads/private.png', 'https://example.org/image.png', '/etc/passwd']) {
+    'uploads/../private.png', 'uploads/a/b.png', 'uploads/.secret.png', 'https://example.org/image.png', '/etc/passwd']) {
     assert.equal(imagePath(path), undefined);
   }
 });
