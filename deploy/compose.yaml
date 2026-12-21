@@ -1,0 +1,12 @@
+name: blog
+
+services:
+  web:
+    image: nginx:1.27-alpine
+    container_name: blog
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_PORT:?Set WEB_BIND_PORT in .env}:80"
+    volumes:
+      - ./releases:/usr/share/nginx:ro
+      - ./nginx:/etc/nginx/conf.d:ro

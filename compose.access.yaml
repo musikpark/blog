@@ -8,6 +8,7 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?Set the application audience}
       CF_ACCESS_EMAIL: ${CF_ACCESS_EMAIL:?Set the owner email}
     ports: !reset []
+    secrets: !reset []
     volumes:
       - ./src/content/post:/workspace/src/content/post
       - ./src/content/quotes:/workspace/src/content/quotes
@@ -19,8 +20,8 @@ services:
       - ./package.json:/workspace/package.json:ro
       - ./tsconfig.json:/workspace/tsconfig.json:ro
       - ./astro.config.mjs:/workspace/astro.config.mjs:ro
-      - ${HOME}/.musik-admin/build:/workspace/build
-      - ../blog/releases:/releases
+      - ../data/build:/workspace/build
+      - ../live/releases:/releases
     networks:
       tunnel:
         aliases: [musik-editor]

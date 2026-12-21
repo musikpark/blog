@@ -1,4 +1,4 @@
-// Literal MDX and citation conventions from the blog's Obsidian plugin.
+// MDX image, video and citation options shared by the editor and preview.
 export const borders = [
   ["none", "없음"], ["thin", "얇은 실선"], ["thick", "두꺼운 실선"],
   ["double", "이중선"], ["dashed", "점선"], ["frame", "액자형"]

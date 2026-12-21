@@ -91,9 +91,20 @@ Use level-two headings for its contents. Both files stay outside Git.
 
 ## Remote development
 
-Use the server checkout as the working copy. Open it in VS Code with Remote - SSH
-and check the SSH host in the status bar before editing. The desktop copy is
-independent. Avoid copying it over the server checkout.
+Open the `source/` checkout on the server. The three directories share a parent.
+
+```text
+blog/
+├── source/    # Git checkout, articles, images and editor
+├── live/      # Nginx configuration and blue/green releases
+└── data/      # Drafts, trash, private uploads, backup status and build cache
+```
+
+Only the live configuration and releases are mounted in Nginx. The server
+keeps authentication files in `~/.musik-admin/`. The local editor paths above
+apply to standalone development. Both Docker modes use `../data/`.
+Open the source folder in VS Code with Remote - SSH
+and check the SSH host in the status bar before editing.
 
 1. In the remote terminal, run `git status -sb` and `git fetch origin`.
    If the clean branch is behind, run `git pull --ff-only`.
@@ -121,7 +132,7 @@ The default configuration binds only to server loopback. For initial setup on
 Linux (UID/GID 1000), run these commands from the server checkout.
 
 ```sh
-mkdir -p -m 700 ~/.musik-admin
+mkdir -p -m 700 ~/.musik-admin ../data ../data/drafts ../data/trash ../data/uploads
 docker compose run --rm --no-deps tools sh -ec 'npm ci && npm ci --prefix admin && npm --prefix admin test && npm --prefix admin run build'
 docker compose run --rm --no-deps -v "$HOME/.musik-admin:/data" -e MUSIK_ADMIN_DATA=/data tools node admin/key.mjs >/dev/null
 docker compose up -d --wait editor
@@ -134,18 +145,26 @@ deploying. Stop the editor before replacing its dependencies or build output.
 
 ### Publishing
 
-The Access editor uses the static site's sibling directory `../blog`. To migrate
-an existing Docker deployment once, verify that `../blog/site` matches the live
-site and that there is no existing override or releases folder. Then run
+The editor publishes to `../live/releases` on the same server. Nginx reads
+the active release through `releases/html`. It uses the official image and
+mounts both the releases and configuration directories read-only.
+
+When restoring a backup, keep the entire `live/` directory, including `.env`
+and the relative `releases/html` symlink. From that directory, run
+`docker compose config -q && docker compose up -d web`.
+
+For a new installation, set `WEB_BIND_PORT` in `../live/.env` to the host port
+used by your proxy. Create `../live/releases/blue/` with a placeholder `index.html`
+and link `../live/releases/html` to `blue`. The editor starts with no published
+posts. Publish individual articles from the editor.
+
+To install or update the web server configuration from the server checkout, run
 
 ```sh
-mkdir -p ~/.musik-admin/build/node_modules/.astro
-mkdir -m 755 ../blog/releases
-cp -a ../blog/site ../blog/releases/blue
-ln -s blue ../blog/releases/html
-cp deploy/nginx/default.conf ../blog/nginx/default.conf
-cp deploy/compose.override.yaml ../blog/docker-compose.override.yml
-(cd ../blog && docker compose up -d --no-build web)
+mkdir -p ../data/build/node_modules/.astro ../live/nginx
+install -m 644 deploy/nginx/default.conf ../live/nginx/default.conf
+install -m 644 deploy/compose.yaml ../live/compose.yaml
+(cd ../live && test -s releases/html/index.html && docker compose config -q && docker compose up -d web)
 ```
 
 Use **발행** or **수정 발행** after checking the title, slug and gallery.
@@ -166,8 +185,6 @@ The two release folders alternate behind the `html` symlink. A failed build
 keeps the old site and draft. A successful publish saves the source, switches
 nginx to the new site and removes the submitted draft. It does not commit to Git.
 Dates use Japan time. Edits preserve the original publication date and URL.
-Use the editor for publication on this host. The legacy `npm run deploy` command
-is only for installations without server publishing.
 
 The editor checks for changes to other live articles during a build. It also
 omits unreferenced hashed originals from the new release by inspecting rendered
@@ -190,8 +207,10 @@ and whether it includes the current deployment. **지금 백업** also saves cha
 that have not been published, including drafts saved on the server. The host
 keeps one verified copy. Closing the dialog does not cancel the request.
 
-The host runs `~/.local/bin/musik-backup scheduled` every minute. Its
-`~/.musik-admin/backup/status.json` file is the status heartbeat. The editor
+The backup includes `source/`, the active release and web configuration in `live/`,
+and drafts, trash and uploads in `data/`. Build caches and authentication files
+are excluded. The host runs `~/.local/bin/musik-backup scheduled` every minute. Its
+`../data/backup/status.json` file is the status heartbeat. The editor
 creates an empty `request` directory alongside it to queue a manual backup.
 The editor has no mount for the backup disk. Keep the host script and its
 cron entry when moving the installation. For recovery instructions see

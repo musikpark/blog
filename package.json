@@ -12,8 +12,7 @@
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true, maxRetries: 3 })\"",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro",
-    "deploy": "node ./scripts/deploy.mjs"
+    "astro": "astro"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",

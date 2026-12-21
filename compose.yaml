@@ -16,6 +16,7 @@ services:
       PORT: "4382"
       NODE_ENV: production
       MUSIK_ADMIN_DATA: /data
+      MUSIK_ADMIN_KEY_FILE: /run/secrets/admin-key
       MUSIK_SERVER: "1"
       MALLOC_ARENA_MAX: "2"
     ports:
@@ -25,7 +26,9 @@ services:
       - ./admin/node_modules:/workspace/admin/node_modules:ro
       - ./node_modules:/workspace/node_modules:ro
       - ./src:/workspace/src:ro
-      - ${HOME}/.musik-admin:/data
+      - ../data:/data
+    secrets:
+      - admin-key
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4382/login/').then(r=>process.exit(r.ok?0:1))"]
       interval: 60s
@@ -44,3 +47,7 @@ services:
     volumes:
       - .:/workspace
     command: ["npm", "run", "build"]
+
+secrets:
+  admin-key:
+    file: ${HOME}/.musik-admin/access-key

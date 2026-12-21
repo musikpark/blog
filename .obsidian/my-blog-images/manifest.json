@@ -1,9 +1,0 @@
-{
-  "id": "my-blog-images",
-  "name": "My Blog Images",
-  "author": "musikpark",
-  "version": "1.4.0",
-  "minAppVersion": "1.5.0",
-  "description": "서지 정보로 인용을 만들고 블로그의 Img, ImgCollage, YouTube를 삽입·수정하거나 미리 봅니다.",
-  "isDesktopOnly": false
-}
