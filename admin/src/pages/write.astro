@@ -77,7 +77,15 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         </div>
         <p class="note" id="media-tip" hidden>수정할 Img, ImgCollage, YouTube 안에 커서를 놓으세요. 변수나 계산식은 본문에서 직접 수정하세요.</p>
         <div id="editor" data-body={doc?.body ?? ''}></div>
-        <div class="bar footer"><span>MDX</span><span id="count"></span></div>
+        <div class="bar footer">
+          <div class="tools">
+            <span>MDX</span>
+            <label title="따옴표, 줄표, 말줄임표, 화살표, 부등호, 분수를 입력할 때 자동 변환합니다. Ctrl/⌘ + Z로 되돌릴 수 있습니다.">
+              <input type="checkbox" id="smart-typography" checked autocomplete="off" />기호 자동 변환
+            </label>
+          </div>
+          <span id="count"></span>
+        </div>
       </section>
       <aside>
         <h2>게시글 설정</h2>

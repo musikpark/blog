@@ -3,6 +3,7 @@ import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { smartTypography } from './smart-typography.mjs';
 import { setupMedia } from './media-editor';
 import { setupThumbnail } from './post-thumbnail';
 
@@ -53,6 +54,13 @@ function changed(event?: Event) {
   timer = window.setTimeout(() => void save(), 1500);
 }
 
+const typography = document.querySelector<HTMLInputElement>('#smart-typography')!;
+const typographyKey = 'musik.smartTypography';
+try { typography.checked = localStorage.getItem(typographyKey) !== 'off'; } catch {}
+typography.onchange = () => {
+  try { localStorage.setItem(typographyKey, typography.checked ? 'on' : 'off'); } catch {}
+};
+
 const editor = new EditorView({
   parent: container,
   state: EditorState.create({
@@ -60,6 +68,7 @@ const editor = new EditorView({
     extensions: [
       markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
+      smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {

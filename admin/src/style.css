@@ -190,6 +190,8 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 [data-format=strike] { text-decoration: line-through; }
 [data-format=bold] { font-weight: 850 !important; }
 .footer { font-size: 13px; color: var(--color-muted); border-bottom: none; }
+.footer label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+#smart-typography { margin: 0; padding: 0; accent-color: var(--color-link); }
 #editor .cm-editor {
   height: calc(1.5 * max(400px, 100dvh - 405px));
   min-height: 240px;
