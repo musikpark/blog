@@ -4,11 +4,10 @@ import { createQuoteData } from '../lib/quotes.mjs';
 
 const { quotes, version } = createQuoteData(source);
 const quotesUrl = `${import.meta.env.BASE_URL}quotes-data/${version}.json`;
-const interval = 20_000;
 ---
 
 {quotes.length > 0 && (
-  <random-quote data-url={quotesUrl} data-interval={interval}>
+  <random-quote data-url={quotesUrl}>
     <section aria-label="명언">
       <div class="quote-header">
         <h2>명언</h2>
@@ -42,6 +41,8 @@ const interval = 20_000;
 )}
 
 <script>
+  const rotationInterval = 10_000;
+
   interface PublicQuote {
     text: string;
     speaker?: string;
@@ -160,11 +161,13 @@ const interval = 20_000;
         if (!this.loading) void this.load();
         return;
       }
-      if (this.quotes.length < 2 || this.paused || this.hovered || this.contains(document.activeElement)) return;
+      if (this.quotes.length < 2 || this.paused || this.hovered) return;
+      // Only the source link is replaced on rotation. Keep it while focused.
+      if (this.querySelector('[data-quote-source] :focus')) return;
       this.timer = setTimeout(() => {
         this.showQuote(this.navigation!.next());
         this.update();
-      }, Number(this.dataset.interval) || 20_000);
+      }, rotationInterval);
     }
 
     private async load() {

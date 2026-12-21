@@ -158,6 +158,26 @@ export async function listTrash() {
   return (await listDrafts(trashRoot)).sort((a, b) => b.deletedAt - a.deletedAt);
 }
 
+// Bind confirmation to the complete set displayed in this tab, including deletion times.
+export function trashRevision(entries) {
+  return hash(entries.map(({ id, deletedAt, revision }) => id + '.' + deletedAt + '.' + revision).sort().join('\n'));
+}
+
+export async function emptyTrash(revision) {
+  const version = documentVersion;
+  const entries = await listTrash();
+  if (!entries.length || version !== documentVersion || trashRevision(entries) !== revision) {
+    throw new DraftError('휴지통이 변경됐습니다. 새로고침한 뒤 목록을 다시 확인하세요.', 409);
+  }
+  // No await after verification. Only remove regular draft files listed by listTrash.
+  documentVersion++;
+  for (const { id, deletedAt } of entries) rmSync(trashPath(id, deletedAt));
+}
+
+function trashPath(id, deletedAt) {
+  return join(trashRoot, id + '.' + deletedAt + '.mdx');
+}
+
 // Keep the revision check and move synchronous, just like saveDraft. The timestamp
 // identifies a particular deletion so an old trash tab cannot purge a later one.
 export function changeTrash({ action, id, revision, deletedAt }) {
@@ -168,7 +188,7 @@ export function changeTrash({ action, id, revision, deletedAt }) {
       !Number.isSafeInteger(deletedAt) || !/^\d{13}$/.test(String(deletedAt))) {
     throw new DraftError('잘못된 휴지통 요청입니다.');
   }
-  const trashed = join(trashRoot, id + '.' + deletedAt + '.mdx');
+  const trashed = trashPath(id, deletedAt);
   const source = moving ? active : trashed;
   const target = moving ? trashed : active;
   if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
@@ -179,6 +199,7 @@ export function changeTrash({ action, id, revision, deletedAt }) {
   }
   if (action === 'purge') {
     rmSync(source);
+    documentVersion++;
     return;
   }
   if (lstatSync(target, { throwIfNoEntry: false })) {

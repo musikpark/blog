@@ -9,7 +9,7 @@ const root = await mkdtemp(join(tmpdir(), 'musik-library-'));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.MUSIK_ADMIN_DATA = join(root, 'private');
 process.env.MUSIK_CONTENT_DIR = root;
-const { changeTrash, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
+const { changeTrash, emptyTrash, trashRevision, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 for (const group of ['post', 'gallery', 'minor-gallery']) await mkdir(join(root, group));
 await writeFile(join(root, 'gallery', 'dev.yaml'), 'title: 개발');
 await writeFile(join(root, 'minor-gallery', 'blog.yaml'), 'title: 블로그');
@@ -164,4 +164,44 @@ test('reject unknown paths, occupied slugs and invalid gallery references', asyn
   for (const input of [{ id: '../first' }, { slug: 'first' }, { slug: '../x' }, { categories: ['blog'] }, { mcategories: ['dev'] }]) {
     await assert.rejects(saveDraft({ ...empty(), ...input }), { status: 400 });
   }
+});
+
+test('empty trash verifies the full list and leaves active drafts, uploads and unrelated files alone', async () => {
+  const add = async () => {
+    const input = empty();
+    const { revision } = await saveDraft(input);
+    changeTrash({ action: 'trash', id: input.id, revision });
+    return input.id;
+  };
+  const id = await add();
+  const first = await listTrash();
+  await add();
+  await assert.rejects(emptyTrash(trashRevision(first)), { status: 409 });
+  const both = await listTrash();
+  assert.equal(both.length, 2);
+  const revision = trashRevision(both);
+  assert.equal(trashRevision([...both].reverse()), revision);
+  const row = both.find(entry => entry.id === id);
+  changeTrash({ ...row, action: 'restore' });
+  await assert.rejects(emptyTrash(revision), { status: 409 });
+  assert.equal((await listTrash()).length, 1);
+  await add();
+  const list = await listTrash();
+  const trash = join(root, 'private', 'trash');
+  const note = join(trash, 'keep.txt');
+  const upload = join(root, 'private', 'uploads', 'keep.png');
+  await mkdir(join(root, 'private', 'uploads'), { recursive: true });
+  await writeFile(note, 'keep');
+  await writeFile(upload, 'image');
+  await writeFile(join(trash, list[0].id + '.' + list[0].deletedAt + '.mdx'), '\\nchanged', { flag: 'a' });
+  await assert.rejects(emptyTrash(trashRevision(list)), { status: 409 });
+  const current = await listTrash();
+  assert.equal(current.length, 2);
+  await emptyTrash(trashRevision(current));
+  assert.deepEqual(await listTrash(), []);
+  assert.equal(openDraft(id).revision, row.revision);
+  assert.equal(await readFile(note, 'utf8'), 'keep');
+  assert.equal(await readFile(upload, 'utf8'), 'image');
+  assert.equal(await readFile(file, 'utf8'), original);
+  await assert.rejects(emptyTrash(trashRevision(current)), { status: 409 });
 });

@@ -1,7 +1,7 @@
 ---
 import Shell from '../layouts/Shell.astro';
 import DraftDialog from '../DraftDialog.astro';
-import { listTrash } from '../lib/library.mjs';
+import { listTrash, trashRevision } from '../lib/library.mjs';
 
 const drafts = await listTrash();
 const format = new Intl.DateTimeFormat('ko-KR', {
@@ -16,7 +16,13 @@ const format = new Intl.DateTimeFormat('ko-KR', {
       <a class="primary" href="/site/?view=unused&scope=uploads">미사용 이미지 검사</a>
     </div>
   </div>
-  <p class="note">삭제한 초안은 자동으로 지워지지 않습니다. 영구 삭제해도 게시글 원본과 첨부파일은 유지됩니다.</p>
+  <div class="bar trash-actions">
+    <p class="note">영구 삭제해도 게시글 원본과 첨부파일은 유지됩니다.</p>
+    <button type="button" id="empty-trash" class="danger" aria-haspopup="dialog"
+      disabled={!drafts.length} data-revision={trashRevision(drafts)} data-count={drafts.length}>
+      휴지통 비우기 ({drafts.length})
+    </button>
+  </div>
   <div class="list">
     {drafts.map(({ id, meta, slug, revision, deletedAt }) => (
       <div class="entry trash-entry" data-id={id} data-revision={revision} data-deleted-at={deletedAt}>
@@ -35,3 +41,8 @@ const format = new Intl.DateTimeFormat('ko-KR', {
   </div>
   <DraftDialog />
 </Shell>
+<style>
+  .trash-actions { flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+  .trash-actions p { margin: 0; }
+  #empty-trash { margin-left: auto; }
+</style>

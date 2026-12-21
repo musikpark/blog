@@ -32,7 +32,8 @@ metadata tracks the intended slug and original file. Drafts can be incomplete.
 
 Use **삭제** on a draft in the post list to move it to **휴지통**.
 Trashed drafts stay in `~/.musik-admin/trash/` until you restore or permanently
-delete them individually. Neither action changes existing posts or removes uploads.
+delete them. **휴지통 비우기** permanently deletes all listed drafts after
+confirmation. Existing posts and uploaded files are preserved.
 
 Use the image button, paste an image, or drop files into the editor. Choose
 individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
