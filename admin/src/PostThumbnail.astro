@@ -1,0 +1,32 @@
+---
+import { accept } from './image-options.mjs';
+
+interface Props { image?: string }
+---
+<div id="post-cover" data-image={Astro.props.image ?? ''}>
+  <div class="bar">
+    <label for="cover-name">섬네일</label>
+    <button type="button" id="cover-clear" hidden>해제</button>
+  </div>
+  <img id="cover-preview" alt="게시글 섬네일 미리보기" hidden />
+  <input id="cover-name" placeholder="파일명 (예: cover.avif)" maxlength="512" autocomplete="off" spellcheck="false" />
+  <input id="cover-file" type="file" accept={accept} hidden />
+  <div class="tools">
+    <button type="button" id="cover-select" aria-expanded="false" aria-controls="cover-options">본문에서 선택</button>
+    <button type="button" id="cover-upload">업로드</button>
+  </div>
+  <p id="cover-message" class="note" role="status"></p>
+  <div id="cover-options" hidden></div>
+</div>
+<style>
+  #post-cover { min-width: 0; }
+  #cover-clear { background: none; border: 0; color: var(--color-link); padding: 0 2px; font-size: 13px; }
+  #cover-preview { display: block; margin: 8px auto 0; width: 100%; height: 128px; object-fit: contain; background: var(--color-surface-muted); }
+  .tools { gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tools button { flex: auto; justify-content: center; padding: 5px 8px; font-size: 13px; }
+  #cover-message:not(:empty) { margin-top: 6px; }
+  #cover-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; margin-top: 8px; max-height: 230px; overflow: auto; }
+  #cover-options :global(button) { padding: 2px; aspect-ratio: 1; overflow: hidden; }
+  #cover-options :global(button[aria-pressed=true]) { border-color: var(--color-link); background: var(--color-selected); }
+  #cover-options :global(img) { width: 100%; height: 100%; object-fit: contain; font-size: 11px; }
+</style>

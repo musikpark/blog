@@ -4,6 +4,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { setupMedia } from './media-editor';
+import { setupThumbnail } from './post-thumbnail';
 
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -21,6 +22,7 @@ let generation = 0;
 let clean = 0;
 let saving: Promise<void> | undefined;
 let publishing = false;
+let uploadingCover = false;
 
 const memo = document.querySelector<HTMLTextAreaElement>('#memo')!;
 let savedMemo = memo.value;
@@ -34,11 +36,11 @@ function updateButtons() {
   saveButton.disabled = !!saving || generation === clean;
   if (unpublishButton) {
     unpublishButton.hidden = pendingContent || !!form.dataset.revision;
-    unpublishButton.disabled = !!saving || generation !== clean;
+    unpublishButton.disabled = uploadingCover || !!saving || generation !== clean;
   }
   if (publishButton) {
     const unchanged = publishButton.dataset.live === 'yes' && !form.dataset.revision && !pendingContent;
-    publishButton.disabled = !!saving || publishing || unchanged;
+    publishButton.disabled = uploadingCover || !!saving || publishing || unchanged;
   }
 }
 
@@ -71,6 +73,10 @@ const editor = new EditorView({
 });
 delete container.dataset.body;
 const refreshAttachments = setupMedia(editor);
+const getThumbnail = setupThumbnail(editor, changed, state => {
+  uploadingCover = state;
+  updateButtons();
+});
 count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
 memo.oninput = changed;
 for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.oninput = changed;
@@ -200,7 +206,7 @@ async function saveVersion(version: number) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form.dataset, title: value('title'), description: value('description'),
-        slug: value('slug').trim(), body, memo: existing ? undefined : text,
+        slug: value('slug').trim(), body, image: getThumbnail(), memo: existing ? undefined : text,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
     });
@@ -372,7 +378,7 @@ window.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('beforeunload', event => {
-  if (generation !== clean || publishing) {
+  if (generation !== clean || publishing || uploadingCover) {
     event.preventDefault();
     event.returnValue = true;
   }

@@ -190,7 +190,13 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 [data-format=strike] { text-decoration: line-through; }
 [data-format=bold] { font-weight: 850 !important; }
 .footer { font-size: 13px; color: var(--color-muted); border-bottom: none; }
-#editor .cm-editor { height: max(400px, calc(100dvh - 405px)); font-size: var(--text-body); }
+#editor .cm-editor {
+  height: calc(1.5 * max(400px, 100dvh - 405px));
+  min-height: 240px;
+  resize: vertical;
+  overflow: hidden;
+  font-size: var(--text-body);
+}
 #editor .cm-scroller { font-family: var(--font-body); line-height: 1.75; }
 #editor .cm-content { padding: 18px; caret-color: var(--color-text); }
 #editor .cm-focused { outline: 1px solid var(--color-focus); }

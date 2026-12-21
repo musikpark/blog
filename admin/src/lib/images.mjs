@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
 import { uploadsIn } from '../media.mjs';
-import { formats, maxImageBytes } from '../image-options.mjs';
+import { formats, maxImageBytes, uploadName } from '../image-options.mjs';
 import { cachedImage, fileVersion } from './image-cache.mjs';
 
 export class ImageError extends Error {
@@ -41,7 +41,7 @@ async function checkImage(bytes) {
 
 // Share in-flight writes across editor tabs, including on Windows where a second rename can fail.
 const pending = new Map();
-export const uploadName = /^[a-f0-9]{32}\.(jpg|png|webp|gif|avif)$/;
+export { uploadName };
 export const uploading = name => pending.has(name.split('.')[0]);
 export async function storeImage(bytes) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 32);
@@ -136,10 +136,12 @@ export async function copyUploads(names, destination) {
   }
 }
 
-export async function publishImages(body, destination = imagesRoot) {
+export async function publishImages(body, destination = imagesRoot, coverUpload) {
   const references = [...uploadsIn(body)];
-  if (!references.length) return body;
-  await copyUploads(new Set(references.map(ref => ref.name)), destination);
+  const names = new Set(references.map(ref => ref.name));
+  if (coverUpload) names.add(coverUpload);
+  if (!names.size) return body;
+  await copyUploads(names, destination);
   let result = '', last = 0;
   for (const { from, to, name } of references) {
     result += body.slice(last, from) + 'imgs/' + name;

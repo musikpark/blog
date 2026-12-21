@@ -4,6 +4,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isMap, isScalar, parse, parseDocument, stringify } from 'yaml';
 import { isDeepStrictEqual } from 'node:util';
+import { coverName } from '../../../src/lib/post-thumbnail.mjs';
+import { uploadName } from '../image-options.mjs';
 import { contentRoot, draftsRoot, trashRoot } from '../../paths.mjs';
 
 export class DraftError extends Error {
@@ -248,6 +250,16 @@ export async function saveDraft(input) {
     ...source?.meta, title, description, categories, mcategories,
     _draft: { slug, original, originalHash: source?.originalHash ?? '', savedAt },
   };
+  if (input.image !== undefined && input.image !== meta.image) {
+    const src = input.image.trim();
+    if (!src) delete meta.image;
+    else if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) meta.image = src;
+    else {
+      const name = coverName(src);
+      if (!name) throw new DraftError('섬네일 파일명과 확장자를 확인하세요.');
+      meta.image = name;
+    }
+  }
   if (original) delete meta.memo;
   else if (input.memo !== undefined) {
     if (input.memo.trim()) meta.memo = input.memo.trim();

@@ -52,7 +52,7 @@ test('gallery editing, reference guards and media inspection', async t => {
   await run({ ...minor, title: 'Changed', revision: previous.revision });
   await assert.rejects(run({ ...minor, revision: previous.revision }), { status: 409 });
   const del = { ...minor, action: 'delete', revision: (await catalog()).galleries.find(g => g.id === 'new-one').revision };
-  const source = '---\ntitle: Test\ncategories: [2d]\nmcategories: [new-one, missing]\n---\n' +
+  const source = '---\ntitle: Test\nimage: missing cover.avif\ncategories: [2d]\nmcategories: [new-one, missing]\n---\n' +
     '<Img src="imgs/missing.png" />\n[broken](/g/gone/)\n```\n<Img src="imgs/example.png" />\n```';
   for (const dir of [join(content,'post'), join(root,'drafts'), join(root,'trash')]) {
     await mkdir(dir, { recursive: true });
@@ -60,7 +60,8 @@ test('gallery editing, reference guards and media inspection', async t => {
     await writeFile(doc, source);
     await assert.rejects(run(del), { status: 409 });
     const { imageCount, issues } = await inspect();
-    assert.equal(issues.length, 3);
+    assert.equal(issues.length, 4);
+    assert.ok(issues.some(issue => issue.message.includes('assets/missing cover.avif')));
     assert.equal(imageCount, 2);
     const [duplicates] = await duplicateGroups();
     assert.deepEqual(duplicates.map(file => file.scope).sort(), ['gallery', 'uploads']);

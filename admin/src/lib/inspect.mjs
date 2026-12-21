@@ -4,6 +4,7 @@ import { lstat } from 'node:fs/promises';
 import { catalog } from './galleries.mjs';
 import { documents, imageFiles, dirs } from './inventory.mjs';
 import { liveSlugs } from './publish.mjs';
+import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 
 function mediaReferences(body, meta) {
   const clean = body.replace(/^\s*(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^\s*\1\s*$/gm, '').replace(/\x60[^\x60\n]*\x60/g, '');
@@ -16,7 +17,11 @@ function mediaReferences(body, meta) {
     try { name = decodeURIComponent(name); } catch { /* Keep the literal name. */ }
     refs.add((match[1] === 'imgs' ? 'assets' : 'uploads') + '/' + name);
   };
-  if (typeof meta.image === 'string') remember(meta.image);
+  if (typeof meta.image === 'string') {
+    const name = coverName(meta.image);
+    if (name) refs.add('assets/' + name);
+    else remember(meta.image);
+  }
   for (const match of clean.matchAll(/\bsrc\s*(?:=|:)\s*\{?\s*["']([^"'\n]+)["']|!\[[^\]\n]*\]\(([^\s)]+)|\bfrom\s+["']([^"'\n]+)["']/g)) {
     remember(match[1] || match[2] || match[3]);
   }

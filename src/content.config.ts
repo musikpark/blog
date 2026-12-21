@@ -1,6 +1,7 @@
 import { file, glob } from "astro/loaders";
 import { defineCollection, reference } from "astro:content";
 import { z } from "astro/zod";
+import { coverPath } from "./lib/post-thumbnail.mjs";
 
 // Write unquoted YYYY-MM-DDTHH:mm:ss values without a timezone; they represent Japan time.
 // YAML parses these as UTC dates, so subtract nine hours to recover the intended JST instant.
@@ -63,7 +64,7 @@ const post = defineCollection({
   schema: ({ image }) => z.object({
     title: z.string(),
     description: z.string(),
-    image: image().optional(),
+    image: z.string().transform(coverPath).pipe(image()).optional(),
     categories: z.array(reference('gallery')).min(1),
     mcategories: z.array(reference('minorGallery')).default([]),
     pubDate: postDateSchema,

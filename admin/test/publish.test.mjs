@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ async function publicationTests() {
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
   const { publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
+  const { storeImage } = await import('../src/lib/images.mjs');
   const { openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
@@ -71,9 +73,26 @@ async function publicationTests() {
     assert.equal(await readFile(file, 'utf8'), original);
   });
 
+  test('a cover can be set, cleared, validated and saved without a body reference', async () => {
+    const input = await draft({ image: 'imgs/photo name.avif' });
+    assert.equal(openDraft(input.id).meta.image, 'photo name.avif');
+    await assert.rejects(publish(input.id, input.revision, build), /섬네일/);
+    await assert.rejects(saveDraft({ ...input, image: '../outside.png' }), /섬네일/);
+    await saveDraft({ ...input, image: '' });
+    assert.ok(!Object.hasOwn(openDraft(input.id).meta, 'image'));
+  });
+
   test('publishing switches releases, removes only the published draft and preserves metadata on update', async () => {
-    const post = await draft({ memo: '새 글 메모' });
-    await publish(post.id, post.revision, build);
+    const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: 'red' } }).png().toBuffer();
+    const image = await storeImage(bytes);
+    const post = await draft({ memo: '새 글 메모', image });
+    assert.equal(openDraft(post.id).meta.image, image);
+    const name = image.slice(8);
+    await publish(post.id, post.revision, async dir => {
+      assert.deepEqual(await readFile(join(dir, 'src/assets/imgs', name)), bytes);
+      await build(dir);
+    });
+    assert.deepEqual(await readFile(join(root, 'src/assets/imgs', name)), bytes);
     await assert.rejects(readFile(join(root, 'build/dist/index.html')), { code: 'ENOENT' });
     assert.throws(() => openDraft(post.id), { status: 404 });
     assert.equal(await readlink(join(releases, 'html')), 'green');
@@ -82,6 +101,8 @@ async function publicationTests() {
     assert.match(saved.meta.pubDate, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/);
     assert.ok(!('_draft' in saved.meta));
     assert.equal(saved.meta.memo, '새 글 메모');
+    assert.equal(saved.meta.image, name);
+    assert.equal(saved.body, '글');
     const edit = await draft({ ...await openPost('first'), title: '수정됨' });
     saveMemo({ original: 'first', originalHash: edit.originalHash, memo: '최신 메모', previous: '' }, file);
     await publish(edit.id, edit.revision, build);

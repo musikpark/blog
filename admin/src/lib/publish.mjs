@@ -10,6 +10,7 @@ import { stringify } from 'yaml';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
 import { draftPath, DraftError, openDraft, originals, postVersion, splitDocument } from './library.mjs';
 import { publishImages } from './images.mjs';
+import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { unusedOriginals } from './asset-scan.mjs';
 
 const root = resolve(contentRoot, '../..');
@@ -211,8 +212,14 @@ async function release(request, build) {
       await writeFile(staged(post.path), bytes);
     }
     let source;
+    const coverUpload = draft?.meta.image?.startsWith('uploads/') ? draft.meta.image.slice(8) : undefined;
     if (draft) {
-      const body = await publishImages(draft.body, staged(imagesRoot));
+      const body = await publishImages(draft.body, staged(imagesRoot), coverUpload);
+      if (coverUpload) draft.meta.image = coverUpload;
+      const name = coverName(draft.meta.image ?? '');
+      if (name && !lstatSync(join(staged(imagesRoot), name), { throwIfNoEntry: false })?.isFile()) {
+        throw new DraftError('섬네일 파일을 찾을 수 없습니다. ' + name);
+      }
       // The collection expects unquoted wall-clock timestamps in Japan time.
       const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
       draft.meta[original ? 'updDate' : 'pubDate'] = now;
@@ -247,7 +254,7 @@ async function release(request, build) {
     if (draft) {
       checkedDraft(draft.id, draft.revision);
       verifySource(draft, path);
-      await publishImages(draft.body);
+      await publishImages(draft.body, imagesRoot, coverUpload);
     }
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
     if (draft) activate(draft, path, source, slot);
