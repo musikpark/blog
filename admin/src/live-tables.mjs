@@ -1,9 +1,10 @@
+import { tableSpans } from '../../src/lib/table-spans.mjs';
 import { StateField } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { isolateHistory, undo, redo } from '@codemirror/commands';
 import { cellInput, formatted } from './render-images.mjs';
-import { readTable, tableText, emptyRow, encodeCell } from './table-markdown.mjs';
+import { readTable, tableText, emptyRow, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, expandRange, mergeCells } from './table-markdown.mjs';
 
 function indexTables(state, previous) {
   const ranges = [];
@@ -82,25 +83,55 @@ class TableWidget extends WidgetType {
     const table = document.createElement('table');
     const scroll = document.createElement('div');
     scroll.className = 'live-table-scroll';
-    scroll.append(table);
-    const addRow = button('＋ 행', '맨 아래에 행 추가');
-    const addColumn = button('＋ 열', '오른쪽에 열 추가');
-    root.append(scroll, addRow, addColumn);
+    const frame = document.createElement('div');
+    frame.className = 'live-table-frame';
+    frame.append(table);
+    scroll.append(frame);
+    root.append(scroll);
+    scroll.tabIndex = -1;
     const { width, align } = this.data;
     const rows = this.data.rows.map(row => row.slice());
+    const data = { width, align, rows };
+    for (const [edge, title, run] of [
+      ['top', '맨 위에 행 추가', () => add(0, 0)],
+      ['bottom', '맨 아래에 행 추가', () => add(rows.length, 0)],
+      ['left', '왼쪽에 열 추가', () => add(0, 0, true)],
+      ['right', '오른쪽에 열 추가', () => add(0, width, true)],
+    ]) {
+      const control = button('＋', title);
+      control.className = 'live-edge live-edge-' + edge;
+      control.onclick = run;
+      frame.append(control);
+    }
     const start = () => view.posAtDOM(root);
 
+    const spans = tableSpans(rows);
+    const grid = rows.map(() => Array(width));
     const head = table.createTHead(), body = table.createTBody();
+    let index = 0;
     rows.forEach((row, r) => {
       const tr = (r ? body : head).insertRow();
       for (let c = 0; c < width; c++) {
+        if (grid[r][c]) continue;
         const cell = document.createElement(r ? 'td' : 'th');
-        if (!r) cell.scope = 'col';
+        const span = spans[index];
+        if (span && span.top === r && span.left === c) {
+          cell.bounds = span;
+          cell.rowSpan = span.bottom - r + 1;
+          cell.colSpan = span.right - c + 1;
+          for (let i = r; i <= span.bottom; i++) grid[i].fill(cell, c, span.right + 1);
+          index++;
+        } else {
+          cell.bounds = { top: r, bottom: r, left: c, right: c };
+          grid[r][c] = cell;
+        }
+        if (!r) cell.scope = cell.colSpan > 1 ? 'colgroup' : 'col';
         if (align[c]) cell.style.textAlign = align[c];
         renderCell(cell, row[c] ?? '');
         tr.append(cell);
       }
     });
+    root.editCell = (r, c) => edit(Math.min(rows.length - 1, r), Math.min(width - 1, c));
 
     // Emit a single minimal CodeMirror change. The first edit also removes
     // alignment padding from an older table. Leave untouched tables alone.
@@ -122,16 +153,28 @@ class TableWidget extends WidgetType {
     function add(r, c, column = false) {
       const from = start();
       if (column) {
-        commit(tableText({ rows, width: width + 1, align: [...align, ''] }), 'full');
+        const nextAlign = align.slice();
+        nextAlign.splice(c, 0, '');
+        for (const row of rows) row.splice(c, 0, '');
+        commit(tableText({ rows, width: width + 1, align: nextAlign }), 'full');
       } else {
-        rows.splice(r, 0, []);
+        // Never split a neighbouring vertical span with a blank cell.
+        const row = [];
+        for (const span of spans) {
+          if (span.top < r && r <= span.bottom) {
+            while (row.length < span.left) row.push('');
+            for (let i = span.left; i <= span.right; i++) row[i] = '^^';
+          }
+        }
+        rows.splice(r, 0, row);
         commit(tableText({ rows, width, align }), 'full');
       }
       focusCell(view, from, r, c);
     }
 
-    function edit(r, c) {
-      const cell = table.rows[r].cells[c];
+    function edit(rowIndex, column, caret = 'end') {
+      const cell = grid[rowIndex][column];
+      const { top: r, left: c, bottom, right: last } = cell.bounds;
       if (cell.querySelector('textarea')) return;
       const input = document.createElement('textarea');
       input.enterKeyHint = 'next';
@@ -159,7 +202,7 @@ class TableWidget extends WidgetType {
       input.onbeforeinput = event => {
         if (event.inputType === 'insertLineBreak' && event.cancelable && !event.isComposing && !softBreak) {
           event.preventDefault();
-          add(r + 1, c);
+          add(bottom + 1, c);
         }
       };
       let softBreak = false;
@@ -175,13 +218,31 @@ class TableWidget extends WidgetType {
           focusCell(view, from, r, c);
           return;
         }
+        if ((key === 'ArrowLeft' || key === 'ArrowRight') &&
+            !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const right = key === 'ArrowRight';
+          const { selectionStart: a, selectionEnd: b, value } = input;
+          const atEdge = a === b && a === (right ? value.length : 0);
+          const next = right ? last + 1 : c - 1;
+          if ((atEdge || (a === 0 && b === value.length)) && next >= 0 && next < width) {
+            event.preventDefault();
+            edit(r, next, right ? 'start' : 'end');
+          }
+          return;
+        }
         if (key === 'Enter' && event.shiftKey) return;
         if (key === 'Enter') {
           event.preventDefault();
-          add(r + 1, c);
+          add(bottom + 1, c);
         } else if (key === 'Tab') {
           event.preventDefault();
-          const next = r * width + c + (event.shiftKey ? -1 : 1);
+          const step = event.shiftKey ? -1 : 1;
+          let next = r * width + c + step;
+          while (next >= 0 && next < rows.length * width) {
+            const at = grid[Math.floor(next / width)][next % width].bounds;
+            if (at.top * width + at.left === next) break;
+            next += step;
+          }
           if (next < 0) leave(view, start(), -1);
           else if (next >= rows.length * width) add(rows.length, 0);
           else edit(Math.floor(next / width), next % width);
@@ -190,27 +251,158 @@ class TableWidget extends WidgetType {
           leave(view, start() + root.tableSource.length, 1);
         } else if ((key === 'ArrowDown' || key === 'ArrowUp') && !event.shiftKey && !input.value.includes('\n')) {
           event.preventDefault();
-          const next = r + (key === 'ArrowDown' ? 1 : -1);
+          const next = key === 'ArrowDown' ? bottom + 1 : r - 1;
           if (next < 0) leave(view, start(), -1);
           else if (next >= rows.length) leave(view, start() + root.tableSource.length, 1);
           else edit(next, c);
         }
       };
       input.focus({ preventScroll: true });
-      input.select();
+      const pos = caret === 'start' ? 0 : input.value.length;
+      input.setSelectionRange(pos, pos);
       cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       view.requestMeasure();
     }
+
+    let drag, range;
+    function clearRange() {
+      if (!range) return;
+      if (menu.matches(':popover-open')) menu.hidePopover();
+      paint(range, false);
+      range = undefined;
+    }
+
+    function paint({ top, bottom, left, right }, selected) {
+      for (let r = top; r <= bottom; r++) {
+        for (let c = left; c <= right; c++) grid[r][c].classList.toggle('live-range', selected);
+      }
+    }
+
+    function showRange(first, last) {
+      if (range?.first === first && range.last === last) return;
+      const bounds = expandRange({
+        top: Math.min(first.bounds.top, last.bounds.top),
+        bottom: Math.max(first.bounds.bottom, last.bounds.bottom),
+        left: Math.min(first.bounds.left, last.bounds.left),
+        right: Math.max(first.bounds.right, last.bounds.right),
+      }, spans);
+      if (!range) scroll.focus({ preventScroll: true });
+      else paint(range, false);
+      range = { first, last, ...bounds };
+      paint(range, true);
+    }
+
+    function replaceRange(insert, r, c) {
+      if (!insert) return;
+      const from = start();
+      clearRange();
+      commit(insert, 'full');
+      focusCell(view, from, r, c);
+    }
+
+    root.oncopy = root.oncut = event => {
+      if (!range || !event.clipboardData) return;
+      writeCells(event.clipboardData, copyCells(data, range));
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === 'cut') replaceRange(clearCells(data, range), range.top, range.left);
+    };
+    root.onpaste = event => {
+      if (!event.clipboardData) return;
+      const cell = event.target.closest('td, th');
+      if (!range && !cell) return;
+      const cells = readCells(event.clipboardData, !!range);
+      if (!cells) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const r = range?.top ?? cell.bounds.top;
+      const c = range?.left ?? cell.bounds.left;
+      const insert = pasteCells(data, r, c, cells);
+      if (!insert) return window.alert('붙여넣을 범위가 너무 큽니다. 표를 나누어 붙여넣어 주세요.');
+      replaceRange(insert, r, c);
+    };
+
+    // Native popovers dismiss on outside click or Escape without document listeners.
+    const menu = button('', '셀 병합');
+    menu.className = 'live-merge';
+    menu.popover = 'auto';
+    root.append(menu);
+    table.oncontextmenu = event => {
+      const cell = event.target.closest('td, th');
+      if (!cell) return;
+      const split = cell.rowSpan > 1 || cell.colSpan > 1;
+      const selected = cell.classList.contains('live-range');
+      const bounds = selected ? range : cell.bounds;
+      const single = bounds.top === bounds.bottom && bounds.left === bounds.right;
+      if (single || (!selected && !split)) return;
+      event.preventDefault();
+      const unmerge = split && ['top', 'left', 'bottom', 'right'].every(k => cell.bounds[k] === bounds[k]);
+      const blocked = bounds.top === 0 && bounds.bottom > 0;
+      if (!selected) showRange(cell, cell);
+      menu.textContent = blocked ? '머리글과 본문은 따로 병합하세요' : unmerge ? '병합 해제' : '셀 병합';
+      menu.title = menu.textContent;
+      menu.setAttribute('aria-label', menu.textContent);
+      menu.disabled = blocked;
+      menu.onclick = () => {
+        menu.hidePopover();
+        replaceRange(mergeCells(data, bounds, unmerge), bounds.top, bounds.left);
+      };
+      menu.showPopover();
+      menu.style.left = Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 6)) + 'px';
+      menu.style.top = Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 6)) + 'px';
+      if (!blocked) menu.focus({ preventScroll: true });
+    };
+
+    // Capture on the starting cell so releasing outside the table still
+    // finishes the gesture. Keep native touch scrolling and text selection.
+    table.ondragstart = event => event.preventDefault();
+    table.onpointerdown = event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      const cell = event.target.closest('td, th');
+      if (!cell) return;
+      if (event.shiftKey && event.target.tagName !== 'TEXTAREA') {
+        const anchor = range?.first ?? table.querySelector('textarea')?.parentElement;
+        showRange(anchor ?? cell, cell);
+        return;
+      }
+      clearRange();
+      if (event.pointerType === 'touch') return;
+      drag = { cell, id: event.pointerId, x: event.clientX, y: event.clientY, editing: event.target.tagName === 'TEXTAREA' };
+      (drag.editing ? event.target : cell).setPointerCapture(event.pointerId);
+    };
+    table.onpointermove = event => {
+      if (drag?.id !== event.pointerId || !(event.buttons & 1)) return;
+      const { clientX: x, clientY: y } = event;
+      if (!range && Math.hypot(x - drag.x, y - drag.y) < 5) return;
+      const cell = document.elementFromPoint(x, y)?.closest('td, th');
+      if (!cell || !table.contains(cell) || (!range && drag.editing && cell === drag.cell)) return;
+      if (drag.editing && !range) drag.cell.setPointerCapture(event.pointerId);
+      showRange(drag.cell, cell);
+    };
+    table.onpointerup = table.onpointercancel = () => { drag = undefined; };
+    root.addEventListener('focusout', event => {
+      if (!root.contains(event.relatedTarget)) clearRange();
+    });
+    root.onkeydown = event => {
+      if (!range || event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        clearRange();
+        view.focus();
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) replaceRange(deleteTableRange(data, range), range.top, range.left);
+      }
+    };
 
     root.onmousedown = event => {
       if (event.target.closest('td, th') && event.target.tagName !== 'TEXTAREA') event.preventDefault();
     };
     table.onclick = event => {
       const cell = event.target.closest('td, th');
-      if (cell) edit(cell.parentElement.rowIndex, cell.cellIndex);
+      if (cell && !range) edit(cell.bounds.top, cell.bounds.left);
     };
-    addRow.onclick = () => add(rows.length, 0);
-    addColumn.onclick = () => add(0, width, true);
     return root;
   }
 }
@@ -226,10 +418,7 @@ function leave(view, edge, direction) {
 
 function focusCell(view, from, r, c) {
   const root = [...view.dom.querySelectorAll('.live-table')].find(el => view.posAtDOM(el) === from);
-  const rows = root?.querySelector('table').rows;
-  const cells = rows?.[Math.min(rows.length - 1, r)]?.cells;
-  const cell = cells?.[Math.min(cells.length - 1, c)];
-  if (cell) cell.click();
+  if (root) root.editCell(r, c);
   else view.focus();
 }
 

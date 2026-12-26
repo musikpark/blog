@@ -1,3 +1,4 @@
+import rehypeTableSpans from './table-spans.mjs';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkBreaks from 'remark-breaks';
 import remarkWikiLink from 'remark-wiki-link';
@@ -27,6 +28,7 @@ export const postMarkdown = {
     remarkFootnotes,
   ],
   rehypePlugins: [
+    rehypeTableSpans,
     rehypeCallouts,
     rehypeGreentextLines,
     rehypeFootnotes,
