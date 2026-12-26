@@ -1,12 +1,14 @@
 import { tableSpans } from '../../src/lib/table-spans.mjs';
-import { StateField } from '@codemirror/state';
+import { Annotation, StateField } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { isolateHistory, undo, redo } from '@codemirror/commands';
 import { cellInput, formatted } from './render-images.mjs';
-import { readTable, tableText, emptyRow, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, expandRange, mergeCells } from './table-markdown.mjs';
+import { readTable, tableRow, tableText, emptyRow, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, expandRange, mergeCells } from './table-markdown.mjs';
 
-function indexTables(state, previous) {
+const rowEdit = Annotation.define();
+
+function indexTables(state, previous, edit) {
   const ranges = [];
   const doc = state.doc;
   const old = previous.iter();
@@ -20,6 +22,17 @@ function indexTables(state, previous) {
     if (old.value && old.from === from && old.to === to &&
         old.value.widget.raw === doc.sliceString(from, to)) {
       ranges.push(old.value.range(from, to));
+      return false;
+    }
+    // A live cell edit already has the new row. Reuse the other immutable
+    // rows only when the parser still finds the exact same table boundaries.
+    if (edit?.from === from && old.value && old.from === from && old.to === to &&
+        edit.source === doc.sliceString(from, to)) {
+      const data = old.value.widget.data;
+      const rows = data.rows.slice();
+      rows[edit.index] = edit.cells;
+      const widget = new TableWidget(edit.source, { ...data, rows });
+      ranges.push(Decoration.replace({ block: true, widget }).range(from, to));
       return false;
     }
     // Lezer may include following prose or a standalone MDX component as a row.
@@ -42,7 +55,7 @@ export const tableField = StateField.define({
   create: state => indexTables(state, Decoration.none),
   update(value, tr) {
     if (!tr.docChanged && syntaxTree(tr.startState) === syntaxTree(tr.state)) return value;
-    return indexTables(tr.state, value.map(tr.changes));
+    return indexTables(tr.state, value.map(tr.changes), tr.annotation(rowEdit));
   },
   provide: field => [
     EditorView.decorations.from(field),
@@ -133,20 +146,38 @@ class TableWidget extends WidgetType {
     });
     root.editCell = (r, c) => edit(Math.min(rows.length - 1, r), Math.min(width - 1, c));
 
-    // Emit a single minimal CodeMirror change. The first edit also removes
-    // alignment padding from an older table. Leave untouched tables alone.
-    function commit(insert, separate, retain) {
-      const raw = root.tableSource;
-      if (insert === raw) return;
+    // Normalize older tables once. Subsequent edits only serialize the active
+    // row. CodeMirror's line offsets include the Markdown separator after row 0.
+    let normalized = false;
+    function commit(insert, separate, rowIndex) {
       const base = start();
+      let offset = 0;
+      let raw = root.tableSource;
+      const typing = rowIndex !== undefined;
+      if (typing && normalized) {
+        const doc = view.state.doc;
+        const line = doc.line(doc.lineAt(base).number + rowIndex + (rowIndex ? 1 : 0));
+        offset = line.from - base;
+        raw = line.text;
+      }
+      if (insert === raw) return;
       let a = 0, b = raw.length, end = insert.length;
       while (a < b && a < end && raw[a] === insert[a]) a++;
       while (b > a && end > a && raw[b - 1] === insert[end - 1]) { b--; end--; }
-      if (retain) root.tableSource = insert;
+      const annotations = separate ? [isolateHistory.of(separate)] : [];
+      if (typing) {
+        const source = root.tableSource;
+        root.tableSource = normalized
+          ? source.slice(0, offset) + insert + source.slice(offset + raw.length)
+          : insert;
+        if (normalized) annotations.push(rowEdit.of({
+          from: base, source: root.tableSource, index: rowIndex, cells: rows[rowIndex].slice(),
+        }));
+        normalized = true;
+      }
       view.dispatch({
-        changes: { from: base + a, to: base + b, insert: insert.slice(a, end) },
-        annotations: separate ? isolateHistory.of(separate) : undefined,
-        userEvent: 'input.type',
+        changes: { from: base + offset + a, to: base + offset + b, insert: insert.slice(a, end) },
+        annotations, userEvent: 'input.type',
       });
     }
 
@@ -189,7 +220,7 @@ class TableWidget extends WidgetType {
         const row = rows[r];
         while (row.length <= c) row.push('');
         row[c] = encodeCell(input.value).replace(/^[ \t]+|[ \t]+$/g, '');
-        commit(tableText({ rows, width, align }), first ? 'before' : undefined, true);
+        commit(normalized ? tableRow(row, width) : tableText(data), first ? 'before' : undefined, r);
         first = false;
         view.requestMeasure();
       };
@@ -272,9 +303,18 @@ class TableWidget extends WidgetType {
       range = undefined;
     }
 
-    function paint({ top, bottom, left, right }, selected) {
+    // Only touch cells entering or leaving the selection. The two rectangles
+    // may overlap, shrink or reverse when dragging past the initial cell.
+    function paint({ top, bottom, left, right }, selected, except) {
       for (let r = top; r <= bottom; r++) {
-        for (let c = left; c <= right; c++) grid[r][c].classList.toggle('live-range', selected);
+        const overlap = except && r >= except.top && r <= except.bottom;
+        for (let c = left; c <= right; c++) {
+          if (overlap && c >= except.left && c <= except.right) {
+            c = except.right;
+            continue;
+          }
+          grid[r][c].classList.toggle('live-range', selected);
+        }
       }
     }
 
@@ -287,9 +327,9 @@ class TableWidget extends WidgetType {
         right: Math.max(first.bounds.right, last.bounds.right),
       }, spans);
       if (!range) scroll.focus({ preventScroll: true });
-      else paint(range, false);
+      else paint(range, false, bounds);
+      paint(bounds, true, range);
       range = { first, last, ...bounds };
-      paint(range, true);
     }
 
     function replaceRange(insert, r, c) {

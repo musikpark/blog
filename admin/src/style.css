@@ -147,7 +147,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #unpublish { border: 0; color: var(--color-danger); }
 #title, #description { display: block; width: 100%; border: none; border-radius: 0; padding: 18px 22px; }
 #title { font-weight: 700; font-size: 24px; }
-#description { padding-block: 4px 12px; line-height: 1.5; resize: vertical; }
+#description { padding-block: 2px 6px; line-height: 1.5; resize: vertical; }
 .toolbar, .footer { padding: 6px 12px; background: var(--color-surface-muted); border-block: 1px solid var(--color-border); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 3px; }
 .toolbar button { border: 0; background: none; min-width: 32px; justify-content: center; padding: 6px 8px; font-weight: 550; }

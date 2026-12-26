@@ -59,7 +59,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     <div class="workspace">
       <section class="paper" aria-label="글 작성">
         <input id="title" aria-label="제목" placeholder="제목을 입력하세요" value={meta.title} maxlength="512" />
-        <textarea id="description" aria-label="설명" placeholder="글을 소개하는 짧은 설명" rows="2" maxlength="10000">{meta.description ?? ''}</textarea>
+        <textarea id="description" aria-label="설명" placeholder="글을 소개하는 짧은 설명" rows="1" maxlength="10000">{meta.description ?? ''}</textarea>
         <div class="toolbar" role="group" aria-label="본문 서식">
           {[
             ['heading', 'H2', '소제목'], ['bold', 'B', '굵게'], ['italic', 'I', '기울임'],

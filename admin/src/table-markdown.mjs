@@ -34,8 +34,12 @@ export function readTable(raw) {
   return { rows, align, width };
 }
 
+export function tableRow(row, width) {
+  return rowText(row.length === width ? row : row.concat(Array(width - row.length).fill('')));
+}
+
 export function tableText({ rows, align, width }, newline = '\n') {
-  const lines = rows.map(row => rowText(row.concat(Array(width - row.length).fill(''))));
+  const lines = rows.map(row => tableRow(row, width));
   lines.splice(1, 0, rowText(align.map(value =>
     value === 'center' ? ':---:' : value === 'right' ? '---:' : value === 'left' ? ':---' : '---')));
   return lines.join(newline);

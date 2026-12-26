@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Compartment, EditorState } from '@codemirror/state';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { liveTables, tableField } from '../src/live-tables.mjs';
-import { readTable, tableText, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, mergeCells, expandRange } from '../src/table-markdown.mjs';
+import { readTable, tableRow, tableText, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, mergeCells, expandRange } from '../src/table-markdown.mjs';
 import { cellInput } from '../src/render-images.mjs';
 import { lintBody } from '../src/lib/post-lint.mjs';
 
@@ -117,4 +117,12 @@ test('selection expands to entire spans and partial paste clears orphan markers'
   assert.equal(changed.rows[1][0], data.rows[1][0]);
   assert.deepEqual(changed.rows[2], ['', 'new']);
   assert.deepEqual(tableSpans(changed.rows), []);
+});
+
+test('single row edits match full serialization with short rows and escaped pipes', () => {
+  const data = readTable(raw + '\n| hi |\n|  |');
+  const lines = tableText(data).split('\n');
+  data.rows.forEach((row, i) => {
+    assert.equal(tableRow(row, data.width), lines[i ? i + 1 : 0]);
+  });
 });

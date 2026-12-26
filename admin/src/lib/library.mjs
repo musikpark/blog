@@ -235,8 +235,8 @@ async function validateChoices(group, ids) {
 export function serializePost(meta, body) {
   const { title, categories, mcategories, description, image, pubDate, updDate, ...extra } = meta;
   const ordered = {
-    title, categories: orderedCategories(categories), mcategories: orderedCategories(mcategories, true),
-    description, image, pubDate, updDate, ...extra,
+    title: title?.trim(), categories: orderedCategories(categories), mcategories: orderedCategories(mcategories, true),
+    description: description?.trim(), image, pubDate, updDate, ...extra,
   };
   return '---\n' + stringify(ordered, { lineWidth: 0 }) + '---\n' + body;
 }

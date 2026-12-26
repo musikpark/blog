@@ -64,3 +64,14 @@ test('sort slugs without mutating selections or changing the primary gallery', (
   assert.deepEqual(meta.categories, ['z', 'd', 'a', 'b']);
   assert.equal(meta.mcategories[0], 'web');
 });
+
+test('draft and publication metadata trim only the outer edges of title and description', () => {
+  const meta = { title: '　 제목  유지 \t', description: '\n 한  줄\n  두 번째 줄  \n', memo: ' 메모 ' };
+  const { meta: saved, body } = splitDocument(serializePost(meta, '  본문  '));
+  assert.equal(saved.title, '제목  유지');
+  assert.equal(saved.description, '한  줄\n  두 번째 줄');
+  assert.equal(saved.memo, meta.memo);
+  assert.equal(body, '  본문  ');
+  assert.equal(splitDocument(serializePost({ description: ' \t' }, '')).meta.description, '');
+  assert.equal(splitDocument(serializePost({ title: ' 글 ' }, '')).meta.description, undefined);
+});
