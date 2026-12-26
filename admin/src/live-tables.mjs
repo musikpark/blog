@@ -1,3 +1,4 @@
+import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
 import { tableSpans } from '../../src/lib/table-spans.mjs';
 import { Annotation, StateField } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
@@ -216,14 +217,15 @@ class TableWidget extends WidgetType {
       cell.style.minWidth = cell.offsetWidth + 'px';
       cell.replaceChildren(input);
       let first = true;
-      input.oninput = () => {
+      function syncCell(separate) {
         const row = rows[r];
         while (row.length <= c) row.push('');
         row[c] = encodeCell(input.value).replace(/^[ \t]+|[ \t]+$/g, '');
-        commit(normalized ? tableRow(row, width) : tableText(data), first ? 'before' : undefined, r);
+        commit(normalized ? tableRow(row, width) : tableText(data), separate, r);
         first = false;
         view.requestMeasure();
       };
+      input.oninput = () => syncCell(first ? 'before' : undefined);
       input.onblur = () => {
         cell.style.removeProperty('min-width');
         renderCell(cell, rows[r][c] ?? '');
@@ -238,9 +240,34 @@ class TableWidget extends WidgetType {
       };
       let softBreak = false;
       input.onkeyup = () => { softBreak = false; };
+      input.onpaste = event => {
+        const url = pastedCellLink(event.clipboardData, input);
+        if (!url) return;
+        event.preventDefault();
+        event.stopPropagation();
+        formatCell(input, 'link', url);
+        syncCell('full');
+      };
       input.onkeydown = event => {
         softBreak = event.shiftKey;
         if (event.isComposing || event.keyCode === 229) return;
+        const name = formatShortcut(event);
+        if (name) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.repeat) return;
+          if (name === 'footnote') {
+            insertFootnote(view, ref => {
+              const pos = input.selectionEnd;
+              const row = rows[r];
+              while (row.length <= c) row.push('');
+              row[c] = encodeCell(input.value.slice(0, pos) + ref + input.value.slice(pos)).trim();
+              const from = start();
+              return { from, to: from + root.tableSource.length, insert: tableText(data) };
+            });
+          } else if (formatCell(input, name)) syncCell('full');
+          return;
+        }
         const key = event.key;
         if ((event.ctrlKey || event.metaKey) && /^(z|y)$/i.test(key)) {
           event.preventDefault();

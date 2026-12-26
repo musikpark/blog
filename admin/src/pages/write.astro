@@ -62,11 +62,11 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         <textarea id="description" aria-label="설명" placeholder="글을 소개하는 짧은 설명" rows="1" maxlength="10000">{meta.description ?? ''}</textarea>
         <div class="toolbar" role="group" aria-label="본문 서식">
           {[
-            ['heading', 'H2', '소제목'], ['bold', 'B', '굵게'], ['italic', 'I', '기울임'],
-            ['strike', 'S', '취소선'], ['quote', '❝', '인용문'], ['list', '☷', '목록'],
-            ['code', '< >', '인라인 코드'], ['link', '링크', '링크'], ['footnote', '각주', '각주'],
-          ].map(([id, text, name]) => (
-            <button type="button" data-format={id} title={id === 'list' ? '목록 · Shift+Enter 줄바꿈 · Tab / Shift+Tab 단계 변경 · Ctrl+↑ / ↓ 항목 이동' : name} aria-label={name}>{text}</button>
+            ['heading', 'H2', '소제목'], ['bold', 'B', '굵게', 'B'], ['italic', 'I', '기울임', 'I'],
+            ['strike', 'S', '취소선', 'Shift+X'], ['quote', '❝', '인용문'], ['list', '☷', '목록'],
+            ['code', '< >', '인라인 코드'], ['link', '링크', '링크', 'K'], ['footnote', '각주', '각주', 'Alt+F'],
+          ].map(([id, text, name, shortcut]) => (
+            <button type="button" data-format={id} aria-keyshortcuts={shortcut && 'Control+' + shortcut} title={shortcut ? name + ' (Ctrl+' + shortcut + ')' : id === 'list' ? '목록 · Shift+Enter 줄바꿈 · Tab / Shift+Tab 단계 변경 · Ctrl+↑ / ↓ 항목 이동' : name} aria-label={name}>{text}</button>
           ))}
           <button type="button" id="insert-table" title="2열 표 삽입">표</button>
           <button type="button" id="insert-images" title="이미지 선택 · 본문에 붙여넣기 또는 끌어놓기">

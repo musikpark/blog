@@ -1,8 +1,9 @@
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap } from './list-keys.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
@@ -95,6 +96,18 @@ const editor = new EditorView({
       markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
       imageMode.of(imageToggle.checked ? liveImages : []),
       tableMode.of(tableToggle.checked ? liveTables : []),
+      Prec.high(EditorView.domEventHandlers({
+        paste(event, view) {
+          return event.target === view.contentDOM && pasteBodyLink(view, event.clipboardData);
+        },
+        keydown(event, view) {
+          if (event.target !== view.contentDOM) return false;
+          const name = formatShortcut(event);
+          if (!name) return false;
+          if (!event.repeat) formatBody(view, name);
+          return true;
+        },
+      })),
       keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
@@ -167,27 +180,17 @@ for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group
 }
 
 const formats: Record<string, [string, string, string]> = {
-  heading: ['## ', '', '소제목'], bold: ['**', '**', '굵은 글씨'], italic: ['*', '*', '기울임'],
-  strike: ['~~', '~~', '취소선'], quote: ['> ', '', '인용문'], list: ['- ', '', '항목'],
-  code: ['`', '`', '코드'], link: ['[', '](https://)', '링크 이름'],
+  heading: ['## ', '', '소제목'],
+  quote: ['> ', '', '인용문'], list: ['- ', '', '항목'],
+  code: ['`', '`', '코드'],
 };
 for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) {
   button.onclick = () => {
     const key = button.dataset.format!;
     const { from, to } = editor.state.selection.main;
     const doc = editor.state.doc;
-    if (key === 'footnote') {
-      const raw = doc.toString();
-      let n = 1;
-      while (raw.includes('[^' + n + ']')) n++;
-      const ref = '[^' + n + ']';
-      const suffix = '\n\n' + ref + ': ';
-      const sample = '각주 내용';
-      const anchor = doc.length + ref.length + suffix.length;
-      editor.dispatch({
-        changes: [{ from: to, insert: ref }, { from: doc.length, insert: suffix + sample }],
-        selection: { anchor, head: anchor + sample.length }, scrollIntoView: true,
-      });
+    if (!formats[key]) {
+      formatBody(editor, key);
     } else {
       const [prefix, suffix, sample] = formats[key];
       const block = ['heading', 'quote', 'list'].includes(key);
