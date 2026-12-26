@@ -6,6 +6,7 @@ import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { smartTypography } from './smart-typography.mjs';
 import { liveImages } from './live-images.mjs';
 import { setupMedia } from './media-editor';
+import { orderedCategories } from './post-categories.mjs';
 import { setupThumbnail } from './post-thumbnail';
 
 const form = document.querySelector<HTMLFormElement>('#writer')!;
@@ -95,6 +96,13 @@ const editor = new EditorView({
   }),
 });
 delete container.dataset.body;
+const targetLine = Number(new URLSearchParams(location.search).get('line'));
+if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state.doc.lines) {
+  const { from } = editor.state.doc.line(targetLine);
+  editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+  editor.focus();
+  container.scrollIntoView({ block: 'center' });
+}
 const refreshAttachments = setupMedia(editor);
 document.addEventListener('pointerdown', event => {
   for (const source of container.querySelectorAll<HTMLDetailsElement>('.live-source[open]')) {
@@ -112,12 +120,12 @@ for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.
 for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group]')) {
   const key = select.dataset.group!;
   const tags = document.getElementById(key)!;
-  // Preserve the primary gallery and the order of all other selections.
-  const ids: string[] = JSON.parse(tags.dataset.selected!);
+  let ids: string[] = JSON.parse(tags.dataset.selected!);
   const names = new Map(Array.from(select.options, option => [option.value, option.text] as const));
   galleryNames.set(key, names);
-  selected.set(key, ids);
   function render() {
+    ids = orderedCategories(ids, key === 'mcategories');
+    selected.set(key, ids);
     tags.replaceChildren();
     for (const option of select.options) option.disabled = ids.includes(option.value);
     for (const id of ids) {

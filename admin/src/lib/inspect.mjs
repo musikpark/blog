@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
+import { releasesRoot } from '../../paths.mjs';
+import { join } from 'node:path';
+import { parseBody } from './post-lint.mjs';
 import { catalog } from './galleries.mjs';
 import { documents, imageFiles, dirs } from './inventory.mjs';
 import { liveSlugs } from './publish.mjs';
@@ -25,7 +28,86 @@ function mediaReferences(body, meta) {
   for (const match of clean.matchAll(/\bsrc\s*(?:=|:)\s*\{?\s*(["'])([^\n]*?)\1|!\[[^\]\n]*\]\(([^\s)]+)|\bfrom\s+["']([^"'\n]+)["']/g)) {
     remember(match[2] || match[3] || match[4]);
   }
-  return { clean, refs };
+  return refs;
+}
+
+// Only report literal characters. Keep intentional joiners in emoji and other scripts.
+const invisible = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00A0\u00AD\u061C\u200B\u200E\u200F\u202A-\u202F\u2060\u2066-\u2069\uFEFF]/gu;
+
+function inspectBody(tree, body, warn, link) {
+  const definitions = new Map();
+  for (const node of tree.children) {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+  }
+  let depth = 1; // The post title is the page h1.
+  const reported = new Set();
+  function visit(node) {
+    const { start, end } = node.position;
+    const line = start.line;
+    if (node.type === 'heading') {
+      if (node.depth > depth + 1) warn(line, '제목 단계 건너뛰기 · H' + depth + ' → H' + node.depth);
+      depth = node.depth;
+    } else if (node.type === 'text') {
+      const source = body.slice(start.offset, end.offset);
+      if (source.search(invisible) !== -1) {
+        for (const [i, text] of source.split('\n').entries()) {
+          for (const [char] of text.matchAll(invisible)) {
+            const code = 'U+' + char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+            const key = (line + i) + ':' + code;
+            if (reported.has(key)) continue;
+            reported.add(key);
+            warn(line + i, '보이지 않는 문자 · ' + code);
+          }
+        }
+      }
+    } else if (node.type === 'link') link(line, node.url);
+    else if (node.type === 'linkReference') link(line, definitions.get(node.identifier));
+    else if (node.type === 'wikiLink') link(line, node.data.hProperties.href);
+    else if (node.type === 'html') {
+      for (const match of node.value.matchAll(/<a\s+[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)) link(line, match[1]);
+    } else if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
+      if (['code', 'pre', 'script', 'style'].includes(node.name)) return;
+      if (node.name === 'a') {
+        const href = node.attributes.find(attr => attr.name === 'href')?.value;
+        if (typeof href === 'string') link(line, href);
+      }
+    }
+    for (const child of node.children ?? []) visit(child);
+  }
+  if (body.startsWith('\uFEFF')) {
+    warn(1, '보이지 않는 문자 · U+FEFF');
+    body = body.slice(1);
+  }
+  visit(tree);
+}
+
+function localPath(href, slug) {
+  if (!href || /^[?#]/.test(href)) return;
+  try {
+    const base = 'https://musik.gallery/posts/' + encodeURIComponent(slug || '_') + '/';
+    const url = new URL(href, base);
+    if (!['http:', 'https:'].includes(url.protocol) || !['musik.gallery', 'www.musik.gallery'].includes(url.hostname)) return;
+    const path = decodeURIComponent(url.pathname);
+    if (path === '/' || /[\\\0]|(?:^|\/)\.{1,2}(?:\/|$)/.test(path)) return;
+    return path;
+  } catch { /* Ignore malformed or dynamic paths. */ }
+}
+
+async function exists(path, posts, galleries) {
+  const match = /^\/(posts|g|m)\/([^/]+)\/?$/.exec(path);
+  if (match) {
+    const [, kind, id] = match;
+    return kind === 'posts' ? posts.has(id) : galleries.has((kind === 'g' ? 'gallery/' : 'minor-gallery/') + id);
+  }
+  if (!releasesRoot) return true;
+  const file = join(releasesRoot, 'html', path);
+  try {
+    const info = await lstat(file);
+    return info.isDirectory() ? (await lstat(join(file, 'index.html'))).isFile() : info.isFile();
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(error.code)) return false;
+    throw error;
+  }
 }
 
 export async function duplicateGroups() {
@@ -60,25 +142,38 @@ export async function inspect() {
   for await (const { label, url, error, meta, body } of documents()) {
     count++;
     if (error || !meta) { report(label, '', error || '문서 정보 없음'); continue; }
-    if (url.startsWith('/write/?post=')) posts.add(decodeURIComponent(url.split('=')[1]));
+    const slug = url.startsWith('/write/?post=') ? decodeURIComponent(url.split('=')[1]) : meta._draft?.slug;
+    if (slug && url.startsWith('/write/?post=')) posts.add(slug);
     if (!meta.categories?.length) report(label, url, '일반 갤러리 미지정');
     for (const [kind, list] of [['gallery', meta.categories], ['minor-gallery', meta.mcategories]]) {
       if (list == null) continue;
       if (!Array.isArray(list)) { report(label, url, kind + ' 목록 형식 확인'); continue; }
       for (const id of list) if (!ids.has(kind + '/' + id)) report(label, url, '없는 갤러리 · ' + kind + '/' + id);
     }
-    const { clean, refs } = mediaReferences(body, meta);
-    for (const key of refs) {
+    for (const key of mediaReferences(body, meta)) {
       if (!files.has(key)) report(label, url, '없는 이미지 · ' + key);
     }
-    for (const match of clean.matchAll(/(?:\]\(\s*|\bhref\s*=\s*["'])(?:https:\/\/(?:www\.)?musik\.gallery)?\/(g|m|posts)\/([a-z0-9-]+)(?=[/?#)"'\s]|$)/gi)) {
-      links.push({ label, url, prefix: match[1], id: match[2] });
+    const warn = (line, message) => {
+      const target = url.startsWith('/write/') ? url + '&line=' + line : url;
+      report(label, target, '본문 ' + line + '행 · ' + message);
+    };
+    let tree;
+    try {
+      tree = parseBody(body, label);
+    } catch (error) {
+      // A half-written component in a draft must not interrupt the remaining checks.
+      report(label, url, '본문 검사 생략 · ' + error.message);
+      continue;
     }
+    inspectBody(tree, body, warn, (line, href) => {
+      const path = localPath(href, slug);
+      if (path) links.push({ path, line, warn });
+    });
   }
-  for (const { label, url, prefix, id } of links) {
-    if (prefix === 'posts' ? !(live ?? posts).has(id) : !ids.has((prefix === 'g' ? 'gallery/' : 'minor-gallery/') + id)) {
-      report(label, url, '내부 링크 확인 · /' + prefix + '/' + id + '/');
-    }
+  const checked = new Map();
+  for (const { path, line, warn } of links) {
+    if (!checked.has(path)) checked.set(path, await exists(path, live ?? posts, ids));
+    if (!checked.get(path)) warn(line, '내부 링크 확인 · ' + path);
   }
   for (const slug of live ?? []) if (!posts.has(slug)) report(slug, '', '발행된 글의 원본 없음');
   return { imageCount: files.size, issues, count };

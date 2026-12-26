@@ -6,9 +6,9 @@ import {
 import { chmod, cp, mkdir, readdir, readlink, rm, writeFile, stat, readFile } from 'node:fs/promises';
 import { join, resolve, relative } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { stringify } from 'yaml';
+import { lintBody } from './post-lint.mjs';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
-import { draftPath, DraftError, openDraft, originals, postVersion, splitDocument } from './library.mjs';
+import { draftPath, DraftError, openDraft, originals, postVersion, serializePost, splitDocument } from './library.mjs';
 import { copyUploads, publishImages } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
@@ -227,7 +227,7 @@ async function release(request, build) {
       if (!original || !request.keepUpdatedDate) {
         draft.meta[original ? 'updDate' : 'pubDate'] = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
       }
-      source = '---\n' + stringify(draft.meta, { lineWidth: 0 }) + '---\n' + prepared.body;
+      source = serializePost(draft.meta, lintBody(prepared.body, path));
       await writeFile(staged(path), source);
     }
     await build(work);

@@ -82,6 +82,27 @@ test('gallery editing, reference guards and media inspection', async t => {
     assert.ok(issues.some(issue => issue.message.includes('/g/gone/')));
     await rm(doc);
   }
+  const article = join(content, 'post/valid.mdx');
+  const example = '---\ntitle: 검사\ncategories: [2d]\n---\n';
+  await writeFile(article, example + [
+    '### 첫 제목', '', '## 정상', '', '#### 건너뜀', '',
+    '문장\u200B사이\u200B', '둘째\u00A0줄 👩‍💻', '',
+    '[[valid]] [[missing|글]] [갤러리](/g/2d/) [마이너](/m/new-one/)', '',
+    '[상대](../missing-two/?test#section) [외부](https://example.org/g/bad/)', '',
+    '<a href="https://www.musik.gallery/m/absent/">링크</a>', '',
+    '[참조][id]', '', '[id]: /posts/missing-three/', '',
+    '```md', '###### 무시', '[코드](/g/no/) \u200B', '```', '',
+    '`[[no]] \u200B` <code>공백\u200B</code>',
+  ].join('\n'));
+  const warnings = (await inspect()).issues.filter(issue => issue.label.endsWith('valid.mdx'));
+  assert.equal(warnings.length, 8, JSON.stringify(warnings));
+  for (const [line, text] of [[1, 'H1 → H3'], [5, 'H2 → H4'], [7, 'U+200B'], [8, 'U+00A0'],
+    [10, '/posts/missing/'], [12, '/posts/missing-two/'], [14, '/m/absent/'], [16, '/posts/missing-three/']]) {
+    assert.ok(warnings.some(issue => issue.url === '/write/?post=valid&line=' + line && issue.message.includes(text)), text);
+  }
+  await writeFile(article, example + '<Img src="');
+  assert.ok((await inspect()).issues.some(issue => issue.message.includes('본문 검사 생략')));
+  await rm(article);
   await run(del);
   await run(delGroup);
   assert.equal((await catalog()).groups.length, 1);

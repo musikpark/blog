@@ -5,6 +5,7 @@ import { join, relative, sep } from 'node:path';
 import { isMap, isScalar, parse, parseDocument, stringify } from 'yaml';
 import { isDeepStrictEqual } from 'node:util';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
+import { orderedCategories } from '../post-categories.mjs';
 import { uploadName } from '../image-options.mjs';
 import { contentRoot, draftsRoot, trashRoot } from '../../paths.mjs';
 
@@ -231,6 +232,15 @@ async function validateChoices(group, ids) {
   if (ids.some(id => !available.has(id))) throw new DraftError('선택한 갤러리를 찾을 수 없습니다.');
 }
 
+export function serializePost(meta, body) {
+  const { title, categories, mcategories, description, image, pubDate, updDate, ...extra } = meta;
+  const ordered = {
+    title, categories: orderedCategories(categories), mcategories: orderedCategories(mcategories, true),
+    description, image, pubDate, updDate, ...extra,
+  };
+  return '---\n' + stringify(ordered, { lineWidth: 0 }) + '---\n' + body;
+}
+
 export async function saveDraft(input) {
   const checkedVersion = galleryVersion;
   const { id, revision, original, slug, title, description, body, categories, mcategories } = input;
@@ -286,7 +296,7 @@ export async function saveDraft(input) {
     if (input.memo.trim()) meta.memo = input.memo.trim();
     else delete meta.memo;
   }
-  const text = '---\n' + stringify(meta, { lineWidth: 0 }) + '---\n' + body;
+  const text = serializePost(meta, body);
   mkdirSync(draftsRoot, { recursive: true, mode: 0o700 });
   writeDocument(path, text);
   return { revision: hash(text), savedAt };

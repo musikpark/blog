@@ -97,11 +97,12 @@ async function publicationTests() {
   test('publishing switches releases, removes only the published draft and preserves metadata on update', async () => {
     const bytes = await sharp({ create: { width: 8, height: 6, channels: 3, background: 'red' } }).png().toBuffer();
     const image = await storeImage(bytes);
-    const post = await draft({ memo: '새 글 메모', image });
+    const post = await draft({ memo: '새 글 메모', image, body: '  글   내용   ' });
     await assert.rejects(publish(post.id, post.revision, async () => { throw new Error('build failed'); }), /build failed/);
     assert.deepEqual(await readFile(join(root, 'data', image)), bytes);
     assert.equal(openDraft(post.id).meta.image, image);
     const name = image.slice(8);
+    assert.equal(openDraft(post.id).body, '  글   내용   ');
     await publish(post.id, post.revision, async dir => {
       assert.deepEqual(await readFile(join(dir, 'src/assets/imgs', name)), bytes);
       await build(dir);
@@ -117,7 +118,8 @@ async function publicationTests() {
     assert.ok(!('_draft' in saved.meta));
     assert.equal(saved.meta.memo, '새 글 메모');
     assert.equal(saved.meta.image, name);
-    assert.equal(saved.body, '글');
+    assert.equal(saved.body, '글 내용');
+    assert.deepEqual(Object.keys(saved.meta), ['title', 'categories', 'mcategories', 'description', 'image', 'pubDate', 'memo']);
     const edit = await draft({ ...await openPost('first'), title: '수정됨' });
     saveMemo({ original: 'first', originalHash: edit.originalHash, memo: '최신 메모', previous: '' }, file);
     await publish(edit.id, edit.revision, build);
@@ -127,6 +129,7 @@ async function publicationTests() {
     assert.equal(updated.meta.pubDate, '2026-12-13T12:00:00');
     assert.equal(updated.meta.image, './a.jpg');
     assert.ok(updated.meta.updDate);
+    assert.deepEqual(Object.keys(updated.meta), ['title', 'categories', 'mcategories', 'description', 'image', 'pubDate', 'updDate', 'memo']);
     assert.equal(await readlink(join(releases, 'html')), 'blue');
   });
 
