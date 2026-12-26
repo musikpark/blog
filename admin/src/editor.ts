@@ -5,7 +5,7 @@ import type { ViewUpdate } from '@codemirror/view';
 import { updateWiki, wikiKey } from './wiki-completion.mjs';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
@@ -34,6 +34,8 @@ let timer: number;
 let generation = 0;
 let clean = 0;
 let saving: Promise<void> | undefined;
+let manualQueued = false;
+let needsFormat = !!(form.dataset.revision || form.dataset.original);
 let publishing = false;
 let uploadingCover = false;
 
@@ -46,7 +48,7 @@ function updateButtons() {
   const pendingContent = contentVersion !== savedContent;
   const memoOnly = !pendingContent && !!(form.dataset.original || form.dataset.revision);
   saveButton.textContent = memoOnly && generation !== clean ? '메모 저장' : '초안 저장';
-  saveButton.disabled = !!saving || generation === clean;
+  saveButton.disabled = !!saving || (generation === clean && !needsFormat);
   if (unpublishButton) {
     unpublishButton.hidden = pendingContent || !!form.dataset.revision;
     unpublishButton.disabled = uploadingCover || !!saving || generation !== clean;
@@ -127,7 +129,10 @@ const editor = new EditorView({
         if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateWiki(update.view);
         if (update.docChanged) {
           count.textContent = update.state.doc.length.toLocaleString('ko-KR') + '자';
-          changed();
+          if (!update.transactions.some(tr => tr.isUserEvent('input.formatSave'))) {
+            needsFormat = true;
+            changed();
+          }
         }
       }),
     ],
@@ -226,15 +231,21 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
   };
 }
 
-function save() {
+function save(manual = false): Promise<void> | undefined {
   // A publish confirmation can arrive while the autosave timer's request is in flight.
-  if (saving || generation === clean) return saving;
+  if (saving) {
+    if (manual) manualQueued = true;
+    return saving;
+  }
+  if (generation === clean && !(manual && needsFormat)) return;
   clearTimeout(timer);
   const version = generation;
-  saving = saveVersion(version).finally(() => {
+  saving = saveVersion(version, manual).finally(() => {
     saving = undefined;
     updateButtons();
-    if (generation !== version) void save();
+    const queued = manualQueued;
+    manualQueued = false;
+    if (generation !== version || queued) void save(queued);
   });
   updateButtons();
   return saving;
@@ -258,24 +269,27 @@ async function saveMemo(text: string) {
   savedMemo = data.memo;
 }
 
-async function saveVersion(version: number) {
+async function saveVersion(version: number, manual: boolean) {
   status.textContent = '저장 중…';
   error.hidden = true;
   try {
     const content = contentVersion;
     const text = memo.value.trim();
     const existing = !!form.dataset.original;
-    if (savedContent === content && (existing || form.dataset.revision)) {
+    const check = manual && version === clean;
+    if (!check && savedContent === content && (existing || form.dataset.revision)) {
       if (text !== savedMemo) await saveMemo(text);
       clean = version;
       status.textContent = '메모 저장됨';
       return;
     }
-    const body = editor.state.doc.toString();
+    const doc = editor.state.doc;
+    const body = doc.toString();
     const response = await fetch('/api/drafts/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ...form.dataset, title: value('title'), description: value('description'),
+        ...form.dataset, format: manual ? (check ? 'check' : 'save') : undefined,
+        title: value('title'), description: value('description'),
         slug: value('slug').trim(), body, image: getThumbnail(), memo: existing ? undefined : text,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
@@ -285,12 +299,26 @@ async function saveVersion(version: number) {
     }
     if (response.status === 413) throw new Error('저장할 내용이 너무 큽니다. 글의 길이를 확인하세요.');
     const data = await response.json();
+    if (response.ok && check && (data.unchanged || data.skipped)) {
+      if (editor.state.doc === doc) needsFormat = false;
+      status.textContent = data.skipped ? '정리 생략 · 원문 유지' : '변경 사항 없음';
+      return;
+    }
     if (!response.ok || typeof data?.revision !== 'string' || !data.revision) {
       throw new Error(data?.error || '저장 결과를 확인하지 못했습니다. 새 탭에서 초안을 확인하세요.');
     }
     form.dataset.revision = data.revision;
     savedContent = content;
-    if (contentVersion === content) refreshAttachments(body);
+    // Only apply offsets to the very document sent. Typing during a request wins.
+    const formatted = manual && editor.state.doc === doc && !editor.composing;
+    if (formatted) {
+      needsFormat = false;
+      if (data.edits?.length) {
+        editor.dispatch({ changes: data.edits, userEvent: 'input.formatSave',
+          annotations: isolateHistory.of('full') });
+      }
+    }
+    if (contentVersion === content) refreshAttachments(editor.state.doc.toString());
     if (!location.search.startsWith('?draft=')) {
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
       document.querySelector('h1')!.textContent = '초안 편집';
@@ -299,7 +327,8 @@ async function saveVersion(version: number) {
     if (!existing) savedMemo = text;
     else if (text !== savedMemo) await saveMemo(text);
     clean = version;
-    status.textContent = '저장됨';
+    status.textContent = data.skipped ? '원문 저장됨 · 정리 생략'
+      : formatted && data.edits?.length ? '정리 후 저장됨' : '저장됨';
   } catch (reason) {
     error.textContent = reason instanceof Error && !(reason instanceof SyntaxError || reason instanceof TypeError)
       ? reason.message : '저장 결과를 확인하지 못했습니다. 연결과 로그인 상태를 확인한 뒤 다시 저장하세요.';
@@ -308,7 +337,8 @@ async function saveVersion(version: number) {
   }
 }
 
-form.onsubmit = event => { event.preventDefault(); void save(); };
+form.onsubmit = event => { event.preventDefault(); void save(true); };
+updateButtons();
 
 if (publishButton) {
   const dialog = document.querySelector<HTMLDialogElement>('#publish-dialog')!;
@@ -451,7 +481,7 @@ preview.onclose = () => {
 window.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    void save();
+    if (!event.repeat && !event.isComposing && !publishing) void save(true);
   }
 });
 window.addEventListener('beforeunload', event => {

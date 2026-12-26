@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lintBody } from '../src/lib/post-lint.mjs';
+import { lintBody, lintChanges, applyChanges, parseBody } from '../src/lib/post-lint.mjs';
 import { serializePost, splitDocument } from '../src/lib/library.mjs';
 
 test('front matter uses a stable order, retains extra metadata and omits missing fields', () => {
@@ -19,7 +19,7 @@ test('publishing cleans prose without rewriting markdown, line breaks or literal
     ['첫 줄\\\n  다음   줄', '첫 줄\\\n다음 줄'],
     ['  **두  칸**  뒤   `a  b`  끝  ', '**두 칸** 뒤 `a  b` 끝'],
     ['  [글  이름](<a  b> "몇  칸")  [[a  b|c  d]]  끝  ', '[글  이름](<a  b> "몇  칸") [[a  b|c  d]] 끝'],
-    ['-  첫  항목  \n   이어서  작성\n   -  다음  항목', '-  첫 항목  \n   이어서 작성\n   -  다음 항목'],
+    ['-  첫  항목  \n   이어서  작성\n   -  다음  항목', '- 첫 항목  \n  이어서 작성\n  - 다음 항목'],
     ['>  인용  문장\n>   이어서  작성', '>  인용 문장\n>   이어서 작성'],
     ['  설명  <kbd>  A  B  </kbd>   뒤  ', '설명 <kbd>  A  B  </kbd> 뒤'],
     ['  <Img\n    src="imgs/a  b.avif"\n    caption="두  칸"\n  />\n\n  본문   끝  ',
@@ -74,4 +74,59 @@ test('draft and publication metadata trim only the outer edges of title and desc
   assert.equal(body, '  본문  ');
   assert.equal(splitDocument(serializePost({ description: ' \t' }, '')).meta.description, '');
   assert.equal(splitDocument(serializePost({ title: ' 글 ' }, '')).meta.description, undefined);
+});
+
+test('marker spacing preserves list structure, task checkboxes and literal content', () => {
+  const shape = node => [node.type, node.checked, node.type === 'code' ? node.value : null, node.children?.filter(child => child.type !== 'text' || child.value.trim()).map(shape)];
+  for (const [source, expected] of [
+    ['3.  내용', '3. 내용'],
+    ['3.  내용\n   \n   문단  둘', '3. 내용\n\n문단 둘'],
+    ['-   첫째\n  +   둘째', '-   첫째\n  + 둘째'],
+    ['-   첫째\n  > 인용문', '-   첫째\n  > 인용문'],
+    ['-   첫째\n  ---', '-   첫째\n  ---'],
+    ['-  [x] \n   내용  정리', '- [x] \n  내용 정리'],
+    ['-   a\n    -   b\n      + c', '- a\n  -   b\n    + c'],
+    ['10)   **항목**  뒤  ', '10) **항목** 뒤'],
+    ['+   a\n    -   b\n        2.  c', '+ a\n  - b\n    2. c'],
+    ['-   [x]   완료  항목\n-  [ ]  **할  일**', '- [x] 완료 항목\n- [ ] **할 일**'],
+    ['> -  항목\n>    하위  내용', '> - 항목\n>   하위 내용'],
+    ['-  a\n    \n   -  b', '- a\n\n  - b'],
+    ['-   a\n  -  b', '-   a\n  - b'],
+    ['-  첫째\r\n   -   둘째\r\n       다음', '- 첫째\r\n  - 둘째\r\n    다음'],
+    ['1.  ~~~js\n    let  x = 2;\n    ~~~', '1. ~~~js\n   let  x = 2;\n   ~~~'],
+    ['*  `a  b`  [[글|별  칭]]', '* `a  b` [[글|별  칭]]'],
+    ['-  -  자식\n      연속', '- - 자식\n    연속'],
+    ['##   이름  **두  칸**  ###  ', '## 이름 **두 칸** ###'],
+    ['<Fold title="제목  유지">\n\n3.   본문  정리\n\n</Fold>', '<Fold title="제목  유지">\n\n3. 본문 정리\n\n</Fold>'],
+    ['3.  문단    \n    이어지는  줄', '3. 문단  \n   이어지는 줄'],
+  ]) {
+    const changes = lintChanges(source, 'post.mdx');
+    const result = applyChanges(source, changes);
+    assert.equal(result, expected, source);
+    assert.equal(lintBody(result, 'post.mdx'), result);
+    assert.deepEqual(shape(parseBody(result, 'post.mdx')), shape(parseBody(source, 'post.mdx')));
+  }
+  const literal = '1.     code  block\n       keep  spacing';
+  assert.equal(lintBody(literal, 'post.md'), literal);
+});
+
+test('blank lines in fenced code retain only their literal indentation when a list moves', () => {
+  for (const [prefix, indent] of [['-   ', '  '], ['3.  ', '   '], ['-   -  ', '    ']]) {
+    const before = ' '.repeat(prefix.length);
+    for (const spaces of ['', ' ', before.slice(1), before, before + '   ']) {
+      const code = (marker, padding, blank) => [marker + '~~~', padding + 'a', blank, padding + 'b', padding + '~~~'].join('\n');
+      const original = code(prefix, before, spaces);
+      const cleaned = lintBody(original, 'post.mdx');
+      const value = s => {
+        let node = parseBody(s, 'post.mdx');
+        while (node.children) node = node.children[0];
+        assert.equal(node.type, 'code');
+        return node.value;
+      };
+      assert.equal(value(cleaned), value(original), original);
+      assert.equal(cleaned, code(prefix.replace(/ +/g, ' '), indent,
+        spaces.slice(0, indent.length) + spaces.slice(before.length)));
+      assert.equal(lintBody(cleaned, 'post.mdx'), cleaned);
+    }
+  }
 });
