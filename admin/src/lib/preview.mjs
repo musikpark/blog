@@ -24,8 +24,8 @@ export function imagePath(src) {
 export async function imageFile(src) {
   const file = imagePath(src);
   if (!file) return;
-  const stat = await lstat(file).catch(() => null);
-  if (stat?.isFile()) return file;
+  const stat = await lstat(file, { bigint: true }).catch(() => null);
+  if (stat?.isFile()) return { file, stat };
 }
 
 const imageUrl = src => '/api/preview-image/?src=' + encodeURIComponent(src);
@@ -97,9 +97,9 @@ export async function previewText(text) {
 async function resolveImage(props, cache) {
   const { src } = props;
   if (!cache.has(src)) {
-    const file = await imageFile(src);
-    if (!file) return;
-    const info = await sharp(file).metadata().catch(() => null);
+    const image = await imageFile(src);
+    if (!image) return;
+    const info = await sharp(image.file).metadata().catch(() => null);
     if (!info) return;
     const { width, height } = info.autoOrient ?? info;
     cache.set(src, { src: imageUrl(src), width, height, format: info.format });

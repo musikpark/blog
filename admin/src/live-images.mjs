@@ -36,45 +36,77 @@ class ImageWidget extends WidgetType {
   }
 }
 
-// Recheck fence boundaries after edits, but reuse unchanged parsed blocks and widgets.
-// Positions are kept outside the widget so typing above an image never reloads it.
-function indexImages(doc, previous = [], changes) {
+// Index complete image blocks once. Keep the raw text so a structural edit
+// elsewhere can reuse both the parsed props and the existing widget.
+function indexImages(doc, previous = Decoration.none) {
   const text = doc.toString();
-  const known = new Map(previous.map(b => [changes.mapPos(b.from, 1), b.widget]));
-  const blocks = [];
+  const ranges = [];
+  let incomplete = false;
+  const old = previous.iter();
   for (const from of mediaStarts(text)) {
     if (!text.startsWith('<Img', from)) continue;
-    let widget = known.get(from);
-    if (!widget || !text.startsWith(widget.raw, from) ||
-        doc.lineAt(from + widget.raw.length).to !== from + widget.raw.length) {
-      const block = readBlock(text, from);
-      if (!block) continue;
-      widget = new ImageWidget(text.slice(from, doc.lineAt(block.to).to), block);
+    const start = doc.lineAt(from).from;
+    while (old.value && old.from < start) old.next();
+    if (old.value && old.from === start && old.to === doc.lineAt(old.to).to &&
+        old.to - from === old.value.widget.raw.length && text.startsWith(old.value.widget.raw, from)) {
+      ranges.push(old.value.range(start, old.to));
+      continue;
     }
-    blocks.push({ from, widget, start: doc.lineAt(from).from, end: from + widget.raw.length });
+    const block = readBlock(text, from);
+    if (!block) {
+      // A later edit on a continuation line can complete an unfinished tag.
+      incomplete = true;
+      continue;
+    }
+    const end = doc.lineAt(block.to).to;
+    const widget = new ImageWidget(text.slice(from, end), block);
+    ranges.push(Decoration.replace({ block: true, widget }).range(start, end));
   }
-  return blocks;
+  return { images: Decoration.set(ranges), incomplete };
 }
 
-function display(blocks, focused, selection, previous) {
-  const head = selection.main.head;
-  const active = focused ? blocks.find(b => head >= b.start && head <= b.end) : undefined;
-  if (previous && previous.blocks === blocks && previous.active === active && previous.focused === focused) return previous;
-  const ranges = [];
-  for (const b of blocks) {
-    if (b !== active) ranges.push(Decoration.replace({ block: true, widget: b.widget }).range(b.start, b.end));
-  }
-  return { blocks, active, focused, decorations: Decoration.set(ranges) };
+// Only the old and new lines touched by an edit can introduce or remove a
+// block start or a code fence. Include line joins, splits and multi-cursor edits.
+function hasMarker(doc, from, to) {
+  const start = doc.lineAt(from).from, end = doc.lineAt(to).to;
+  return /^[ \t]*(?:<Img|`{3}|~{3})/m.test(doc.sliceString(start, end));
+}
+
+function updateIndex(value, tr) {
+  let recheck = value.incomplete;
+  tr.changes.iterChangedRanges((from, to, newFrom, newTo) => {
+    if (recheck) return;
+    value.images.between(from, to, () => { recheck = true; return false; });
+    recheck ||= hasMarker(tr.startState.doc, from, to) || hasMarker(tr.newDoc, newFrom, newTo);
+  });
+  const images = value.images.map(tr.changes);
+  return recheck ? indexImages(tr.newDoc, images) : { images, incomplete: false };
+}
+
+function imageAt(images, pos) {
+  const it = images.iter(pos);
+  if (it.value && it.from <= pos && it.to >= pos) return it;
+}
+
+function display(index, focused, head, previous) {
+  const { images, incomplete } = index;
+  const active = focused ? imageAt(images, head)?.from : undefined;
+  if (previous && previous.images === images && previous.incomplete === incomplete &&
+      previous.active === active && previous.focused === focused) return previous;
+  const decorations = active === undefined ? images : images.update({
+    filterFrom: active, filterTo: active, filter: from => from !== active,
+  });
+  return { images, incomplete, focused, active, decorations };
 }
 
 const focus = StateEffect.define();
 export const imageField = StateField.define({
-  create: state => display(indexImages(state.doc), false, state.selection),
+  create: state => display(indexImages(state.doc), false, state.selection.main.head),
   update(value, tr) {
     const focused = tr.effects.find(e => e.is(focus))?.value ?? value.focused;
     if (!tr.docChanged && !tr.selection && focused === value.focused) return value;
-    const blocks = tr.docChanged ? indexImages(tr.newDoc, value.blocks, tr.changes) : value.blocks;
-    return display(blocks, focused, tr.newSelection, value);
+    const index = tr.docChanged ? updateIndex(value, tr) : value;
+    return display(index, focused, tr.newSelection.main.head, value);
   },
   provide: field => EditorView.decorations.from(field, value => value.decorations),
 });
@@ -87,8 +119,7 @@ function enterImage(view, down) {
   const { from: start, to: end } = state.doc.lineAt(cursor.head);
   const pos = down ? end + 1 : start - 1;
   if (pos < 0 || pos > state.doc.length) return false;
-  const { blocks, active } = state.field(imageField);
-  if (!blocks.some(b => b !== active && (down ? b.start : b.end) === pos)) return false;
+  if (!imageAt(state.field(imageField).decorations, pos)) return false;
   if (view.moveToLineBoundary(cursor, down).head !== (down ? end : start)) return false;
   view.dispatch({ selection: { anchor: pos }, scrollIntoView: true, userEvent: 'select' });
   return true;

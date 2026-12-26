@@ -31,7 +31,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (Number(length) > 2 * 1024 * 1024) return new Response(null, { status: 413 });
   }
   const response = await next();
-  response.headers.set('Cache-Control', 'no-store');
+  // Only authenticated preview images can be retained, with mandatory revalidation.
+  const preview = url.pathname === '/api/preview-image/' && !writing &&
+    (response.status === 200 || response.status === 304) && response.headers.has('ETag');
+  response.headers.set('Cache-Control', preview ? 'private, no-cache' : 'no-store');
   response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   response.headers.set('Referrer-Policy', 'same-origin');
   response.headers.set('Content-Security-Policy', url.pathname === '/preview/'
