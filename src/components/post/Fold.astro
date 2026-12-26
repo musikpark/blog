@@ -1,0 +1,8 @@
+---
+interface Props { title?: string; open?: boolean }
+const { title = '자세히 보기', open = false } = Astro.props;
+---
+<details class="post-fold" open={open}>
+  <summary>{title}</summary>
+  <slot />
+</details>

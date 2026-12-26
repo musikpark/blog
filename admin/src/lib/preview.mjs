@@ -36,6 +36,7 @@ const schema = {
   tagNames: [...defaultSchema.tagNames, 'mark'].filter(tag => tag !== 'source'),
   attributes: {
     ...defaultSchema.attributes,
+    details: ['open', ['className', 'post-fold']],
     blockquote: ['dataGreentext'],
     div: ['dataUnreferencedFootnote'],
   },
@@ -68,11 +69,19 @@ function parseHtml() {
         if (restore && meta.has(start)) node.data = { meta: meta.get(start) };
         if (!restore && node.data?.meta) meta.set(start, node.data.meta);
       }
+      if (restore && node.tagName === 'fold') {
+        const { title, open } = node.properties;
+        node.tagName = 'details';
+        node.properties = { className: ['post-fold'], open: open != null && open !== '{false}' };
+        node.children.unshift({ type: 'element', tagName: 'summary', properties: {},
+          children: [{ type: 'text', value: title ?? '자세히 보기' }] });
+      }
       for (const child of node.children ?? []) visit(child, restore);
     }
     visit(tree, false);
     const result = parse(tree, file);
-    if (meta.size) visit(result, true);
+    // Only map literal Fold markup. Never compile a draft or evaluate expressions.
+    visit(result, true);
     return result;
   };
 }
@@ -107,9 +116,25 @@ async function resolveImage(props, cache) {
   return { ...props, src: cache.get(src) };
 }
 
+// Markdown treats a standalone HTML tag and the following lines as a raw block.
+// Match MDX's block boundaries without changing literal examples in code fences.
+function separateFolds(body) {
+  if (!body.includes('<Fold')) return body;
+  let fence;
+  return body.replace(/^ {0,3}(?:(`{3,}|~{3,}).*|<\/?Fold(?:[ \t][^>\n]*)?>[ \t]*)$/gm,
+    (line, marker) => {
+      if (marker) {
+        if (!fence) fence = marker;
+        else if (marker.startsWith(fence) && line.trim() === marker) fence = undefined;
+      }
+      return marker || fence ? line : '\n' + line + '\n';
+    });
+}
+
 // One Markdown pass preserves footnotes, link definitions and heading IDs across media.
 // Only literal blocks parsed by the editor are handed to the real Astro components.
 export async function renderPreview(body) {
+  body = separateFolds(body);
   const token = randomUUID();
   const media = [];
   const cache = new Map();

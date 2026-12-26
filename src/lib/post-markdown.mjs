@@ -1,3 +1,4 @@
+import { slug as headingId } from 'github-slugger';
 import rehypeTableSpans from './table-spans.mjs';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkBreaks from 'remark-breaks';
@@ -6,6 +7,14 @@ import rehypePostLinks from './rehype-post-links.mjs';
 import remarkGreentext, { rehypeGreentextLines } from './remark-greentext.mjs';
 import rehypeCallouts from './rehype-callouts.mjs';
 import rehypeFootnotes, { remarkFootnotes } from './rehype-footnotes.ts';
+
+// Use the same fragment convention as Astro, including numeric duplicate suffixes.
+export function wikiHref(name) {
+  const i = name.indexOf('#');
+  const post = i < 0 ? name : name.slice(0, i).trim();
+  const hash = i < 0 ? '' : '#' + encodeURIComponent(headingId(name.slice(i + 1).trim()));
+  return (post ? '/posts/' + encodeURIComponent(post) + '/' : '') + hash;
+}
 
 export const imageMarkdown = {
   syntaxHighlight: /** @type {false} */ (false),
@@ -23,7 +32,7 @@ export const postMarkdown = {
       aliasDivider: '|',
       // GFM table aliases escape the divider: [[slug\|Alias]].
       pageResolver: (name) => [name.trim().replace(/\\$/, '')],
-      hrefTemplate: (slug) => `/posts/${encodeURIComponent(slug)}/`,
+      hrefTemplate: wikiHref,
     }],
     remarkFootnotes,
   ],

@@ -17,7 +17,7 @@ export default function remarkPublish() {
       file.fail('Web publishing does not support imports, exports or JavaScript expressions.', node);
     }
     if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
-      if (node.name && !/^(?:Img|ImgCollage|YouTube|[a-z][\w-]*)$/.test(node.name)) {
+      if (node.name && !/^(?:Img|ImgCollage|YouTube|Fold|[a-z][\w-]*)$/.test(node.name)) {
         file.fail('Unsupported component: ' + node.name, node);
       }
       for (const attr of node.attributes) {

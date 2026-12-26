@@ -1,3 +1,7 @@
+import { setupOutline, setupBacklinks } from './outline.mjs';
+import { writingTools, setupSearch, insertFold } from './writing-tools.mjs';
+import { searchPanelOpen } from '@codemirror/search';
+import type { ViewUpdate } from '@codemirror/view';
 import { updateWiki, wikiKey } from './wiki-completion.mjs';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
@@ -76,7 +80,7 @@ const imageKey = 'musik.liveImages';
 const imageMode = new Compartment();
 try { imageToggle.checked = localStorage.getItem(imageKey) !== 'off'; } catch {}
 imageToggle.onchange = () => {
-  editor.dispatch({ effects: imageMode.reconfigure(imageToggle.checked ? liveImages : []) });
+  editor.dispatch({ effects: imageMode.reconfigure(!searchPanelOpen(editor.state) && imageToggle.checked ? liveImages : []) });
   try { localStorage.setItem(imageKey, imageToggle.checked ? 'on' : 'off'); } catch {}
 };
 
@@ -84,11 +88,13 @@ const tableToggle = document.querySelector<HTMLInputElement>('#live-tables')!;
 const tableMode = new Compartment();
 try { tableToggle.checked = localStorage.getItem('musik.liveTables') !== 'off'; } catch {}
 tableToggle.onchange = () => {
-  editor.dispatch({ effects: tableMode.reconfigure(tableToggle.checked ? liveTables : []) });
+  editor.dispatch({ effects: tableMode.reconfigure(!searchPanelOpen(editor.state) && tableToggle.checked ? liveTables : []) });
   try { localStorage.setItem('musik.liveTables', tableToggle.checked ? 'on' : 'off'); } catch {}
 };
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
+let updateOutline: (update: ViewUpdate) => void;
+let updateSearch: (update: ViewUpdate) => void;
 const editor = new EditorView({
   parent: container,
   state: EditorState.create({
@@ -111,11 +117,14 @@ const editor = new EditorView({
         },
       })),
       keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
+      writingTools(() => typography.checked),
       smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {
-        if (update.docChanged || update.selectionSet) updateWiki(update.view);
+        updateSearch?.(update);
+        updateOutline?.(update);
+        if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateWiki(update.view);
         if (update.docChanged) {
           count.textContent = update.state.doc.length.toLocaleString('ko-KR') + '자';
           changed();
@@ -125,6 +134,13 @@ const editor = new EditorView({
   }),
 });
 delete container.dataset.body;
+updateOutline = setupOutline(editor);
+setupBacklinks();
+updateSearch = setupSearch(editor, (open: boolean) => [
+  imageMode.reconfigure(!open && imageToggle.checked ? liveImages : []),
+  tableMode.reconfigure(!open && tableToggle.checked ? liveTables : []),
+]);
+document.getElementById('insert-fold')!.onclick = () => insertFold(editor);
 const targetLine = Number(new URLSearchParams(location.search).get('line'));
 if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state.doc.lines) {
   const { from } = editor.state.doc.line(targetLine);

@@ -1,3 +1,4 @@
+import { documentHeadings } from './outline.mjs';
 import { inMarkdownTable, wikiInBody } from './inline-format.mjs';
 import { isolateHistory } from '@codemirror/commands';
 import { markdownLanguage } from '@codemirror/lang-markdown';
@@ -80,6 +81,34 @@ function targetAt(view, input) {
   return { ...match, from: offset, to: start + match.to };
 }
 
+const remote = new Map();
+async function suggestions(session) {
+  const { query } = session.target;
+  const separator = query.indexOf('#');
+  if (separator < 0) return loadIndex();
+  let post = query.slice(0, separator).trim();
+  session.filter = query.slice(separator + 1);
+  let headings;
+  if (!post || post === document.getElementById('writer').dataset.original) {
+    headings = documentHeadings(session.view.state);
+  } else {
+    const posts = await loadIndex();
+    if (!posts) return null;
+    const found = posts.find(p => p.slug === post) ?? searchLinks(posts, post)[0];
+    if (!found) return [];
+    post = found.slug;
+    if (!remote.has(post)) {
+      remote.set(post, fetch('/api/link-posts/?headings=' + encodeURIComponent(post))
+        .then(r => r.ok ? r.json() : Promise.reject())
+        .catch(() => { remote.delete(post); return null; }));
+    }
+    headings = await remote.get(post);
+  }
+  return headings && headings.filter(h => h.slug).map(h => ({
+    title: h.title, slug: post + '#' + h.slug, keys: [normalize(h.title), normalize(h.slug)],
+  }));
+}
+
 let active;
 function close() {
   if (!active) return;
@@ -130,9 +159,26 @@ function highlight(next) {
 
 export function wikiKey(event) {
   if (!active || active.owner !== event.target || event.isComposing || event.keyCode === 229 ||
-      event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return false;
+      event.altKey || event.metaKey || event.ctrlKey || (event.shiftKey && event.key !== '#')) return false;
   const { selected, results } = active;
   const count = results.length;
+  if (event.key === '#' && !active.target.query.includes('#') && count && active.target.query.trim()) {
+    // Use the highlighted post even when several titles match the same prefix.
+    const { target, view, input, sync } = active;
+    const prefix = results[selected].slug + '#';
+    const from = target.from + 2;
+    const to = input ? input.selectionEnd : view.state.selection.main.to;
+    close();
+    if (input) {
+      input.setRangeText(prefix, from, to, 'end');
+      sync('full');
+    } else {
+      view.dispatch({ changes: { from, to, insert: prefix }, selection: { anchor: from + prefix.length },
+        annotations: isolateHistory.of('full'), scrollIntoView: true });
+    }
+    event.preventDefault();
+    return true;
+  }
   if (event.key === 'Escape') close();
   else if (count && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
     highlight((selected + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
@@ -150,7 +196,7 @@ function render(session, posts) {
   if (!rect) return close();
   box.replaceChildren();
   owner.removeAttribute('aria-activedescendant');
-  session.results = posts ? searchLinks(posts, target.query) : [];
+  session.results = posts ? searchLinks(posts, session.filter ?? target.query) : [];
   if (!session.results.length) {
     box.textContent = posts ? '일치하는 게시글이 없습니다' : '게시글을 불러오지 못했습니다';
   }
@@ -196,6 +242,6 @@ export function updateWiki(view, input, sync) {
     window.addEventListener('scroll', onScroll, true);
     active = { box, owner, view, input, sync };
   }
-  const session = active = { ...active, target, results: [], selected: 0 };
-  loadIndex().then(posts => render(session, posts));
+  const session = active = { ...active, target, filter: undefined, results: [], selected: 0 };
+  suggestions(session).then(posts => render(session, posts));
 }

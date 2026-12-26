@@ -34,11 +34,12 @@ interface Props {
 const { post, galleryContexts } = Astro.props;
 const { Content, headings } = await render(post);
 
+import Fold from '../../components/post/Fold.astro';
 import Img from '../../components/post/Img.astro';
 import ImgCollage from '../../components/post/ImgCollage.astro';
 import YouTube from '../../components/post/YouTube.astro';
 ---
 
 <PostLayout post={post} galleryContexts={galleryContexts} headings={headings}>
-  <Content components={{ Img, ImgCollage, YouTube }} />
+  <Content components={{ Fold, Img, ImgCollage, YouTube }} />
 </PostLayout>

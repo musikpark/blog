@@ -1,3 +1,4 @@
+import { wrap } from './writing-tools.mjs';
 import { updateWiki, wikiKey } from './wiki-completion.mjs';
 import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
 import { tableSpans } from '../../src/lib/table-spans.mjs';
@@ -236,6 +237,18 @@ class TableWidget extends WidgetType {
       };
       // Some on-screen keyboards emit only a beforeinput event for Enter.
       input.onbeforeinput = event => {
+        if (event.inputType === 'insertText' && event.cancelable && !event.isComposing &&
+            input.selectionStart !== input.selectionEnd && event.data?.length === 1) {
+          const a = input.selectionStart, b = input.selectionEnd;
+          const text = wrap(input.value.slice(a, b), event.data, document.getElementById('smart-typography').checked);
+          if (text) {
+            event.preventDefault();
+            input.setRangeText(text, a, b, 'end');
+            input.setSelectionRange(a + 1, b + 1);
+            syncCell('full');
+            return;
+          }
+        }
         if (event.inputType === 'insertLineBreak' && event.cancelable && !event.isComposing && !softBreak) {
           event.preventDefault();
           add(bottom + 1, c);

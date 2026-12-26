@@ -1,0 +1,75 @@
+#editor-outline { display: none; }
+@media (min-width: 1460px) {
+  .workspace { position: relative; }
+  #editor-outline {
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    grid-column: 1;
+    grid-row: 1;
+    top: 18px;
+    width: 156px;
+    margin-left: -176px;
+    max-height: calc(100dvh - 36px);
+    overflow: auto;
+    border-left: 1px solid var(--color-border);
+  }
+  #editor-outline + .paper { grid-column: 1; grid-row: 1; min-width: 0; }
+  #editor-outline button {
+    flex: none;
+    display: block;
+    width: 100%;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-secondary);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 5px 8px;
+  }
+  #editor-outline button:first-child, #editor-outline button[aria-current] {
+    font-weight: 650;
+    color: var(--color-link);
+  }
+  #editor-outline button[data-skipped]::before {
+    content: '⚠';
+    margin-right: 5px;
+    color: var(--color-danger);
+  }
+  #editor-outline button:hover { background: var(--color-hover); }
+  #editor-outline button[aria-current] { box-shadow: inset 2px 0 var(--color-link); }
+  #editor-outline [data-drop=before] { border-top: 2px solid var(--color-link); }
+  #editor-outline [data-drop=after] { border-bottom: 2px solid var(--color-link); }
+}
+#backlinks summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+#backlinks div { font-size: 13px; color: var(--color-muted); }
+#backlinks a { display: block; margin-top: 7px; color: var(--color-link); overflow-wrap: anywhere; }
+#backlinks a:hover { text-decoration: underline; }
+#editor .cm-gutters { background: transparent; border: 0; color: var(--color-muted); }
+#editor .cm-foldGutter { width: 21px; font-size: 15px; }
+#editor .cm-foldGutter span { display: block; cursor: pointer; text-align: center; }
+#editor .cm-foldGutter span:hover { color: var(--color-link); }
+#editor .cm-content { padding-left: 2px; }
+#editor .cm-foldPlaceholder { background: var(--color-selected); border-color: var(--color-border); }
+#editor .cm-panels, #editor .cm-tooltip {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+#editor .note-tip { white-space: pre-wrap; max-width: min(420px, 75vw); padding: 9px 12px; overflow-wrap: anywhere; }
+#editor .cm-search { padding: 6px 24px 6px 7px; font: 13px/1.7 var(--font-body); }
+#editor .cm-search :is(button, input) { font: inherit; color: inherit; vertical-align: middle; }
+#editor .cm-search button { display: inline-block; }
+#editor .cm-search :is(.cm-button, .cm-textfield) {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  padding: 2px 6px;
+}
+#editor .cm-search button:hover { background: var(--color-hover); }
+#editor .cm-search .cm-textfield { width: min(13em, 42vw); }
+#editor .cm-search button[name=select] { display: none; }
+#editor .cm-searchMatch { background: color-mix(in srgb, var(--color-link) 18%, transparent); }
+#editor .cm-searchMatch-selected { outline: 2px solid var(--color-link); }
+#editor .cm-editor.searching { height: min(78dvh, 900px) !important; }

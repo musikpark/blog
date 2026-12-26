@@ -44,7 +44,7 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
 </dialog>
 
 <script>
-  function revealFootnotes(hash: string, scroll = false) {
+  function revealAnchor(hash: string, scroll = false) {
     if (!hash || hash === '#') return;
     let id: string;
     try {
@@ -53,10 +53,11 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
       return;
     }
     const target = document.getElementById(id);
-    const panel = target?.closest<HTMLDetailsElement>('.footnotes details');
-    if (!panel) return;
-    panel.open = true;
-    if (scroll) target!.scrollIntoView();
+    if (!target || !target.closest('details')) return;
+    for (let el = target.parentElement; el; el = el.parentElement) {
+      if (el instanceof HTMLDetailsElement) el.open = true;
+    }
+    if (scroll) target.scrollIntoView();
   }
 
   let footnoteOpener: HTMLAnchorElement | null = null;
@@ -110,7 +111,7 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
     }
     // Other same-page links inside a note should navigate normally after closing.
     if (link && dialog?.contains(link)) dialog.close();
-    if (link) revealFootnotes(link.hash);
+    if (link) revealAnchor(link.hash);
   });
   document.addEventListener('close', (event) => {
     if (!(event.target instanceof HTMLDialogElement) || event.target.id !== 'footnote-dialog') return;
@@ -119,10 +120,10 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
     footnoteOpener = null;
     backdropPointerDown = false;
   }, true);
-  const revealLinkedFootnote = () => revealFootnotes(window.location.hash, true);
-  revealLinkedFootnote();
-  window.addEventListener('hashchange', revealLinkedFootnote);
-  document.addEventListener('astro:page-load', revealLinkedFootnote);
+  const revealLinkedAnchor = () => revealAnchor(window.location.hash, true);
+  revealLinkedAnchor();
+  window.addEventListener('hashchange', revealLinkedAnchor);
+  document.addEventListener('astro:page-load', revealLinkedAnchor);
 </script>
 
 <style is:global>
@@ -369,6 +370,26 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
   }
 
   /* Use the plugin's structure and icons with the blog's typography. */
+  .post-content :global(details.post-fold) {
+    clear: both;
+    margin-block: 1em;
+    padding: 0.65em 1em;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+  }
+  .post-content :global(.post-fold > summary) {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-heading);
+  }
+  .post-content :global(.post-fold > summary::marker) { color: var(--color-link); }
+  .post-content :global(.post-fold[open] > summary) {
+    margin-bottom: 0.75em;
+    padding-bottom: 0.55em;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .post-content :global(.post-fold > :last-child) { margin-bottom: 0; }
+
   .post-content :global(.callout) {
     --rc-color-light: var(--color-link);
 
