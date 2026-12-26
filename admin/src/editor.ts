@@ -3,6 +3,7 @@ import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { listKeymap } from './list-keys.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
 import { insertTable, liveTables } from './live-tables.mjs';
@@ -94,7 +95,7 @@ const editor = new EditorView({
       markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
       imageMode.of(imageToggle.checked ? liveImages : []),
       tableMode.of(tableToggle.checked ? liveTables : []),
-      keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
