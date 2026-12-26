@@ -61,6 +61,7 @@ input::placeholder, textarea::placeholder, .cm-placeholder { color: var(--color-
 .primary:hover:not(:disabled) { background: var(--color-brand-strong); }
 button:disabled { cursor: default; opacity: 0.55; }
 .heading { margin: 40px 0 26px; }
+.heading:has(#publish-keep-date), .heading .tools:has(#publish-keep-date) { flex-wrap: wrap; row-gap: 6px; }
 h1, h2 { color: var(--color-heading); margin: 0; font-size: 25px; letter-spacing: -0.03em; }
 h2 { font-size: 18px; }
 .login { width: min(100%, 385px); margin: 12vh auto; border-top: 3px solid var(--color-accent-border); padding-top: 21px; }

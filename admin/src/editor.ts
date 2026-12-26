@@ -11,6 +11,7 @@ import { setupThumbnail } from './post-thumbnail';
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
 const publishButton = document.querySelector<HTMLButtonElement>('#publish');
+const keepDateButton = document.querySelector<HTMLButtonElement>('#publish-keep-date');
 const unpublishButton = document.querySelector<HTMLButtonElement>('#unpublish');
 const status = document.getElementById('status')!;
 const error = document.getElementById('error')!;
@@ -41,8 +42,10 @@ function updateButtons() {
     unpublishButton.disabled = uploadingCover || !!saving || generation !== clean;
   }
   if (publishButton) {
-    const unchanged = publishButton.dataset.live === 'yes' && !form.dataset.revision && !pendingContent;
-    publishButton.disabled = uploadingCover || !!saving || publishing || unchanged;
+    const busy = uploadingCover || !!saving || publishing;
+    const unchanged = !form.dataset.revision && !pendingContent;
+    publishButton.disabled = busy || (publishButton.dataset.live === 'yes' && unchanged);
+    if (keepDateButton) keepDateButton.disabled = busy || unchanged;
   }
 }
 
@@ -184,14 +187,13 @@ function save() {
   // A publish confirmation can arrive while the autosave timer's request is in flight.
   if (saving || generation === clean) return saving;
   clearTimeout(timer);
-  saveButton.disabled = true;
-  if (publishButton) publishButton.disabled = true;
   const version = generation;
   saving = saveVersion(version).finally(() => {
     saving = undefined;
     updateButtons();
     if (generation !== version) void save();
   });
+  updateButtons();
   return saving;
 }
 
@@ -274,14 +276,17 @@ if (publishButton) {
   const publishTitle = title.textContent;
   const description = state.textContent;
   const wasLive = publishButton.dataset.live === 'yes';
-  publishButton.disabled = wasLive && !form.dataset.revision;
-  let withdrawing = false;
-  function ask(withdraw: boolean) {
-    withdrawing = withdraw;
+  updateButtons();
+  type Action = 'publish' | 'keepDate' | 'withdraw';
+  let action: Action;
+  function ask(next: Action) {
+    action = next;
+    const withdraw = action === 'withdraw';
     const slug = withdraw ? form.dataset.original : value('slug').trim();
     document.getElementById('publish-name')!.textContent = withdraw ? unpublishButton!.dataset.title! : value('title');
     document.getElementById('publish-address')!.textContent = 'https://musik.gallery/posts/' + slug + '/';
-    title.textContent = withdraw ? '이 글의 발행을 취소할까요?' : publishTitle;
+    title.textContent = withdraw ? '이 글의 발행을 취소할까요?'
+      : action === 'keepDate' ? '수정일을 변경하지 않고 발행할까요?' : publishTitle;
     state.textContent = withdraw
       ? '블로그 목록과 본문이 사라지고 기존 주소로도 열 수 없습니다. 원본과 초안은 남아 있어 같은 주소로 다시 발행할 수 있습니다.'
       : description;
@@ -289,8 +294,10 @@ if (publishButton) {
     confirm.textContent = withdraw ? '발행 취소하기' : '발행하기';
     dialog.showModal();
   }
-  if (unpublishButton) unpublishButton.onclick = () => ask(true);
-  publishButton.onclick = () => {
+  if (unpublishButton) unpublishButton.onclick = () => ask('withdraw');
+  publishButton.onclick = () => requestPublish('publish');
+  if (keepDateButton) keepDateButton.onclick = () => requestPublish('keepDate');
+  function requestPublish(mode: 'publish' | 'keepDate') {
     const missing = !value('title').trim() ? '제목을 입력하세요.'
       : !value('slug').trim() ? '슬러그를 입력하세요.'
       : !selected.get('categories')?.length ? '일반 갤러리를 하나 이상 선택하세요.'
@@ -298,13 +305,15 @@ if (publishButton) {
     error.hidden = !missing;
     error.textContent = missing;
     if (missing) return;
-    ask(false);
-  };
+    ask(mode);
+  }
   dialog.oncancel = event => { if (publishing) event.preventDefault(); };
   cancel.onclick = () => dialog.close();
   confirm.onclick = async () => {
     if (publishing) return;
-    publishing = cancel.disabled = confirm.disabled = publishButton.disabled = true;
+    const withdrawing = action === 'withdraw';
+    publishing = cancel.disabled = confirm.disabled = true;
+    updateButtons();
     error.hidden = true;
     try {
       if (generation !== clean) {
@@ -321,7 +330,7 @@ if (publishButton) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(useOriginal
           ? { slug: original, originalHash, visible: !withdrawing }
-          : { id, revision, wasLive }),
+          : { id, revision, wasLive, keepUpdatedDate: action === 'keepDate' }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '발행하지 못했습니다.');

@@ -130,6 +130,32 @@ async function publicationTests() {
     assert.equal(await readlink(join(releases, 'html')), 'blue');
   });
 
+  test('keeping the update date preserves a missing or existing value for this edit only', async () => {
+    const initial = await openPost('second');
+    assert.ok(!Object.hasOwn(initial.meta, 'updDate'));
+    const correct = async post => {
+      const edit = await draft({ ...post, body: post.body + '\n교정' });
+      await publish(edit.id, edit.revision, build, { wasLive: true, keepUpdatedDate: true });
+      const saved = await openPost('second');
+      assert.equal(saved.meta.pubDate, initial.meta.pubDate);
+      assert.equal(saved.body, edit.body);
+      assert.ok(!Object.hasOwn(saved.meta, 'keepUpdatedDate'));
+      return saved;
+    };
+    const first = await correct(initial);
+    assert.ok(!Object.hasOwn(first.meta, 'updDate'));
+    const normal = await draft({ ...first, body: first.body + '\n추가' });
+    await publish(normal.id, normal.revision, build);
+    const path = join(content, 'post/second.mdx');
+    const updated = await openPost('second');
+    assert.ok(updated.meta.updDate);
+    // Use an older timestamp so a second update within the same second would be detected.
+    const date = '2025-01-02T03:04:05';
+    await writeFile(path, (await readFile(path, 'utf8')).replace('updDate: ' + updated.meta.updDate, 'updDate: ' + date));
+    const last = await correct(await openPost('second'));
+    assert.equal(last.meta.updDate, date);
+  });
+
   test('release only removes committed uploads that are unchanged and no longer shared', async () => {
     const bytes = await sharp({ create: { width: 12, height: 9, channels: 3, background: 'navy' } }).png().toBuffer();
     const names = ['본문 + 1.png', '초안 공유.png', '휴지통.png', '다시 첨부.png', '미발행.png', '무관.png'];
@@ -167,7 +193,7 @@ async function publicationTests() {
     });
     assert.deepEqual(await liveSlugs(), new Set(['second']));
     await assert.rejects(hide(build), { status: 409 });
-    await assert.rejects(publish(edit.id, edit.revision, build, true), { status: 409 });
+    await assert.rejects(publish(edit.id, edit.revision, build, { wasLive: true }), { status: 409 });
     await setPublished('second', secondHash, false, dir => build(dir, []));
     assert.equal((await liveSlugs()).size, 0);
     assert.deepEqual(await rebuildSite(dir => build(dir, [])), { postCount: 0 });

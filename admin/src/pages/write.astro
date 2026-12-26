@@ -47,6 +47,9 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         <button type="button" id="show-preview" aria-haspopup="dialog"
           data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
         <button class:list={{ primary: !releasesRoot }} type="submit" disabled>초안 저장</button>
+        {releasesRoot && doc?.original && <button type="button" id="publish-keep-date" aria-haspopup="dialog" disabled={!draft}>
+          수정일 유지
+        </button>}
         {releasesRoot && <button class="primary" type="button" id="publish" aria-haspopup="dialog" data-live={published ? 'yes' : 'no'} disabled={published && !draft}>
           {published ? '수정 발행' : '발행'}
         </button>}

@@ -142,8 +142,8 @@ function activate(draft, path, source, slot) {
   }
 }
 
-export function publish(id, revision, build = buildSite, wasLive = undefined) {
-  return release({ id, revision, wasLive }, build);
+export function publish(id, revision, build = buildSite, { wasLive, keepUpdatedDate = false } = {}) {
+  return release({ id, revision, wasLive, keepUpdatedDate }, build);
 }
 
 // A visibility change rebuilds from the saved original without rewriting it or touching drafts.
@@ -223,8 +223,10 @@ async function release(request, build) {
         throw new DraftError('섬네일 파일을 찾을 수 없습니다. ' + name);
       }
       // The collection expects unquoted wall-clock timestamps in Japan time.
-      const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
-      draft.meta[original ? 'updDate' : 'pubDate'] = now;
+      // Edits inherit the original timestamps when the draft is created.
+      if (!original || !request.keepUpdatedDate) {
+        draft.meta[original ? 'updDate' : 'pubDate'] = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
+      }
       source = '---\n' + stringify(draft.meta, { lineWidth: 0 }) + '---\n' + prepared.body;
       await writeFile(staged(path), source);
     }
