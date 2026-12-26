@@ -21,6 +21,19 @@ export function formatShortcut(event) {
   return (event.altKey ? alt : plain)[event.code];
 }
 
+// The visual table widget already escapes pipes on serialization. Raw
+// Markdown tables need the same protection for both shortcuts and completion.
+export function inMarkdownTable(state, from) {
+  for (let node = syntaxTree(state).resolveInner(from, 1); node; node = node.parent) {
+    if (node.name === 'Table') return true;
+  }
+  return false;
+}
+
+export function wikiInBody(state, from, insert) {
+  return insert.includes('|') && inMarkdownTable(state, from) ? insert.replace('|', '\\|') : insert;
+}
+
 function linkEdit(name, from, to, content, url) {
   if (name === 'wiki') {
     const insert = content ? '[[slug|' + content + ']]' : '[[slug]]';
@@ -144,8 +157,10 @@ export function formatBody(view, name, url = '') {
   if (state.readOnly || view.composing || state.selection.ranges.length !== 1) return;
   if (name === 'footnote') return insertFootnote(view);
   const { from, to } = state.selection.main;
-  const { anchor, head, insert, ...change } = inlineEdit(name, from, to, (a, b) =>
+  const edit = inlineEdit(name, from, to, (a, b) =>
     state.doc.sliceString(a, Math.min(b, state.doc.length)), url);
+  if (name === 'wiki') edit.insert = wikiInBody(state, edit.from, edit.insert);
+  const { anchor, head, insert, ...change } = edit;
   view.dispatch({
     changes: insert === undefined ? undefined : { ...change, insert },
     selection: { anchor, head }, scrollIntoView: true,

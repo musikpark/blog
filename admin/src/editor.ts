@@ -1,3 +1,4 @@
+import { updateWiki, wikiKey } from './wiki-completion.mjs';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -102,6 +103,7 @@ const editor = new EditorView({
         },
         keydown(event, view) {
           if (event.target !== view.contentDOM) return false;
+          if (wikiKey(event)) return true;
           const name = formatShortcut(event);
           if (!name) return false;
           if (!event.repeat) formatBody(view, name);
@@ -113,6 +115,7 @@ const editor = new EditorView({
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {
+        if (update.docChanged || update.selectionSet) updateWiki(update.view);
         if (update.docChanged) {
           count.textContent = update.state.doc.length.toLocaleString('ko-KR') + '자';
           changed();

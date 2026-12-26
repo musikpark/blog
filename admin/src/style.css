@@ -289,3 +289,25 @@ html:has(#preview[open]) { overflow: hidden; }
   .toolbar { gap: 0; padding: 4px; }
   .toolbar button { padding: 5px; min-width: 28px; }
 }
+
+/* Wiki-link suggestions live outside the editor's scrolling viewport. */
+#wiki-options {
+  position: fixed;
+  z-index: 100;
+  width: min(355px, calc(100vw - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 5px;
+  color: var(--color-secondary);
+  font-size: var(--text-ui);
+  line-height: 1.4;
+}
+#wiki-options [role=option] { padding: 6px 9px; border-radius: 3px; cursor: pointer; }
+#wiki-options [role=option]:hover { background: var(--color-hover); }
+#wiki-options [aria-selected=true] { background: var(--color-selected); }
+#wiki-options span, #wiki-options small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#wiki-options span { color: var(--color-text); font-weight: 550; }
+#wiki-options [aria-selected=true] span { color: var(--color-link); }

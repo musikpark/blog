@@ -1,3 +1,4 @@
+import { updateWiki, wikiKey } from './wiki-completion.mjs';
 import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
 import { tableSpans } from '../../src/lib/table-spans.mjs';
 import { Annotation, StateField } from '@codemirror/state';
@@ -223,9 +224,11 @@ class TableWidget extends WidgetType {
         row[c] = encodeCell(input.value).replace(/^[ \t]+|[ \t]+$/g, '');
         commit(normalized ? tableRow(row, width) : tableText(data), separate, r);
         first = false;
+        updateWiki(view, input, syncCell);
         view.requestMeasure();
       };
       input.oninput = () => syncCell(first ? 'before' : undefined);
+      input.onselectionchange = () => updateWiki(view, input, syncCell);
       input.onblur = () => {
         cell.style.removeProperty('min-width');
         renderCell(cell, rows[r][c] ?? '');
@@ -251,6 +254,10 @@ class TableWidget extends WidgetType {
       input.onkeydown = event => {
         softBreak = event.shiftKey;
         if (event.isComposing || event.keyCode === 229) return;
+        if (wikiKey(event)) {
+          event.stopPropagation();
+          return;
+        }
         const name = formatShortcut(event);
         if (name) {
           event.preventDefault();
