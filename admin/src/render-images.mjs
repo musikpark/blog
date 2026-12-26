@@ -9,15 +9,56 @@ function element(tag, className) {
 // Use the editor's Markdown parser for inline formatting. Never inject HTML,
 // load remote media, or navigate away from an unsaved post.
 const inlineTags = { StrongEmphasis: 'strong', Emphasis: 'em', Strikethrough: 's', InlineCode: 'code', Link: 'span' };
-function formatted(text, className) {
+// Cells are inline contexts. A leading list marker is literal text here.
+const cellParser = markdownLanguage.parser.configure({
+  remove: ['BulletList', 'OrderedList', 'ATXHeading', 'Blockquote', 'HTMLBlock',
+    'SetextHeading', 'FencedCode', 'HorizontalRule', 'CodeBlock', 'LinkReference', 'Table'],
+});
+const lineBreak = /^<br\s*\/?>$/i;
+
+export function cellInput(text) {
+  if (!/<br/i.test(text)) return text;
+  let value = '', pos = 0;
+  cellParser.parse(text).iterate({ enter(node) {
+    if (node.name === 'HTMLTag' && lineBreak.test(text.slice(node.from, node.to))) {
+      value += text.slice(pos, node.from) + '\n';
+      pos = node.to;
+    }
+  } });
+  return value + text.slice(pos);
+}
+
+export function formatted(text, className) {
   const container = element('div', className);
-  function append(parent, node) {
-    let pos = node.from;
-    for (let part = node.firstChild; part; part = part.nextSibling) {
+  function append(parent, node, pos = node.from, stop = null) {
+    const limit = stop ?? node.to;
+    for (let part = stop ? node.nextSibling : node.firstChild; part && part.from < limit; part = part.nextSibling) {
       parent.append(text.slice(pos, part.from));
       pos = part.to;
       if (/^(EmphasisMark|CodeMark|StrikethroughMark|LinkMark|LinkTitle)$/.test(part.name)) continue;
       if (part.name === 'URL' && node.name === 'Link') continue;
+      if (part.name === 'Escape') {
+        parent.append(text.slice(part.from + 1, part.to));
+        continue;
+      }
+      if (part.name === 'HTMLTag' && lineBreak.test(text.slice(part.from, part.to))) {
+        parent.append(element('br'));
+        continue;
+      }
+      const tagName = part.name === 'HTMLTag' && text.slice(part.from, part.to);
+      if (tagName === '<kbd>' || (tagName === '<mark>' && className === 'live-cell')) {
+        const name = tagName.slice(1, -1);
+        let end = part.nextSibling;
+        while (end && end.from < limit && !(end.name === 'HTMLTag' && text.slice(end.from, end.to) === '</' + name + '>')) end = end.nextSibling;
+        if (end && end.from < limit) {
+          const wrapper = element(name);
+          append(wrapper, part, part.to, end.from);
+          parent.append(wrapper);
+          pos = end.to;
+          part = end;
+          continue;
+        }
+      }
       const tag = inlineTags[part.name];
       if (tag) {
         const child = element(tag, part.name === 'Link' ? 'live-link' : '');
@@ -30,9 +71,19 @@ function formatted(text, className) {
       } else if (part.name === 'Paragraph' || part.name === 'Autolink') append(parent, part);
       else parent.append(text.slice(part.from, part.to));
     }
-    parent.append(text.slice(pos, node.to));
+    parent.append(text.slice(pos, limit));
   }
-  append(container, markdownLanguage.parser.parse(text).topNode);
+  if (className === 'live-cell') {
+    // Ordinary values need no Markdown parse. Only apply inline syntax to cells.
+    if (/[`*_~<\[\\]/.test(text)) {
+      const paragraph = cellParser.parse(text).topNode.firstChild;
+      if (paragraph?.name === 'Paragraph') {
+        append(container, paragraph);
+        return container;
+      }
+    }
+    container.textContent = text;
+  } else append(container, markdownLanguage.parser.parse(text).topNode);
   return container;
 }
 

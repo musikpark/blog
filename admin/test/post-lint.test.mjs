@@ -31,7 +31,6 @@ test('publishing cleans prose without rewriting markdown, line breaks or literal
   }
   for (const source of [
     '```js\n  const  s = "a  b";  \n```\n',
-    '|  A  |  B  |\n| --- | --- |\n|  C   D  |  E  |',
     '<ImgCollage images={[{ src: "imgs/a  b.avif", caption: "a  b" }]} />',
     '<pre>  a  b   </pre>', '<YouTube id="abc" caption="a  b" />',
   ]) assert.equal(lintBody(source, 'test.mdx'), source);

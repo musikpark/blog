@@ -3,7 +3,9 @@ import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
+import { insertTable, liveTables } from './live-tables.mjs';
 import { liveImages } from './live-images.mjs';
 import { setupMedia } from './media-editor';
 import { orderedCategories } from './post-categories.mjs';
@@ -75,13 +77,23 @@ imageToggle.onchange = () => {
   try { localStorage.setItem(imageKey, imageToggle.checked ? 'on' : 'off'); } catch {}
 };
 
+const tableToggle = document.querySelector<HTMLInputElement>('#live-tables')!;
+const tableMode = new Compartment();
+try { tableToggle.checked = localStorage.getItem('musik.liveTables') !== 'off'; } catch {}
+tableToggle.onchange = () => {
+  editor.dispatch({ effects: tableMode.reconfigure(tableToggle.checked ? liveTables : []) });
+  try { localStorage.setItem('musik.liveTables', tableToggle.checked ? 'on' : 'off'); } catch {}
+};
+document.getElementById('insert-table')!.onclick = () => insertTable(editor);
+
 const editor = new EditorView({
   parent: container,
   state: EditorState.create({
     doc: container.dataset.body,
     extensions: [
-      markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle),
+      markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
       imageMode.of(imageToggle.checked ? liveImages : []),
+      tableMode.of(tableToggle.checked ? liveTables : []),
       keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       smartTypography(() => typography.checked),
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),

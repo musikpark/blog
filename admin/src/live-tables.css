@@ -1,0 +1,56 @@
+.live-table {
+  contain: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: .35em;
+  white-space: normal;
+  font-size: var(--text-ui);
+  line-height: var(--leading-body);
+}
+.live-table-scroll { overflow-x: auto; }
+.live-table table { border-collapse: collapse; width: max-content; min-width: min(100%, 20em); max-width: 100%; }
+.live-table :is(td, th) {
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  min-width: 6em;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.live-table th { background: var(--color-surface-muted); font-weight: 700; }
+.live-table :is(td, th):hover { background-color: var(--color-hover); }
+.live-table :is(td, th):focus-within { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.live-table .live-cell { min-height: 1.5em; }
+.live-table textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+  min-height: 1.5em;
+}
+.live-table :is(code, kbd) {
+  font-size: .875em;
+  padding: .08em .35em;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  color: var(--color-danger);
+}
+.live-table code { background: var(--color-surface-muted); }
+.live-table kbd { display: inline-block; border-color: var(--color-border-strong); border-bottom-width: 2px; }
+.live-table button {
+  display: inline-flex;
+  margin: 4px 3px 0 0;
+  padding: 3px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: 13px;
+}
+.live-table button:hover { background: var(--color-selected); color: var(--color-link); }

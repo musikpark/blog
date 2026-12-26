@@ -3,6 +3,7 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMdx from 'remark-mdx';
 import { postMarkdown } from '../../../src/lib/post-markdown.mjs';
+import { readTable, tableText } from '../table-markdown.mjs';
 import { DraftError } from './library.mjs';
 
 // Parse only. Do not run the render transforms or serialize the Markdown tree.
@@ -19,7 +20,7 @@ export function parseBody(body, path) {
 }
 
 export function lintBody(body, path) {
-  if (!/^[ \t]|[ \t]$|  /m.test(body) && !/^\uFEFF*\r?\n|\n\r?\n$/.test(body)) return body;
+  if (!/^[ \t]|[ \t]$|  |\|/m.test(body) && !/^\uFEFF*\r?\n|\n\r?\n$/.test(body)) return body;
   // The parser strips a leading byte order mark before measuring source offsets.
   const bom = /^\uFEFF*/.exec(body)[0];
   body = body.slice(bom.length);
@@ -59,7 +60,14 @@ export function lintBody(body, path) {
   }
 
   function visit(node, topLevel) {
-    if (node.type === 'paragraph') {
+    if (node.type === 'table' && topLevel) {
+      const { start, end } = node.position;
+      const raw = body.slice(start.offset, end.offset);
+      const data = readTable(raw);
+      if (data && data.width === node.align.length && data.rows.length === node.children.length) {
+        replace(start.offset, end.offset, tableText(data, raw.includes('\r\n') ? '\r\n' : '\n'));
+      }
+    } else if (node.type === 'paragraph') {
       // Raw HTML in .md can open a preformatted span across multiple siblings.
       if (node.children.some(child => child.type === 'html')) return;
       const { start, end } = node.position;

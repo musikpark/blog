@@ -206,6 +206,37 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #editor .cm-content { padding: 18px; caret-color: var(--color-text); }
 #editor .cm-focused { outline: 1px solid var(--color-focus); }
 #editor .cm-line span:not(.cm-placeholder) { color: var(--color-link); }
+#editor .cm-line.md-code-block {
+  background: var(--color-surface-muted);
+  box-shadow: inset 3px 0 var(--color-border-strong);
+  padding-inline-start: 12px;
+  font-family: var(--font-code);
+}
+#editor .cm-line.md-code-block span:not(.cm-placeholder) { color: var(--color-secondary); }
+#editor .cm-line :is(.md-code-inline, .md-key):not(.cm-placeholder),
+#editor .cm-line :is(.md-code-inline, .md-key) span {
+  color: var(--color-danger);
+}
+#editor .md-code-inline, #editor .md-key {
+  border-radius: 3px;
+  padding-inline: .25em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+#editor .md-code-inline {
+  font-family: var(--font-code);
+  background: var(--color-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+#editor .md-key {
+  padding-inline: .4em;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong), inset 0 -2px var(--color-border-strong);
+}
+#editor .cm-line .md-highlight:not(.cm-placeholder), #editor .live-cell mark {
+  color: var(--color-text);
+  background: linear-gradient(transparent 55%, var(--color-highlight) 55%);
+  font-weight: 700;
+}
 html:has(#preview[open]) { overflow: hidden; }
 #preview {
   width: 100%; max-width: none; height: 100dvh; max-height: none;

@@ -68,6 +68,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           ].map(([id, text, name]) => (
             <button type="button" data-format={id} title={name} aria-label={name}>{text}</button>
           ))}
+          <button type="button" id="insert-table" title="2열 표 삽입">표</button>
           <button type="button" id="insert-images" title="이미지 선택 · 본문에 붙여넣기 또는 끌어놓기">
             <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.5"/><path d="m3 15 4-4 3 3 4-6 4 6"/>
@@ -88,6 +89,9 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             </label>
             <label title="이미지 블록에 커서를 놓으면 MDX 코드가 보입니다. 우클릭하면 수정 창을 엽니다.">
               <input type="checkbox" id="live-images" checked autocomplete="off" />이미지 실시간 미리보기
+            </label>
+            <label title="셀을 클릭해서 편집합니다. Enter로 행 추가, Tab으로 셀 이동, Shift+Enter로 셀 안에서 줄바꿈. 끄면 마크다운 원문이 보입니다.">
+              <input type="checkbox" id="live-tables" checked autocomplete="off" />표 편집
             </label>
           </div>
           <span id="count"></span>
@@ -155,6 +159,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
   </dialog>
   <script>
     import '../live-images.css';
+    import '../live-tables.css';
     import '../editor';
   </script>
 </Shell>
