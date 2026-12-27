@@ -1,3 +1,7 @@
+import { setupPreflight } from './preflight.mjs';
+import { setupPalette } from './command-palette.mjs';
+import { previewHeading, alignPreview, rememberPosition } from './editor-position.mjs';
+import { moveBlock } from './move-block.mjs';
 import { setupOutline, setupBacklinks } from './outline.mjs';
 import { writingTools, setupNavigation, insertFold } from './writing-tools.mjs';
 import { searchPanelOpen } from '@codemirror/search';
@@ -100,6 +104,7 @@ document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
 // Immediate block insertions replace the command in the same undo step.
 const blockCommands = { 'insert-table': insertTable, 'insert-fold': insertFold };
+let position: ReturnType<typeof rememberPosition>;
 let updateCodeBlock: (update: ViewUpdate) => void;
 let updateOutline: (update: ViewUpdate) => void;
 let updateNavigation: (update: ViewUpdate) => void;
@@ -118,6 +123,10 @@ const editor = new EditorView({
         keydown(event, view) {
           if (event.target !== view.contentDOM) return false;
           if (completionKey(event)) return true;
+          if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing &&
+              (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+            return moveBlock(view, event.key === 'ArrowUp' ? -1 : 1);
+          }
           const name = formatShortcut(event);
           if (!name) return false;
           if (!event.repeat) formatBody(view, name);
@@ -130,6 +139,7 @@ const editor = new EditorView({
       EditorView.lineWrapping, placeholder('본문을 작성하세요. 새 줄에서 /를 입력하면 삽입 메뉴가 열립니다.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {
+        position?.update(update);
         updateNavigation?.(update);
         updateOutline?.(update);
         if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateEditorMenu(update, blockCommands);
@@ -174,6 +184,7 @@ if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state
   editor.focus();
   container.scrollIntoView({ block: 'center' });
 }
+position = rememberPosition(editor, form, targetLine);
 updateCodeBlock = setupCodeBlocks(editor);
 const refreshAttachments = setupMedia(editor);
 document.addEventListener('pointerdown', event => {
@@ -345,6 +356,7 @@ async function saveVersion(version: number, manual: boolean) {
     }
     if (contentVersion === content) refreshAttachments(editor.state.doc.toString());
     if (!location.search.startsWith('?draft=')) {
+      position.store();
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
       document.querySelector('h1')!.textContent = '초안 편집';
       document.title = '초안 편집 | 무식 갤러리 관리';
@@ -363,6 +375,12 @@ async function saveVersion(version: number, manual: boolean) {
 }
 
 form.onsubmit = event => { event.preventDefault(); void save(true); };
+setupPalette(editor, form, async () => {
+  if (publishing || uploadingCover) return false;
+  if (saving) await saving;
+  if (generation !== clean) await save();
+  return generation === clean && !saving && !publishing && !uploadingCover;
+});
 updateButtons();
 
 if (publishButton) {
@@ -377,7 +395,8 @@ if (publishButton) {
   updateButtons();
   type Action = 'publish' | 'keepDate' | 'withdraw';
   let action: Action;
-  function ask(next: Action) {
+  const check = setupPreflight(editor, dialog, confirm);
+  function ask(next: Action, only = false) {
     action = next;
     const withdraw = action === 'withdraw';
     const slug = withdraw ? form.dataset.original : value('slug').trim();
@@ -390,25 +409,24 @@ if (publishButton) {
       : description;
     cancel.textContent = withdraw ? '돌아가기' : '취소';
     confirm.textContent = withdraw ? '발행 취소하기' : '발행하기';
+    if (only) title.textContent = '발행 전 검사';
+    state.hidden = confirm.hidden = document.getElementById('publish-address')!.hidden = only;
+    if (only) cancel.textContent = '닫기';
     dialog.showModal();
+    void check(withdraw ? null : {
+      title: value('title'), slug, original: form.dataset.original, image: getThumbnail(),
+      categories: selected.get('categories'), mcategories: selected.get('mcategories'),
+      body: editor.state.doc.toString(),
+    });
   }
   if (unpublishButton) unpublishButton.onclick = () => ask('withdraw');
-  publishButton.onclick = () => requestPublish('publish');
-  if (keepDateButton) keepDateButton.onclick = () => requestPublish('keepDate');
-  function requestPublish(mode: 'publish' | 'keepDate') {
-    const missing = !value('title').trim() ? '제목을 입력하세요.'
-      : !value('slug').trim() ? '슬러그를 입력하세요.'
-      : !selected.get('categories')?.length ? '일반 갤러리를 하나 이상 선택하세요.'
-      : !editor.state.doc.toString().trim() ? '본문을 입력하세요.' : '';
-    error.hidden = !missing;
-    error.textContent = missing;
-    if (missing) return;
-    ask(mode);
-  }
+  publishButton.onclick = () => ask('publish');
+  if (keepDateButton) keepDateButton.onclick = () => ask('keepDate');
+  document.getElementById('check-post')!.onclick = () => ask('publish', true);
   dialog.oncancel = event => { if (publishing) event.preventDefault(); };
   cancel.onclick = () => dialog.close();
   confirm.onclick = async () => {
-    if (publishing) return;
+    if (publishing || confirm.disabled || confirm.hidden) return;
     const withdrawing = action === 'withdraw';
     publishing = cancel.disabled = confirm.disabled = true;
     updateButtons();
@@ -460,6 +478,7 @@ for (const button of sizes) {
   };
 }
 show.onclick = () => {
+  const heading = previewHeading(editor.state);
   const categories = [];
   for (const [group, ids] of selected) {
     const names = galleryNames.get(group)!;
@@ -488,7 +507,12 @@ show.onclick = () => {
       return;
     }
     notice.hidden = true;
+    alignPreview(doc, heading);
     doc.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && event.altKey && event.code === 'KeyV' && !event.repeat) {
+        event.preventDefault();
+        preview.close();
+      }
       if (event.key === 'Escape' && !doc.querySelector('dialog[open], .toc-panel[open]')) preview.close();
     }, true);
   };

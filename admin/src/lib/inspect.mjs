@@ -34,7 +34,7 @@ function mediaReferences(body, meta) {
 // Only report literal characters. Keep intentional joiners in emoji and other scripts.
 const invisible = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00A0\u00AD\u061C\u200B\u200E\u200F\u202A-\u202F\u2060\u2066-\u2069\uFEFF]/gu;
 
-function inspectBody(tree, body, warn, link) {
+export function inspectBody(tree, body, warn, link, check) {
   const definitions = new Map();
   for (const node of tree.children) {
     if (node.type === 'definition' && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
@@ -44,6 +44,7 @@ function inspectBody(tree, body, warn, link) {
   function visit(node) {
     const { start, end } = node.position;
     const line = start.line;
+    check?.(node);
     if (node.type === 'heading') {
       if (node.depth > depth + 1) warn(line, '제목 단계 건너뛰기 · H' + depth + ' → H' + node.depth);
       depth = node.depth;
@@ -81,7 +82,7 @@ function inspectBody(tree, body, warn, link) {
   visit(tree);
 }
 
-function localPath(href, slug) {
+export function localPath(href, slug) {
   if (!href || /^[?#]/.test(href)) return;
   try {
     const base = 'https://musik.gallery/posts/' + encodeURIComponent(slug || '_') + '/';
@@ -93,7 +94,7 @@ function localPath(href, slug) {
   } catch { /* Ignore malformed or dynamic paths. */ }
 }
 
-async function exists(path, posts, galleries) {
+export async function exists(path, posts, galleries) {
   const match = /^\/(posts|g|m)\/([^/]+)\/?$/.exec(path);
   if (match) {
     const [, kind, id] = match;

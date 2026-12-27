@@ -17,7 +17,7 @@ import { unusedOriginals } from './asset-scan.mjs';
 const root = resolve(contentRoot, '../..');
 const work = join(root, 'build');
 const buildInputs = ['src', 'public', 'package.json', 'tsconfig.json', 'astro.config.mjs'];
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // Keep reusable image and font caches. Clear interrupted builds on the next run.
 async function clearSnapshot() {

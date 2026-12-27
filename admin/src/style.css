@@ -333,3 +333,27 @@ html:has(#preview[open]) { overflow: hidden; }
 #slash-options { width: min(252px, calc(100vw - 16px)); }
 #slash-options [role=option] { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #slash-options small { color: var(--color-muted); font-size: var(--text-small); }
+#command-dialog {
+  width: min(510px, calc(100% - 24px)); max-height: 84dvh; margin: 10dvh auto auto; padding: 0;
+  background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-accent-border); border-radius: 4px;
+}
+#command-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+#command-dialog section { padding: 16px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+#command-heading { margin: 0; font-size: 17px; }
+#command-list { overflow: auto; max-height: min(44dvh, 370px); overscroll-behavior: contain; }
+#command-list [role=option] { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 9px 8px; }
+#command-list [role=option]:hover { background: var(--color-hover); }
+#command-list [aria-selected=true] { color: var(--color-link); background: var(--color-selected); }
+#command-list span, #command-list small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#command-list small { color: var(--color-muted); max-width: 45%; flex-shrink: 0; }
+#command-status, #publish-report { margin: 0; font-size: var(--text-small); overflow-wrap: anywhere; }
+#language-options [role=option], #note-options [role=option] { display: flex; align-items: baseline; gap: 10px; }
+#language-options span, #note-options span { flex: none; max-width: 58%; }
+#open-commands, #open-posts { padding: 5px 8px; font-size: var(--text-small); }
+#writer .heading, #writer .heading > .tools { flex-wrap: wrap; gap: 7px; }
+#publish-report { display: grid; gap: 5px; max-height: 36dvh; overflow-y: auto; }
+#publish-report .issue { display: block; text-align: left; line-height: 1.5; font-size: var(--text-small); color: var(--color-warning); border: none; background: var(--color-surface-muted); padding: 7px 9px; }
+#publish-report button.issue:hover { text-decoration: underline; }
+#publish-report .blocking { color: var(--color-danger); }
+#check-post { margin-top: 10px; width: 100%; justify-content: center; }

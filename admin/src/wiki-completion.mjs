@@ -1,3 +1,4 @@
+import { extraTarget } from './editor-inserts.mjs';
 import { runCommand, searchCommands, slashTarget } from './slash-commands.mjs';
 import { documentHeadings } from './outline.mjs';
 import { inMarkdownTable, wikiInBody } from './inline-format.mjs';
@@ -127,7 +128,7 @@ function onScroll(event) {
   if (!active || event.target === active.box) return;
   // Focus can queue a scroll event that arrives after the menu opens.
   // A typing-induced scroll should also keep the menu next to the caret.
-  if (active.slash && active.box.isConnected) {
+  if ((active.slash || active.target.kind) && active.box.isConnected) {
     const { view, box } = active;
     const rect = view.coordsAtPos(view.state.selection.main.head);
     const bounds = view.scrollDOM.getBoundingClientRect();
@@ -144,6 +145,12 @@ function choose(option) {
   const item = results[option];
   if (!item) return;
   close();
+  if (target.kind) {
+    const { from, to } = target;
+    view.dispatch({ changes: { from, to, insert: item.insert }, selection: { anchor: from + item.insert.length },
+      annotations: isolateHistory.of('full'), scrollIntoView: true });
+    return;
+  }
   if (slash) return runCommand(view, target, item.action);
   const link = wikiLink(item, target.alias);
   const { from, to } = target;
@@ -176,7 +183,7 @@ export function completionKey(event) {
       event.altKey || event.metaKey || event.ctrlKey || (event.shiftKey && event.key !== '#')) return false;
   const { selected, results } = active;
   const count = results.length;
-  if (!active.slash && event.key === '#' && !active.target.query.includes('#') && count && active.target.query.trim()) {
+  if (!active.slash && !active.target.kind && event.key === '#' && !active.target.query.includes('#') && count && active.target.query.trim()) {
     // Use the highlighted post even when several titles match the same prefix.
     const { target, view, input, sync } = active;
     const prefix = results[selected].slug + '#';
@@ -197,7 +204,11 @@ export function completionKey(event) {
     commandStart = -1;
     close();
   } else if (count && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    active.navigated = true;
     highlight((selected + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
+  } else if (active.target.kind === 'language' && !active.navigated && event.key === 'Enter') {
+    close();
+    return false;
   } else if (count && (event.key === 'Enter' || event.key === 'Tab')) choose(selected);
   else return false;
   event.preventDefault();
@@ -250,8 +261,9 @@ let commandStart = -1;
 export function updateEditorMenu(update, blockCommands) {
   const { view, state, transactions } = update;
   const { head } = state.selection.main;
-  if (commandStart < 0 && (!head || state.sliceDoc(head - 1, head) !== '/')) return updateCompletion(view);
   const typed = transactions.some(tr => tr.isUserEvent('input.type'));
+  const suggest = typed || (active?.target.kind && transactions.some(tr => tr.isUserEvent('delete.backward')));
+  if (commandStart < 0 && (!head || state.sliceDoc(head - 1, head) !== '/')) return updateCompletion(view, null, null, null, suggest);
   const editing = typed || (commandStart >= 0 && transactions.some(tr => tr.isUserEvent('delete.backward')));
   const target = editing && slashTarget(state);
   if (target && (commandStart === target.from || (typed && target.query === ''))) {
@@ -259,34 +271,34 @@ export function updateEditorMenu(update, blockCommands) {
     return updateCompletion(view, null, null, { ...target, blockCommands });
   }
   commandStart = -1;
-  updateCompletion(view);
+  updateCompletion(view, null, null, null, suggest);
 }
 
-export function updateCompletion(view, input, sync, command) {
+export function updateCompletion(view, input, sync, command, changed) {
   const owner = input || view.contentDOM;
   if (owner !== document.activeElement) return;
   const slash = !!command;
-  const target = command || targetAt(view, input);
-  if (!target) return close();
-  if (active && active.slash !== slash) close();
+  const target = command || targetAt(view, input) || (changed && extraTarget(view.state));
+  if (!target || (target.kind && !target.items.length)) return close();
+  if (active && (active.slash !== slash || active.target.kind !== target.kind)) close();
   if (active?.owner === owner && active.target.from === target.from && active.target.to === target.to &&
       active.target.query === target.query && active.target.alias === target.alias) return;
   if (!active || active.owner !== owner) {
     close();
     const box = document.createElement('div');
-    box.id = slash ? 'slash-options' : 'wiki-options';
+    box.id = slash ? 'slash-options' : (target.kind || 'wiki') + '-options';
     box.className = 'editor-options';
     box.setAttribute('role', 'listbox');
-    box.setAttribute('aria-label', slash ? '삽입 명령어' : '게시글 검색');
+    box.setAttribute('aria-label', slash ? '삽입 명령어' : target.kind === 'note' ? '각주 검색' : target.kind ? '코드 언어 · Tab으로 선택' : '게시글 검색');
     owner.setAttribute('aria-controls', box.id);
     owner.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('scroll', onScroll, true);
     active = { box, owner, view, input, sync, slash };
   }
-  const session = active = { ...active, target, filter: undefined, results: [], selected: 0 };
-  if (slash) {
-    const matches = searchCommands(target.query);
+  const session = active = { ...active, target, navigated: false, filter: undefined, results: [], selected: 0 };
+  if (slash || target.kind) {
+    const matches = target.items ?? searchCommands(target.query);
     if (!matches.length) return close();
     // Let CodeMirror finish updating its DOM before reading caret coordinates.
     queueMicrotask(() => render(session, matches));

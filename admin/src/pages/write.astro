@@ -43,10 +43,12 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-7 7 7 7M2 10h16"/></svg>
         </a>
         <h1>{heading}</h1>
+        <button id="open-commands" type="button" aria-haspopup="dialog" title="명령 팔레트 (Ctrl+Shift+P)">명령</button>
+        <button id="open-posts" type="button" aria-haspopup="dialog" title="게시글 빠른 전환 (Ctrl+O)">글 전환</button>
       </div>
       <div class="tools">
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
-        <button type="button" id="show-preview" aria-haspopup="dialog"
+        <button type="button" id="show-preview" title="미리보기 (Ctrl+Alt+V)" aria-haspopup="dialog"
           data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
         <button class:list={{ primary: !releasesRoot }} type="submit" title="본문 공백 정리 후 저장 (Ctrl+S)" disabled>초안 저장</button>
         {releasesRoot && doc?.original && <button type="button" id="publish-keep-date" aria-haspopup="dialog" disabled={!draft}>
@@ -109,6 +111,9 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             <label title="따옴표, 줄표, 말줄임표, 화살표, 부등호, 분수를 입력할 때 자동 변환합니다. Ctrl/⌘ + Z로 되돌릴 수 있습니다.">
               <input type="checkbox" id="smart-typography" checked autocomplete="off" />기호 자동 변환
             </label>
+            <label title="붙여넣는 웹 주소에서 utm_*, fbclid 등 추적용 매개변수를 제거합니다.">
+              <input type="checkbox" id="clean-urls" autocomplete="off" />URL 정리
+            </label>
             <label title="이미지 블록에 커서를 놓으면 MDX 코드가 보입니다. 우클릭하면 수정 창을 엽니다.">
               <input type="checkbox" id="live-images" checked autocomplete="off" />이미지 실시간 미리보기
             </label>
@@ -146,6 +151,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <summary></summary>
           <div></div>
         </details>
+        {releasesRoot && <button type="button" id="check-post" aria-haspopup="dialog">발행 전 검사</button>}
         <p class="note">자동 저장은 원문을 유지합니다. Ctrl+S로 본문을 정리하고 저장할 수 있습니다.</p>
         {published && !draft && <div class="post-actions">
           <a href={'https://musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">글 보기 ↗</a>
@@ -154,6 +160,18 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       </aside>
     </div>
   </form>
+  <dialog id="command-dialog" aria-labelledby="command-heading">
+    <section>
+      <div class="bar">
+        <h2 id="command-heading">명령 팔레트</h2>
+        <button type="button" id="command-close">닫기</button>
+      </div>
+      <input id="command-query" autofocus autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true"
+        aria-labelledby="command-heading" aria-controls="command-list" />
+      <div id="command-list" role="listbox" aria-labelledby="command-heading"></div>
+      <p id="command-status" class="note" role="status"></p>
+    </section>
+  </dialog>
   <MediaDialog />
   <CodeDialog />
   <dialog id="callout-dialog" aria-labelledby="callout-heading">
@@ -186,6 +204,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     <h2 id="publish-title">{published ? '수정한 내용을 발행할까요?' : '이 글을 발행할까요?'}</h2>
     <strong id="publish-name"></strong>
     <p class="note" id="publish-address"></p>
+    <div id="publish-report" role="status" hidden></div>
     <p id="publish-state" role="status">블로그를 다시 빌드합니다. 빌드에 실패하면 초안과 기존 블로그가 유지됩니다.</p>
     <div class="tools">
       <button type="button" id="publish-cancel" autofocus>취소</button>

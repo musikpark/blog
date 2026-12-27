@@ -1,3 +1,4 @@
+import { dateText } from './editor-inserts.mjs';
 import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { inlineEdit, insertFootnote } from './inline-format.mjs';
@@ -21,6 +22,8 @@ const commands = [
   ['목록', 'list', '글머리 기호 bullet ul', '- '],
   ['번호 목록', 'number', '순서 숫자 ordered ol', '1. '],
   ['할 일 목록', 'todo', '체크리스트 작업 task checklist', '- [ ] '],
+  ['날짜', 'date', '오늘 today', 'date'],
+  ['시간', 'time', '시각 지금 now', 'time'],
   ['구분선', 'hr', '수평선 가로선 divider line', 'rule'],
 ].map(([title, name, aliases, action]) => ({
   title, hint: '/' + name, action, keys: [name, title.replaceAll(' ', ''), ...aliases.split(' ')],
@@ -70,6 +73,7 @@ export function runCommand(view, target, action) {
     if (!button || button.disabled) return;
   }
   let insert = button ? '' : action;
+  if (action === 'date' || action === 'time') insert = dateText(action);
   if (action === 'rule') {
     // A dash underline directly below a paragraph makes it a Setext heading.
     const before = state.sliceDoc(Math.max(0, from - 2), from);

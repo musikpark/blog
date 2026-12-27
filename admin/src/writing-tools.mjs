@@ -16,7 +16,7 @@ export function wrap(text, key, smart) {
   return key + text + pairs[key];
 }
 
-function codeAt(tree, pos) {
+export function codeAt(tree, pos) {
   for (let n = tree.resolveInner(pos, 1); n; n = n.parent) {
     if (['FencedCode', 'InlineCode', 'CodeBlock', 'HTMLTag'].includes(n.name)) return true;
   }
@@ -67,34 +67,40 @@ export function sectionFold(state, start, end) {
 }
 
 const noteCache = new WeakMap();
+export function noteIndex(state) {
+  let notes = noteCache.get(state.doc);
+  if (!notes) {
+    notes = new Map();
+    const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
+    for (const token of state.doc.toString().matchAll(/(?<!\\)\[\^([^\]\n]+)\]/g)) {
+      if (codeAt(tree, token.index)) continue;
+      const id = token[1].trim().toLowerCase();
+      const record = notes.get(id) ?? { refs: [] };
+      const row = state.doc.lineAt(token.index);
+      const tail = row.text.slice(token.index - row.from + token[0].length);
+      if (/^ {0,3}$/.test(row.text.slice(0, token.index - row.from)) && tail.startsWith(':')) {
+        record.name = token[1];
+        record.definition = token.index;
+        record.preview = tail.slice(1).trim();
+        for (let i = row.number + 1; i <= state.doc.lines; i++) {
+          const next = state.doc.line(i).text;
+          if (!/^(?: {4}|\t)/.test(next)) break;
+          record.preview += '\n' + next.trim();
+        }
+      } else record.refs.push(token.index);
+      notes.set(id, record);
+    }
+    noteCache.set(state.doc, notes);
+  }
+  return notes;
+}
+
 export function noteAt(state, pos) {
   const line = state.doc.lineAt(pos);
   for (const m of line.text.matchAll(/(?<!\\)\[\^([^\]\n]+)\]/g)) {
     const from = line.from + m.index;
     if (pos < from || pos >= from + m[0].length) continue;
-    let notes = noteCache.get(state.doc);
-    if (!notes) {
-      notes = new Map();
-      const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
-      for (const token of state.doc.toString().matchAll(/(?<!\\)\[\^([^\]\n]+)\]/g)) {
-        if (codeAt(tree, token.index)) continue;
-        const id = token[1].trim().toLowerCase();
-        const record = notes.get(id) ?? { refs: [] };
-        const row = state.doc.lineAt(token.index);
-        const tail = row.text.slice(token.index - row.from + token[0].length);
-        if (/^ {0,3}$/.test(row.text.slice(0, token.index - row.from)) && tail.startsWith(':')) {
-          record.definition = token.index;
-          record.preview = tail.slice(1).trim();
-          for (let i = row.number + 1; i <= state.doc.lines; i++) {
-            const next = state.doc.line(i).text;
-            if (!/^(?: {4}|\t)/.test(next)) break;
-            record.preview += '\n' + next.trim();
-          }
-        } else record.refs.push(token.index);
-        notes.set(id, record);
-      }
-      noteCache.set(state.doc, notes);
-    }
+    const notes = noteIndex(state);
     const note = notes.get(m[1].trim().toLowerCase());
     if (!note || (note.definition !== from && !note.refs.includes(from))) return;
     return { ...note, from, to: from + m[0].length, isDefinition: note.definition === from };

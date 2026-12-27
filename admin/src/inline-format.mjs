@@ -1,3 +1,4 @@
+import { cleanPastedUrl } from './editor-inserts.mjs';
 import { isolateHistory } from '@codemirror/commands';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
@@ -55,7 +56,7 @@ export function pastedLink(clipboard, text) {
       !text.trim() || /[\r\n\[\]]|^https?:\/\//i.test(text.trim())) return;
   const url = clipboard.getData('text/plain').trim();
   if (!/^https?:\/\/[^\s<>\\]+$/i.test(url) || !URL.canParse(url)) return;
-  return url.replace(/[()|]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
+  return cleanPastedUrl(url).replace(/[()|]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
 }
 
 // Only parse a cell after confirming a single URL was pasted over text.
@@ -80,7 +81,16 @@ export function pastedCellLink(clipboard, input) {
 export function pasteBodyLink(view, clipboard) {
   const { state } = view;
   const { from, to } = state.selection.main;
-  if (from === to || view.composing || state.readOnly || state.selection.ranges.length !== 1) return false;
+  if (view.composing || state.readOnly || state.selection.ranges.length !== 1) return false;
+  if (from === to) {
+    if (!clipboard || clipboard.files?.length) return false;
+    const raw = clipboard.getData('text/plain');
+    const insert = cleanPastedUrl(raw);
+    if (insert === raw || insideMarkup(syntaxTree(state), from, to)) return false;
+    view.dispatch({ changes: { from, insert }, selection: { anchor: from + insert.length },
+      annotations: isolateHistory.of('full'), scrollIntoView: true });
+    return true;
+  }
   const url = pastedLink(clipboard, state.sliceDoc(from, to));
   if (!url || insideMarkup(syntaxTree(state), from, to)) return false;
   formatBody(view, 'link', url);

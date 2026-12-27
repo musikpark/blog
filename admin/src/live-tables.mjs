@@ -1,3 +1,4 @@
+import { cleanPastedUrl } from './editor-inserts.mjs';
 import { wrap } from './writing-tools.mjs';
 import { updateCompletion, completionKey } from './wiki-completion.mjs';
 import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
@@ -265,10 +266,13 @@ class TableWidget extends WidgetType {
       input.onkeyup = () => { softBreak = false; };
       input.onpaste = event => {
         const url = pastedCellLink(event.clipboardData, input);
-        if (!url) return;
+        const raw = event.clipboardData?.getData('text/plain') ?? '';
+        const cleaned = cleanPastedUrl(raw);
+        if (!url && (raw === cleaned || input.selectionStart !== input.selectionEnd || event.clipboardData.files?.length)) return;
         event.preventDefault();
         event.stopPropagation();
-        formatCell(input, 'link', url);
+        if (url) formatCell(input, 'link', url);
+        else input.setRangeText(cleaned, input.selectionStart, input.selectionEnd, 'end');
         syncCell('full');
       };
       input.formatSelection = name => {
