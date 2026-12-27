@@ -1,9 +1,9 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { EditorView, hoverTooltip, keymap } from '@codemirror/view';
 import { EditorState, Prec } from '@codemirror/state';
-import { foldedRanges, unfoldEffect, foldService, foldGutter, foldKeymap, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
+import { foldAll, unfoldAll, foldedRanges, unfoldEffect, foldService, foldGutter, foldKeymap, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
 import { isolateHistory } from '@codemirror/commands';
-import { search, searchKeymap, openSearchPanel, searchPanelOpen } from '@codemirror/search';
+import { search, searchKeymap, openSearchPanel, closeSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { jump } from './outline.mjs';
 
 const pairs = { '(': ')', '[': ']', '{': '}', '「': '」', '『': '』', '“': '”', '‘': '’',
@@ -160,7 +160,26 @@ export function writingTools(enabled) {
   ];
 }
 
-export function setupSearch(view, widgets) {
+export function setupNavigation(view, widgets) {
+  const fold = document.getElementById('toggle-folds');
+  const find = document.getElementById('find-text');
+  const hasFolds = state => foldedRanges(state).size > 0;
+  fold.onclick = () => {
+    (hasFolds(view.state) ? unfoldAll : foldAll)(view);
+    view.focus();
+  };
+  function showSearch(replace = false) {
+    openSearchPanel(view);
+    const field = view.dom.querySelector(replace ? 'input[name=replace]' : 'input[name=search]');
+    field?.focus();
+    field?.select();
+    view.dom.scrollIntoView({ block: 'center' });
+  }
+  find.onclick = () => {
+    if (searchPanelOpen(view.state)) closeSearchPanel(view);
+    else showSearch();
+  };
+
   // Browser find cannot see virtualized lines. Search the source, including replaced blocks.
   window.addEventListener('keydown', event => {
     if (event.isComposing || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) ||
@@ -168,15 +187,18 @@ export function setupSearch(view, widgets) {
     if (event.target.closest?.('input, textarea, select') && !view.dom.contains(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
-    openSearchPanel(view);
-    const field = view.dom.querySelector(event.code === 'KeyH' ? 'input[name=replace]' : 'input[name=search]');
-    field?.focus();
-    field?.select();
-    view.dom.scrollIntoView({ block: 'center' });
+    showSearch(event.code === 'KeyH');
   }, true);
   return update => {
+    const folded = hasFolds(update.state);
+    if (folded !== hasFolds(update.startState)) {
+      fold.setAttribute('aria-label', folded ? '모두 펼치기' : '모두 접기');
+      fold.title = folded ? '모두 펼치기 (Ctrl+Alt+])' : '모두 접기 (Ctrl+Alt+[)';
+      fold.querySelector('path').setAttribute('d', folded ? 'm5 8 5-5 5 5m-10 4 5 5 5-5' : 'm5 3 5 5 5-5m-10 14 5-5 5 5');
+    }
     const open = searchPanelOpen(update.state);
     if (open === searchPanelOpen(update.startState)) return;
+    find.setAttribute('aria-expanded', String(open));
     queueMicrotask(() => {
       view.dom.classList.toggle('searching', open);
       const pos = view.state.selection.main.head;

@@ -1,5 +1,5 @@
 import { setupOutline, setupBacklinks } from './outline.mjs';
-import { writingTools, setupSearch, insertFold } from './writing-tools.mjs';
+import { writingTools, setupNavigation, insertFold } from './writing-tools.mjs';
 import { searchPanelOpen } from '@codemirror/search';
 import type { ViewUpdate } from '@codemirror/view';
 import { updateWiki, wikiKey } from './wiki-completion.mjs';
@@ -11,9 +11,10 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap } from './list-keys.mjs';
+import { calloutEdit } from './callouts.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
-import { insertTable, liveTables } from './live-tables.mjs';
+import { formatActiveCell, insertTable, liveTables } from './live-tables.mjs';
 import { liveImages } from './live-images.mjs';
 import { setupMedia } from './media-editor';
 import { orderedCategories } from './post-categories.mjs';
@@ -97,7 +98,7 @@ tableToggle.onchange = () => {
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
 let updateOutline: (update: ViewUpdate) => void;
-let updateSearch: (update: ViewUpdate) => void;
+let updateNavigation: (update: ViewUpdate) => void;
 const editor = new EditorView({
   parent: container,
   state: EditorState.create({
@@ -125,7 +126,7 @@ const editor = new EditorView({
       EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {
-        updateSearch?.(update);
+        updateNavigation?.(update);
         updateOutline?.(update);
         if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateWiki(update.view);
         if (update.docChanged) {
@@ -142,11 +143,25 @@ const editor = new EditorView({
 delete container.dataset.body;
 updateOutline = setupOutline(editor);
 setupBacklinks();
-updateSearch = setupSearch(editor, (open: boolean) => [
+updateNavigation = setupNavigation(editor, (open: boolean) => [
   imageMode.reconfigure(!open && imageToggle.checked ? liveImages : []),
   tableMode.reconfigure(!open && tableToggle.checked ? liveTables : []),
 ]);
 document.getElementById('insert-fold')!.onclick = () => insertFold(editor);
+const callout = document.querySelector<HTMLDialogElement>('#callout-dialog')!;
+const calloutForm = callout.querySelector('form')!;
+document.getElementById('insert-callout')!.onclick = () => {
+  calloutForm.reset();
+  callout.showModal();
+};
+document.getElementById('callout-cancel')!.onclick = () => callout.close();
+callout.onclose = () => editor.focus();
+calloutForm.onsubmit = event => {
+  event.preventDefault();
+  const edit = calloutEdit(editor.state, value('callout-type'), value('callout-fold'), value('callout-title'));
+  callout.close();
+  editor.dispatch({ ...edit, annotations: isolateHistory.of('full'), scrollIntoView: true });
+};
 const targetLine = Number(new URLSearchParams(location.search).get('line'));
 if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state.doc.lines) {
   const { from } = editor.state.doc.line(targetLine);
@@ -210,8 +225,14 @@ const formats: Record<string, [string, string, string]> = {
   code: ['`', '`', '코드'],
 };
 for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+  const key = button.dataset.format!;
+  const inline = !formats[key] || key === 'code';
+  // Moving focus out of a live cell replaces its textarea with rendered text.
+  if (inline) button.onmousedown = event => {
+    if (event.button === 0) event.preventDefault();
+  };
   button.onclick = () => {
-    const key = button.dataset.format!;
+    if (inline && formatActiveCell(editor, key)) return;
     const { from, to } = editor.state.selection.main;
     const doc = editor.state.doc;
     if (!formats[key]) {

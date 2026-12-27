@@ -137,8 +137,8 @@ aside { padding: 18px; display: grid; gap: 20px; }
 aside input, aside select, #memo { display: block; margin-top: 8px; width: 100%; }
 #memo { resize: vertical; font-weight: 400; line-height: 1.5; }
 #memo + .note { display: block; font-weight: 400; margin-top: 5px; }
-.entry .post-memo { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; color: var(--color-secondary); line-height: 1.5; white-space: pre-wrap; }
-.post-memo span { flex: none; padding: 0 5px; border-radius: 3px; color: var(--color-link); background: var(--color-selected); font-size: 12px; font-weight: 600; }
+.entry .post-memo { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; color: var(--color-warning); font-weight: 500; line-height: 1.5; white-space: pre-wrap; }
+.post-memo span { flex: none; padding: 0 5px; border-radius: 3px; color: var(--color-page); background: var(--color-warning); font-size: 12px; font-weight: 600; }
 aside label, .picker > span { font-weight: 600; font-size: 14px; }
 aside .tags:not(:empty) { margin-top: 8px; }
 aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -149,12 +149,23 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #title { font-weight: 700; font-size: 24px; }
 #description { padding-block: 2px 6px; line-height: 1.5; resize: vertical; }
 .toolbar, .footer { padding: 6px 12px; background: var(--color-surface-muted); border-block: 1px solid var(--color-border); }
-.toolbar { display: flex; flex-wrap: wrap; gap: 3px; }
-.toolbar button { border: 0; background: none; min-width: 32px; justify-content: center; padding: 6px 8px; font-weight: 550; }
-.toolbar button:hover { background: var(--color-selected); color: var(--color-link); }
-#insert-images { gap: 5px; }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; padding-inline: 6px; }
+.toolbar button { border: 0; background: none; min-width: 30px; justify-content: center; padding: 6px 4px; font-size: 13px; font-weight: 550; white-space: nowrap; }
+.toolbar button:is(:hover, [aria-expanded=true]) { background: var(--color-selected); color: var(--color-link); }
+#insert-images { gap: 4px; }
+.toolbar-nav { display: flex; margin-inline-start: auto; }
+.toolbar [data-format=bold], .toolbar [data-format=italic] { font-size: 15px; }
+.toolbar [data-format=mark] span { background: linear-gradient(transparent 52%, var(--color-highlight) 52%); }
+.toolbar [data-format=kbd] span { border: 1px solid var(--color-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; font-size: 12px; line-height: 16px; }
+@media (hover: hover) and (pointer: fine) {
+  #edit-media { display: none; }
+}
+@media (any-pointer: coarse) {
+  #edit-media { display: flex; }
+  .toolbar button { min-width: 34px; min-height: 36px; }
+}
 #media-tip { margin: 8px 16px; }
-#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
+#media-dialog, #callout-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
   width: min(460px, calc(100% - 28px));
   max-height: 90dvh;
   margin: auto;
@@ -166,13 +177,13 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   border-radius: 4px;
   overscroll-behavior: contain;
 }
-:is(#media-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
-#media-dialog form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:is(#media-dialog, #callout-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
+:is(#media-dialog, #callout-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #media-dialog .note { margin: -10px 0 0; font-size: 13px; }
-#media-dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-#media-dialog input, #media-dialog select { width: 100%; font-weight: 400; }
-#media-dialog .tools { justify-content: flex-end; gap: 8px; }
-#media-dialog .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:is(#media-dialog, #callout-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+:is(#media-dialog, #callout-dialog) :is(input, select) { width: 100%; font-weight: 400; }
+:is(#media-dialog, #callout-dialog) .tools { justify-content: flex-end; gap: 8px; }
+:is(#media-dialog, #callout-dialog) .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #media-dialog details > :not(summary) { margin-top: 12px; }
 #media-dialog summary { cursor: pointer; font-size: 14px; color: var(--color-link); }
 #media-dialog .check { display: flex; align-items: center; align-self: end; min-height: 38px; }
@@ -188,8 +199,8 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #attachments button { padding: 2px; aspect-ratio: 1; overflow: hidden; }
 #attachments img { width: 100%; height: 100%; object-fit: contain; font-size: 11px; }
 [data-format=italic] { font-style: italic; }
-[data-format=strike] { text-decoration: line-through; }
-[data-format=bold] { font-weight: 850 !important; }
+[data-format=strike] span { text-decoration: line-through; }
+.toolbar [data-format=bold] { font-weight: 850; }
 .footer { font-size: 13px; color: var(--color-muted); border-bottom: none; }
 .footer label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .footer, .footer .tools { flex-wrap: wrap; row-gap: 4px; }
@@ -206,6 +217,14 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #editor .cm-content { padding: 18px; caret-color: var(--color-text); }
 #editor .cm-focused { outline: 1px solid var(--color-focus); }
 #editor .cm-line span:not(.cm-placeholder) { color: var(--color-link); }
+#editor .cm-line.md-callout {
+  box-shadow: inset 3px 0 var(--callout);
+  background-color: color-mix(in srgb, var(--callout) 9%, transparent);
+  padding-inline-start: 12px;
+  color: var(--callout);
+  font-weight: 600;
+}
+#editor .cm-line.md-callout span:not(.cm-placeholder) { color: inherit; }
 #editor .cm-line.md-code-block {
   background: var(--color-surface-muted);
   box-shadow: inset 3px 0 var(--color-border-strong);
@@ -287,7 +306,7 @@ html:has(#preview[open]) { overflow: hidden; }
   .heading { flex-wrap: wrap; gap: 6px; }
   #status { font-size: 12px; }
   .toolbar { gap: 0; padding: 4px; }
-  .toolbar button { padding: 5px; min-width: 28px; }
+  .toolbar button { padding: 5px; }
 }
 
 /* Wiki-link suggestions live outside the editor's scrolling viewport. */

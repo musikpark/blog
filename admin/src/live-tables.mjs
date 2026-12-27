@@ -11,6 +11,13 @@ import { readTable, tableRow, tableText, emptyRow, encodeCell, deleteTableRange,
 
 const rowEdit = Annotation.define();
 
+export function formatActiveCell(view, name) {
+  const input = view.dom.ownerDocument.activeElement;
+  if (!input?.formatSelection || !view.dom.contains(input)) return false;
+  input.formatSelection(name);
+  return true;
+}
+
 function indexTables(state, previous, edit) {
   const ranges = [];
   const doc = state.doc;
@@ -264,6 +271,18 @@ class TableWidget extends WidgetType {
         formatCell(input, 'link', url);
         syncCell('full');
       };
+      input.formatSelection = name => {
+        if (name === 'footnote') {
+          insertFootnote(view, ref => {
+            const pos = input.selectionEnd;
+            const row = rows[r];
+            while (row.length <= c) row.push('');
+            row[c] = encodeCell(input.value.slice(0, pos) + ref + input.value.slice(pos)).trim();
+            const from = start();
+            return { from, to: from + root.tableSource.length, insert: tableText(data) };
+          });
+        } else if (formatCell(input, name)) syncCell('full');
+      };
       input.onkeydown = event => {
         softBreak = event.shiftKey;
         if (event.isComposing || event.keyCode === 229) return;
@@ -276,16 +295,7 @@ class TableWidget extends WidgetType {
           event.preventDefault();
           event.stopPropagation();
           if (event.repeat) return;
-          if (name === 'footnote') {
-            insertFootnote(view, ref => {
-              const pos = input.selectionEnd;
-              const row = rows[r];
-              while (row.length <= c) row.push('');
-              row[c] = encodeCell(input.value.slice(0, pos) + ref + input.value.slice(pos)).trim();
-              const from = start();
-              return { from, to: from + root.tableSource.length, insert: tableText(data) };
-            });
-          } else if (formatCell(input, name)) syncCell('full');
+          input.formatSelection(name);
           return;
         }
         const key = event.key;

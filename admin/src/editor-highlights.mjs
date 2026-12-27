@@ -1,5 +1,16 @@
+import { calloutColor } from './callouts.mjs';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin } from '@codemirror/view';
+
+const calloutLines = new Map();
+function calloutLine(color) {
+  if (!calloutLines.has(color)) {
+    calloutLines.set(color, Decoration.line({
+      class: 'md-callout', attributes: { style: '--callout: var(--color-' + color + ')' },
+    }));
+  }
+  return calloutLines.get(color);
+}
 
 const block = Decoration.line({ class: 'md-code-block' });
 const inline = Decoration.mark({ class: 'md-code-inline' });
@@ -14,6 +25,11 @@ function highlight(view) {
   const ranges = [];
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({ from, to, enter(node) {
+      // Only inspect the opening marker of visible quotes, never the entire block.
+      if (node.name === 'Blockquote' && node.from >= from && node.from < to) {
+        const color = calloutColor(doc.sliceString(node.from, Math.min(node.to, node.from + 32)));
+        if (color) ranges.push(calloutLine(color).range(doc.lineAt(node.from).from));
+      }
       if (node.name === 'FencedCode' || node.name === 'CodeBlock') {
         let line = doc.lineAt(Math.max(from, node.from));
         const end = Math.min(to, node.to);
