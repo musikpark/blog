@@ -1,0 +1,40 @@
+import { Language } from '@codemirror/language';
+import { markdownLanguage } from '@codemirror/lang-markdown';
+import { InlineContext } from '@lezer/markdown';
+
+const strike = { resolve: 'Strikethrough', mark: 'StrikethroughMark' };
+const punctuation = /[\p{P}\p{S}]/u;
+const cjk = /[\p{sc=Hangul}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uffef]/u;
+const space = /^$|\s/;
+
+// Use Lezer's usual delimiter pairing and highlighting. Only the characters
+// immediately beside a marker affect whether punctuation can touch CJK text.
+function delimiter(cx, type, from, to) {
+  const before = cx.slice(from - 1, from);
+  const after = cx.slice(to, to + 1);
+  const leftSpace = space.test(before), rightSpace = space.test(after);
+  const leftPunct = punctuation.test(before), rightPunct = punctuation.test(after);
+  const open = !rightSpace && (!rightPunct || leftSpace || leftPunct || cjk.test(before) || cjk.test(after));
+  const close = !leftSpace && (!leftPunct || rightSpace || rightPunct || cjk.test(after) || cjk.test(before));
+  return cx.addDelimiter(type, from, to, open, close);
+}
+
+const parser = markdownLanguage.parser.configure({
+  parseInline: [{
+    name: 'CjkAsterisk', before: 'Emphasis',
+    parse(cx, next, pos) {
+      if (next !== 42) return -1;
+      let end = pos + 1;
+      while (cx.char(end) === next) end++;
+      return delimiter(cx, InlineContext.emphasisAsterisk, pos, end);
+    },
+  }, {
+    name: 'Strikethrough',
+    parse(cx, next, pos) {
+      if (next !== 126 || cx.char(pos + 1) !== next || cx.char(pos + 2) === next) return -1;
+      return delimiter(cx, strike, pos, pos + 2);
+    },
+  }],
+});
+
+export const postMarkdownLanguage = new Language(markdownLanguage.data, parser, [], markdownLanguage.name);

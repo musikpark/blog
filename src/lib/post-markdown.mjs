@@ -1,6 +1,7 @@
 import { slug as headingId } from 'github-slugger';
 import rehypeTableSpans from './table-spans.mjs';
 import remarkCjkFriendly from 'remark-cjk-friendly';
+import remarkCjkStrike from 'remark-cjk-friendly-gfm-strikethrough/parseOnly';
 import remarkBreaks from 'remark-breaks';
 import remarkWikiLink from 'remark-wiki-link';
 import rehypePostLinks from './rehype-post-links.mjs';
@@ -18,7 +19,7 @@ export function wikiHref(name) {
 
 export const imageMarkdown = {
   syntaxHighlight: /** @type {false} */ (false),
-  remarkPlugins: [remarkCjkFriendly, remarkBreaks],
+  remarkPlugins: [remarkCjkFriendly, remarkCjkStrike, remarkBreaks],
   rehypePlugins: [rehypePostLinks],
 };
 
@@ -26,6 +27,7 @@ export const imageMarkdown = {
 export const postMarkdown = {
   remarkPlugins: [
     remarkCjkFriendly,
+    remarkCjkStrike,
     remarkBreaks,
     remarkGreentext,
     [remarkWikiLink, {

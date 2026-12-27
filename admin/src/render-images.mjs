@@ -1,4 +1,4 @@
-import { markdownLanguage } from '@codemirror/lang-markdown';
+import { postMarkdownLanguage } from './post-markdown.mjs';
 
 function element(tag, className) {
   const el = document.createElement(tag);
@@ -10,7 +10,7 @@ function element(tag, className) {
 // load remote media, or navigate away from an unsaved post.
 const inlineTags = { StrongEmphasis: 'strong', Emphasis: 'em', Strikethrough: 's', InlineCode: 'code', Link: 'span' };
 // Cells are inline contexts. A leading list marker is literal text here.
-const cellParser = markdownLanguage.parser.configure({
+const cellParser = postMarkdownLanguage.parser.configure({
   remove: ['BulletList', 'OrderedList', 'ATXHeading', 'Blockquote', 'HTMLBlock',
     'SetextHeading', 'FencedCode', 'HorizontalRule', 'CodeBlock', 'LinkReference', 'Table'],
 });
@@ -83,7 +83,7 @@ export function formatted(text, className) {
       }
     }
     container.textContent = text;
-  } else append(container, markdownLanguage.parser.parse(text).topNode);
+  } else append(container, postMarkdownLanguage.parser.parse(text).topNode);
   return container;
 }
 

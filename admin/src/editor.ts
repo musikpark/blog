@@ -7,7 +7,8 @@ import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
+import { markdownKeymap } from '@codemirror/lang-markdown';
+import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap } from './list-keys.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
@@ -102,7 +103,7 @@ const editor = new EditorView({
   state: EditorState.create({
     doc: container.dataset.body,
     extensions: [
-      markdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
+      postMarkdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
       imageMode.of(imageToggle.checked ? liveImages : []),
       tableMode.of(tableToggle.checked ? liveTables : []),
       Prec.high(EditorView.domEventHandlers({
