@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import {
-  lstatSync, readFileSync, renameSync, rmSync, writeFileSync, linkSync, symlinkSync,
+  lstatSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync, linkSync, symlinkSync,
 } from 'node:fs';
 import { chmod, cp, mkdir, readdir, readlink, rm, writeFile, stat, readFile } from 'node:fs/promises';
 import { join, resolve, relative } from 'node:path';
@@ -12,6 +12,7 @@ import { draftPath, DraftError, openDraft, originals, postVersion, serializePost
 import { copyUploads, publishImages } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
+import { activateRename, planRename, stageRename, verifyRenameOutput } from './slug-rename.mjs';
 import { unusedOriginals } from './asset-scan.mjs';
 
 const root = resolve(contentRoot, '../..');
@@ -155,6 +156,13 @@ export function rebuildSite(build = buildSite) {
   return release({ rebuild: true }, build);
 }
 
+export async function renameSlug(input, build = buildSite) {
+  if (!releasesRoot) throw new DraftError('서버에서만 주소를 변경할 수 있습니다.', 403);
+  if (input.token) return release({ rebuild: true, rename: input }, build);
+  if (running) throw new DraftError('블로그를 빌드 중입니다. 잠시 후 다시 시도하세요.', 409);
+  return (await planRename(input, await liveSlugs())).summary;
+}
+
 let running = false;
 export const isPublishing = () => running;
 async function release(request, build) {
@@ -176,6 +184,7 @@ async function release(request, build) {
       if (!known.has(name)) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
     }
 
+    const plan = request.rename && await planRename(request.rename, live);
     // A full rebuild uses exactly the live set, even when it is empty.
     let path;
     if (!request.rebuild) {
@@ -230,8 +239,10 @@ async function release(request, build) {
       source = serializePost(draft.meta, lintBody(prepared.body, path));
       await writeFile(staged(path), source);
     }
+    if (plan) await stageRename(plan, staged, live);
     await build(work);
     const output = join(work, 'dist');
+    if (plan) verifyRenameOutput(plan, output);
     const generated = await postSlugs(output);
     if (generated.size !== live.size || [...generated].some(name => !live.has(name))) {
       throw new DraftError('빌드된 글 목록이 요청한 발행 상태와 달라 배포를 중지했습니다.', 422);
@@ -261,7 +272,12 @@ async function release(request, build) {
       await copyUploads(uploads.keys(), imagesRoot, staged(imagesRoot));
     }
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
-    if (draft) {
+    if (plan) {
+      // Include drafts saved during the build in the final conflict check.
+      await planRename(request.rename, await liveSlugs());
+      if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
+      activateRename(plan, () => switchSite(slot));
+    } else if (draft) {
       activate(draft, path, source, slot);
       cleanCopiedUploads(uploads, imagesRoot);
     } else {

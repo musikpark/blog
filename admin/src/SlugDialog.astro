@@ -1,0 +1,27 @@
+<dialog id="slug-dialog" aria-labelledby="slug-heading">
+  <form>
+    <h2 id="slug-heading">슬러그 변경</h2>
+    <div class="slug-path" id="old-path"></div>
+    <label>새 슬러그
+      <input required autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="slug-rule" />
+    </label>
+    <small id="slug-rule"></small>
+    <p class="note">이전 주소는 폐기되며 자동 연결되지 않습니다. 변경 시 저장된 원본으로 블로그 전체를 다시 빌드합니다. 초안은 발행되지 않습니다.</p>
+    <div role="status" aria-live="polite"></div>
+    <p role="alert" hidden></p>
+    <div class="tools">
+      <button type="button">취소</button>
+      <button class="primary" type="submit">변경 내용 확인</button>
+    </div>
+  </form>
+</dialog>
+<style>
+  form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; overflow-wrap: anywhere; }
+  label { display: grid; gap: 6px; font-weight: 600; }
+  input { min-width: 0; font-weight: 400; }
+  small { margin-top: -8px; color: var(--color-secondary); }
+  p { margin: 0; }
+  [role=status] { white-space: pre-line; line-height: 1.7; }
+  [role=status]:empty { display: none; }
+  .tools { justify-content: flex-end; }
+</style>

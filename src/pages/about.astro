@@ -1,8 +1,12 @@
 ---
+import { getCollection } from 'astro:content';
 import BaseLayout from '../components/layouts/BaseLayout.astro';
 import Social from '../components/Social.astro';
 import GalleryHeader from '../components/GalleryHeader.astro';
 import profileImage from '../assets/imgs/profile cat foil.avif';
+
+const firstPost = (await getCollection('post')).find(post => post.data.title === 'Hello, Blog!');
+const firstPostHref = firstPost && '/posts/' + firstPost.id + '/?g=' + firstPost.data.categories[0].id;
 ---
 
 <BaseLayout
@@ -115,7 +119,7 @@ import profileImage from '../assets/imgs/profile cat foil.avif';
           <time datetime="2026-09-30">2026.09.30</time>
           <div>
             <h3>블로그 시작</h3>
-            <p>첫 번째 게시글 《<a href="/posts/hello-blog/?g=dev">Hello, Blog!</a>》를 공개. 나만의 기록을 남길 수 있는 공간을 구축합니다.</p>
+            <p>첫 번째 게시글 《{firstPostHref ? <a href={firstPostHref}>Hello, Blog!</a> : 'Hello, Blog!'}》를 공개. 나만의 기록을 남길 수 있는 공간을 구축합니다.</p>
           </div>
         </li>
       </ol>

@@ -28,7 +28,13 @@ export const galleryDeleted = () => { galleryVersion++; };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
-function frontmatter(text) {
+export function renamedDocuments() {
+  documentVersion++;
+  titleVersion++;
+  galleryVersion++;
+}
+
+export function frontmatter(text) {
   const match = /^(\uFEFF?---[ \t]*\r?\n)([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(text);
   if (!match || match.index !== 0) throw new Error('문서 앞부분의 YAML을 확인하세요.');
   return match;

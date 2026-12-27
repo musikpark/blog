@@ -1,3 +1,4 @@
+import { openSlugDialog } from './slug-dialog';
 import { uploadImage } from './upload-image';
 
 type Site = { title: string; url: string; description?: string };
@@ -18,6 +19,24 @@ function setup(dialog: HTMLDialogElement) {
   let current: Entry;
   let blob = '';
   let busy = false;
+  const rename = document.querySelector<HTMLButtonElement>('#rename-slug');
+  const snapshot = () => JSON.stringify([...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')].map(el => el.value));
+  let saved = '';
+  if (rename) rename.onclick = () => {
+    if (busy || !current.id || !current.revision || current.kind === 'group') return;
+    if (snapshot() !== saved) {
+      status.textContent = '편집 중인 내용을 먼저 저장한 뒤 슬러그를 변경하세요.';
+      status.hidden = false;
+      status.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    status.hidden = true;
+    openSlugDialog({ kind: current.kind, from: current.id, revision: current.revision },
+      () => location.replace('/galleries/?renamed=' + current.kind));
+  };
+  if (new URLSearchParams(location.search).get('renamed') === 'minor-gallery') {
+    window.addEventListener('load', () => document.querySelector<HTMLButtonElement>('[data-filter="minor-gallery"]')?.click());
+  }
   function addSite(data?: Site) {
     const row = (document.querySelector<HTMLTemplateElement>('#site-row')!.content.firstElementChild!).cloneNode(true) as HTMLElement;
     const [title, url, description] = row.querySelectorAll('input');
@@ -60,6 +79,8 @@ function setup(dialog: HTMLDialogElement) {
     entry.relatedSites?.forEach(addSite);
     refreshPreview();
     refresh();
+    saved = snapshot();
+    if (rename) rename.hidden = !entry.id || entry.kind === 'group';
     dialog.showModal();
     (entry.id ? field('title') : id).focus();
   }

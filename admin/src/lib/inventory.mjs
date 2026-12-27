@@ -22,7 +22,7 @@ export async function* documents() {
       const url = scope === '휴지통' ? '/trash/' : scope === '초안'
         ? '/write/?draft=' + basename(file, '.mdx')
         : basename(file).startsWith('_') ? '' : '/write/?post=' + encodeURIComponent(file.replace(/\.mdx?$/, ''));
-      yield { label, url, source, ...parsed };
+      yield { label, url, scope, path, source, ...parsed };
     }
   }
 }

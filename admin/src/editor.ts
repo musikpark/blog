@@ -1,3 +1,4 @@
+import { openSlugDialog } from './slug-dialog';
 import { setupPreflight } from './preflight.mjs';
 import { setupPalette } from './command-palette.mjs';
 import { previewHeading, alignPreview, rememberPosition } from './editor-position.mjs';
@@ -27,6 +28,7 @@ import { setupThumbnail } from './post-thumbnail';
 
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+const renameButton = document.querySelector<HTMLButtonElement>('#rename-slug');
 const publishButton = document.querySelector<HTMLButtonElement>('#publish');
 const keepDateButton = document.querySelector<HTMLButtonElement>('#publish-keep-date');
 const unpublishButton = document.querySelector<HTMLButtonElement>('#unpublish');
@@ -63,6 +65,7 @@ function updateButtons() {
   if (publishButton) {
     const busy = uploadingCover || !!saving || publishing;
     const unchanged = !form.dataset.revision && !pendingContent;
+    if (renameButton) renameButton.disabled = busy;
     publishButton.disabled = busy || (publishButton.dataset.live === 'yes' && unchanged);
     if (keepDateButton) keepDateButton.disabled = busy || unchanged;
   }
@@ -391,10 +394,19 @@ async function saveVersion(version: number, manual: boolean) {
 }
 
 form.onsubmit = event => { event.preventDefault(); void save(true); };
-setupPalette(editor, form, async () => {
+async function prepareNavigation() {
   if (publishing || uploadingCover) return false;
   return await flushChanges() && !publishing && !uploadingCover;
-});
+}
+setupPalette(editor, form, prepareNavigation);
+if (renameButton) renameButton.onclick = async () => {
+  if (!await prepareNavigation()) return;
+  const { original, originalHash, revision, id } = form.dataset;
+  openSlugDialog({ kind: 'post', from: original!, revision: originalHash! }, to => {
+    form.dataset.original = to;
+    location.replace('/write/?' + (revision ? 'draft=' + id : 'post=' + to) + '&renamed');
+  });
+};
 updateButtons();
 
 if (publishButton) {

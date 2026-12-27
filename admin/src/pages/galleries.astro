@@ -1,4 +1,6 @@
 ---
+import { releasesRoot } from '../../paths.mjs';
+import SlugDialog from '../SlugDialog.astro';
 import Shell from '../layouts/Shell.astro';
 import ListFilters from '../ListFilters.astro';
 import { catalog, references } from '../lib/galleries.mjs';
@@ -22,6 +24,8 @@ const [initialKind, , initialCount] = tabs[0];
       <button class="primary" data-new="gallery">새 갤러리</button>
     </div>}
   </div>
+  {releasesRoot && <SlugDialog />}
+  {Astro.url.searchParams.has('renamed') && <p class="published" role="status">슬러그를 변경하고 블로그를 다시 빌드했습니다.</p>}
   {problem && <p role="alert">{problem}</p>}
   {Astro.url.searchParams.has('saved') && <p class="published" role="status">갤러리 변경 사항을 저장했습니다. 재빌드하면 블로그에 적용됩니다.<a href="/site/">사이트 관리 →</a></p>}
   {data && <>
@@ -49,7 +53,11 @@ const [initialKind, , initialCount] = tabs[0];
         <h2 id="gallery-heading"></h2>
         <div class="pair">
           <label>종류<select name="kind"><option value="gallery">일반 갤러리</option><option value="minor-gallery">마이너 갤러리</option><option value="group">마이너 그룹</option></select></label>
-          <label>슬러그<input name="id" required maxlength="180" autocomplete="off" placeholder="영문 소문자와 하이픈" /></label>
+          <div class="slug-field">
+            <label for="gallery-slug">슬러그</label>
+            {releasesRoot && <button type="button" hidden id="rename-slug" aria-haspopup="dialog" aria-label="슬러그 변경">변경</button>}
+            <input id="gallery-slug" name="id" required maxlength="180" autocomplete="off" placeholder="영문 소문자와 하이픈" />
+          </div>
         </div>
         <div class="pair">
           <label>이름<input name="title" required /></label>

@@ -82,7 +82,11 @@ p[role=alert] { color: var(--color-danger); }
 }
 #rebuild-dialog [role=alert] { white-space: pre-wrap; }
 #publish-state { line-height: 1.65; }
-#slug[readonly] { background: var(--color-surface-muted); color: var(--color-secondary); }
+.slug-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; row-gap: 6px; }
+.slug-field input { grid-column: 1 / -1; min-width: 0; margin-top: 0; }
+#rename-slug { border: 0; background: none; padding: 0 2px; min-height: 0; font-size: 13px; color: var(--color-link); }
+#rename-slug:hover { text-decoration: underline; }
+.slug-field input[readonly] { background: var(--color-surface-muted); color: var(--color-secondary); }
 .filters { margin-bottom: 12px; gap: 12px; }
 .filters [role=group] { display: flex; gap: 18px; }
 .filters button { padding: 8px 0; font-size: 16px; border: 0; background: none; color: var(--color-secondary); gap: 6px; }
@@ -165,7 +169,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   .toolbar button { min-width: 34px; min-height: 36px; }
 }
 #media-tip { margin: 8px 16px; }
-#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
+#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
   width: min(460px, calc(100% - 28px));
   max-height: 90dvh;
   margin: auto;
@@ -177,7 +181,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   border-radius: 4px;
   overscroll-behavior: contain;
 }
-:is(#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
+:is(#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
 :is(#media-dialog, #callout-dialog, #code-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #media-dialog .note { margin: -10px 0 0; font-size: 13px; }
 :is(#media-dialog, #callout-dialog, #code-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
