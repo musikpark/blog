@@ -85,3 +85,26 @@ test('line joins, incomplete tags and code fences update the preview immediately
   edit({ from: 3, insert: '~~~mdx\n' }, 0);
   edit({ from: 3, to: 10 }, 2);
 });
+
+test('an unfinished component watches its continuation, not every prose edit', () => {
+  const prefix = '본문\n\n<Img\n  src="imgs/x.png"\n';
+  const doc = prefix + '  /\n\n무관한 문장\n\n' + photo;
+  let state = EditorState.create({ doc, extensions: liveImages });
+  const tr = state.update({ changes: { from: doc.indexOf('문장'), insert: '새 ' } });
+  const changed = tr.newDoc;
+  changed.toString = () => assert.fail('unexpected full document scan');
+  try { state = tr.state; } finally { delete changed.toString; }
+  assert.equal(state.field(imageField).images.size, 1);
+  state = state.update({ changes: { from: prefix.length + 3, insert: '>' } }).state;
+  assert.equal(state.field(imageField).images.size, 2);
+});
+
+test('restore multiline image arrays after a missing key delimiter and earlier edits', () => {
+  const doc = '앞부분\n\n<ImgCollage\n  images={[\n    {src\n     "imgs/x.png"}\n  ]}\n/>';
+  let state = EditorState.create({ doc, extensions: liveImages });
+  assert.equal(state.field(imageField).images.size, 0);
+  state = state.update({ changes: { from: 0, insert: '추가\n' } }).state;
+  const from = state.sliceDoc().indexOf('"imgs');
+  state = state.update({ changes: { from, insert: ':' } }).state;
+  assert.equal(state.field(imageField).images.size, 1);
+});

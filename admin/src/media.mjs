@@ -83,7 +83,7 @@ function format(props, items) {
 }
 
 // Read only literal component props. Never evaluate JavaScript from a note.
-function parseMedia(text, start) {
+function parseMedia(text, start, progress) {
   let pos = start;
   const sources = [];
   function source(value) {
@@ -94,7 +94,10 @@ function parseMedia(text, start) {
   function take(pattern) {
     pattern.lastIndex = pos;
     const match = pattern.exec(text);
-    if (match) pos = pattern.lastIndex;
+    if (match) {
+      pos = pattern.lastIndex;
+      if (progress) progress.to = pos;
+    }
     return match?.[1] ?? match?.[0];
   }
   function expect(pattern) {
@@ -198,9 +201,9 @@ export function* mediaStarts(text, limit = text.length) {
   }
 }
 
-export function readBlock(text, from) {
+export function readBlock(text, from, progress) {
   try {
-    const block = parseMedia(text, from);
+    const block = parseMedia(text, from, progress);
     const end = text.indexOf("\n", block.to);
     if (text.slice(block.to, end < 0 ? text.length : end).trim()) return;
     block.indent = text.slice(text.lastIndexOf("\n", from - 1) + 1, from);

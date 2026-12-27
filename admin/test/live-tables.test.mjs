@@ -126,3 +126,44 @@ test('single row edits match full serialization with short rows and escaped pipe
     assert.equal(tableRow(row, data.width), lines[i ? i + 1 : 0]);
   });
 });
+
+test('ordinary typing maps unaffected tables without reading their contents', () => {
+  const doc = raw + '\n\n문장\n\n' + clean;
+  const state = EditorState.create({ doc, extensions: [markdownLanguage, liveTables] });
+  const tr = state.update({ changes: { from: doc.indexOf('문장') + 1, insert: '자' } });
+  const next = tr.newDoc;
+  const slice = next.sliceString;
+  const reads = [];
+  next.sliceString = function (from, to, ...rest) {
+    if (to - from >= clean.length) reads.push([from, to]);
+    return slice.call(this, from, to, ...rest);
+  };
+  let tables;
+  try { tables = tr.state.field(tableField); } finally { delete next.sliceString; }
+  assert.equal(tables.size, 2);
+  assert.equal(tables.iter(next.length).from, next.length - clean.length);
+  assert.deepEqual(reads, []);
+});
+
+test('structural edits keep the same table boundaries as a fresh parse', () => {
+  const extensions = [markdownLanguage, liveTables];
+  let state = EditorState.create({ doc: '앞\n\n' + raw + '\n\n뒤\n\n' + clean, extensions });
+  function widgets(state) {
+    const result = [];
+    for (const it = state.field(tableField).iter(); it.value; it.next()) {
+      result.push([it.from, it.to, it.value.widget.raw]);
+    }
+    return result;
+  }
+  function edit(changes) {
+    state = state.update({ changes }).state;
+    assert.deepEqual(widgets(state), widgets(EditorState.create({ doc: state.sliceDoc(), extensions })));
+  }
+  edit({ from: 0, insert: '~~~md\n' });
+  edit({ from: 0, to: 6 });
+  edit({ from: 1, to: 3 });
+  edit({ from: 1, insert: '\n\n' });
+  edit({ from: state.sliceDoc().indexOf('뒤'), insert: 'x|y\n---|---\n1|2\n\n' });
+  edit({ from: state.doc.length - 3, insert: '값' });
+  edit([{ from: 0, insert: '앞' }, { from: state.doc.length, insert: '\n\n끝' }]);
+});

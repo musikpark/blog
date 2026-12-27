@@ -1,4 +1,4 @@
-import { StateEffect, StateField } from '@codemirror/state';
+import { RangeSet, RangeValue, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { mediaStarts, readBlock } from './media.mjs';
 import { renderImages } from './render-images.mjs';
@@ -38,10 +38,11 @@ class ImageWidget extends WidgetType {
 
 // Index complete image blocks once. Keep the raw text so a structural edit
 // elsewhere can reuse both the parsed props and the existing widget.
+const unfinished = new RangeValue();
 function indexImages(doc, previous = Decoration.none) {
   const text = doc.toString();
   const ranges = [];
-  let incomplete = false;
+  const pending = [];
   const old = previous.iter();
   for (const from of mediaStarts(text)) {
     if (!text.startsWith('<Img', from)) continue;
@@ -52,17 +53,22 @@ function indexImages(doc, previous = Decoration.none) {
       ranges.push(old.value.range(start, old.to));
       continue;
     }
-    const block = readBlock(text, from);
+    const progress = { to: from };
+    const block = readBlock(text, from, progress);
     if (!block) {
-      // A later edit on a continuation line can complete an unfinished tag.
-      incomplete = true;
+      // Watch the parsed prefix through the first failed token. Whitespace
+      // and a collage key before ':' may span lines, quoted values cannot.
+      const lookahead = /\s*(?:[a-zA-Z]+\s*)?/y;
+      lookahead.lastIndex = progress.to;
+      lookahead.exec(text);
+      pending.push(unfinished.range(start, doc.lineAt(lookahead.lastIndex).to));
       continue;
     }
     const end = doc.lineAt(block.to).to;
     const widget = new ImageWidget(text.slice(from, end), block);
     ranges.push(Decoration.replace({ block: true, widget }).range(start, end));
   }
-  return { images: Decoration.set(ranges), incomplete };
+  return { images: Decoration.set(ranges), incomplete: RangeSet.of(pending) };
 }
 
 // Only the old and new lines touched by an edit can introduce or remove a
@@ -73,14 +79,16 @@ function hasMarker(doc, from, to) {
 }
 
 function updateIndex(value, tr) {
-  let recheck = value.incomplete;
+  let recheck = false;
   tr.changes.iterChangedRanges((from, to, newFrom, newTo) => {
     if (recheck) return;
-    value.images.between(from, to, () => { recheck = true; return false; });
+    const touched = () => { recheck = true; return false; };
+    value.images.between(from, to, touched);
+    if (!recheck) value.incomplete.between(from, to, touched);
     recheck ||= hasMarker(tr.startState.doc, from, to) || hasMarker(tr.newDoc, newFrom, newTo);
   });
   const images = value.images.map(tr.changes);
-  return recheck ? indexImages(tr.newDoc, images) : { images, incomplete: false };
+  return recheck ? indexImages(tr.newDoc, images) : { images, incomplete: value.incomplete.map(tr.changes) };
 }
 
 function imageAt(images, pos) {

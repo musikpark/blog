@@ -49,8 +49,8 @@ async function readArticle({ slug, path }) {
 }
 
 // Only build the reverse index on first request, sharing work with heading lookups.
-export function linkCatalog(posts) {
-  const articles = new Map();
+export function linkCatalog(posts, articles = new Map()) {
+  const bySlug = new Map(posts.map(p => [p.slug, p]));
   function article(post) {
     if (!articles.has(post.slug)) articles.set(post.slug, readArticle(post).catch(error => {
       articles.delete(post.slug);
@@ -72,7 +72,7 @@ export function linkCatalog(posts) {
   return {
     list: posts.map(({ slug, title }) => ({ slug, title })),
     async lookup(slug, backlinks) {
-      const post = posts.find(p => p.slug === slug);
+      const post = bySlug.get(slug);
       if (!post) return [];
       if (!backlinks) return (await article(post)).headings;
       reverse ??= reverseIndex().catch(error => { reverse = undefined; throw error; });

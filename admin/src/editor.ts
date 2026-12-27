@@ -37,7 +37,7 @@ const container = document.getElementById('editor')!;
 const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 const selected = new Map<string, string[]>();
 const galleryNames = new Map<string, Map<string, string>>();
-let timer: number;
+let timer: number | undefined;
 let generation = 0;
 let clean = 0;
 let saving: Promise<void> | undefined;
@@ -74,7 +74,10 @@ function changed(event?: Event) {
   updateButtons();
   status.textContent = '저장 대기 중';
   clearTimeout(timer);
-  timer = window.setTimeout(() => void save(), 1500);
+  timer = window.setTimeout(() => {
+    timer = undefined;
+    void save();
+  }, 1500);
 }
 
 const typography = document.querySelector<HTMLInputElement>('#smart-typography')!;
@@ -268,23 +271,36 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
 }
 
 function save(manual = false): Promise<void> | undefined {
-  // A publish confirmation can arrive while the autosave timer's request is in flight.
+  // The pending timer belongs to the latest edit, even when an older request finishes.
   if (saving) {
     if (manual) manualQueued = true;
     return saving;
   }
   if (generation === clean && !(manual && needsFormat)) return;
   clearTimeout(timer);
+  timer = undefined;
   const version = generation;
   saving = saveVersion(version, manual).finally(() => {
     saving = undefined;
     updateButtons();
     const queued = manualQueued;
     manualQueued = false;
-    if (generation !== version || queued) void save(queued);
+    if (queued || (generation !== version && timer === undefined)) void save(queued);
+    else if (generation !== version && error.hidden) status.textContent = '저장 대기 중';
   });
   updateButtons();
   return saving;
+}
+
+// Navigation and publication must wait for the current snapshot, including a queued Ctrl+S.
+async function flushChanges() {
+  if (saving) {
+    while (saving) await saving;
+    if (!error.hidden) return false;
+  }
+  if (generation !== clean) await save();
+  while (saving) await saving;
+  return generation === clean;
 }
 
 async function saveMemo(text: string) {
@@ -354,7 +370,7 @@ async function saveVersion(version: number, manual: boolean) {
           annotations: isolateHistory.of('full') });
       }
     }
-    if (contentVersion === content) refreshAttachments(editor.state.doc.toString());
+    if (contentVersion === content) refreshAttachments(editor.state.doc === doc ? body : editor.state.doc.toString());
     if (!location.search.startsWith('?draft=')) {
       position.store();
       window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
@@ -377,9 +393,7 @@ async function saveVersion(version: number, manual: boolean) {
 form.onsubmit = event => { event.preventDefault(); void save(true); };
 setupPalette(editor, form, async () => {
   if (publishing || uploadingCover) return false;
-  if (saving) await saving;
-  if (generation !== clean) await save();
-  return generation === clean && !saving && !publishing && !uploadingCover;
+  return await flushChanges() && !publishing && !uploadingCover;
 });
 updateButtons();
 
@@ -432,10 +446,9 @@ if (publishButton) {
     updateButtons();
     error.hidden = true;
     try {
-      if (generation !== clean) {
+      if (saving || generation !== clean) {
         state.textContent = '변경 사항을 저장하고 있습니다…';
-        await save();
-        if (!error.hidden || generation !== clean) throw new Error(error.textContent || '먼저 저장하세요.');
+        if (!await flushChanges() || !error.hidden) throw new Error(error.textContent || '먼저 저장하세요.');
       }
       const useOriginal = !!form.dataset.original && !form.dataset.revision;
       if (withdrawing && !useOriginal) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');

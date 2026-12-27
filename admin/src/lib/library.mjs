@@ -20,6 +20,8 @@ const folder = join(contentRoot, 'post');
 // A delete scans several folders asynchronously. Detect moves and autosaves
 // during that scan, and invalidate in-flight gallery checks after a delete.
 let documentVersion = 0;
+let titleVersion = 0;
+export const draftTitleVersion = () => titleVersion;
 let galleryVersion = 0;
 export const documentRevision = () => documentVersion;
 export const galleryDeleted = () => { galleryVersion++; };
@@ -133,12 +135,21 @@ export function openDraft(id) {
   return draft;
 }
 
-async function listDrafts(dir) {
+// Bound concurrent file reads even for large archives.
+export async function mapFiles(files, read) {
+  const results = [];
+  for (let i = 0; i < files.length; i += 16) {
+    results.push(...await Promise.all(files.slice(i, i + 16).map(read)));
+  }
+  return results;
+}
+
+async function listDrafts(dir, titlesOnly = false) {
   const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  const drafts = await Promise.all(entries.map(async entry => {
+  const drafts = await mapFiles(entries, async entry => {
     if (!entry.isFile() || !entry.name.endsWith('.mdx')) return;
     const parts = entry.name.slice(0, -4).split('.');
     const [id, timestamp] = parts;
@@ -149,10 +160,19 @@ async function listDrafts(dir) {
     });
     if (source === undefined) return; // Moved while the list was loading.
     const { meta } = splitDocument(source, true);
-    return { id, slug: meta._draft.slug, savedAt: meta._draft.savedAt, meta,
-      revision: hash(source), deletedAt: Number(timestamp ?? 0) };
-  }));
+    const { slug, savedAt } = meta._draft;
+    if (titlesOnly) return { id, slug, savedAt, title: meta.title };
+    return { id, slug, savedAt, meta, revision: hash(source), deletedAt: Number(timestamp ?? 0) };
+  });
   return drafts.filter(draft => draft !== undefined);
+}
+
+export async function draftTitles() {
+  const drafts = await listDrafts(draftsRoot, true);
+  drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  return drafts.map(({ id, slug, title }) => ({
+    key: 'draft=' + id, title: title || '제목 없음', hint: '초안 · ' + (slug || '슬러그 없음'),
+  }));
 }
 
 export async function listTrash() {
@@ -208,15 +228,16 @@ export function changeTrash({ action, id, revision, deletedAt }) {
   }
   mkdirSync(moving ? trashRoot : draftsRoot, { recursive: true, mode: 0o700 });
   renameSync(source, target);
+  titleVersion++;
   documentVersion++;
 }
 
 export async function listDocuments() {
   const drafts = await listDrafts(draftsRoot);
-  const posts = await Promise.all((await originals()).map(async ({ path, slug }) => {
+  const posts = await mapFiles(await originals(), async ({ path, slug }) => {
     const { meta } = splitDocument(await readFile(path, 'utf8'), true);
     return { slug, meta };
-  }));
+  });
   // An edit draft shares the original's current memo, even after restoration.
   const memos = new Map(posts.map(post => [post.slug, post.meta.memo]));
   for (const draft of drafts) {
@@ -299,6 +320,7 @@ export async function saveDraft(input) {
   const text = serializePost(meta, body);
   mkdirSync(draftsRoot, { recursive: true, mode: 0o700 });
   writeDocument(path, text);
+  if (!current || current.slug !== slug || current.meta.title !== title?.trim()) titleVersion++;
   return { revision: hash(text), savedAt };
 }
 

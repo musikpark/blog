@@ -19,7 +19,34 @@ export function formatActiveCell(view, name) {
   return true;
 }
 
-function indexTables(state, previous, edit) {
+// A single-line edit inside the same top-level paragraph cannot change a
+// table elsewhere. For a partial parse or structural change, use the full index.
+function editedBlock(tr) {
+  const before = tr.startState, after = tr.state;
+  const oldTree = syntaxTree(before), tree = syntaxTree(after);
+  if (oldTree.length !== before.doc.length || tree.length !== after.doc.length) return;
+  let change, multiple = false;
+  tr.changes.iterChangedRanges((from, to, start, end) => {
+    if (change) multiple = true;
+    change = { from, to, start, end };
+  });
+  if (!change || multiple) return;
+  const { from, to, start, end } = change;
+  function blockAt(state, tree, a, b) {
+    const line = state.doc.lineAt(a);
+    if (b > line.to || !line.length) return;
+    let node = tree.resolve(a, a === line.to ? -1 : 1);
+    while (node.parent && !node.parent.type.isTop) node = node.parent;
+    if (node.parent && node.from <= a && node.to >= b) return node;
+  }
+  const old = blockAt(before, oldTree, from, to);
+  if (!old || (old.name !== 'Paragraph' && old.name !== 'Table')) return;
+  const next = blockAt(after, tree, start, end);
+  if (next?.name === old.name && next.from === old.from &&
+      next.to === old.to + after.doc.length - before.doc.length) return next;
+}
+
+function indexTables(state, previous) {
   const ranges = [];
   const doc = state.doc;
   const old = previous.iter();
@@ -33,17 +60,6 @@ function indexTables(state, previous, edit) {
     if (old.value && old.from === from && old.to === to &&
         old.value.widget.raw === doc.sliceString(from, to)) {
       ranges.push(old.value.range(from, to));
-      return false;
-    }
-    // A live cell edit already has the new row. Reuse the other immutable
-    // rows only when the parser still finds the exact same table boundaries.
-    if (edit?.from === from && old.value && old.from === from && old.to === to &&
-        edit.source === doc.sliceString(from, to)) {
-      const data = old.value.widget.data;
-      const rows = data.rows.slice();
-      rows[edit.index] = edit.cells;
-      const widget = new TableWidget(edit.source, { ...data, rows });
-      ranges.push(Decoration.replace({ block: true, widget }).range(from, to));
       return false;
     }
     // Lezer may include following prose or a standalone MDX component as a row.
@@ -66,7 +82,28 @@ export const tableField = StateField.define({
   create: state => indexTables(state, Decoration.none),
   update(value, tr) {
     if (!tr.docChanged && syntaxTree(tr.startState) === syntaxTree(tr.state)) return value;
-    return indexTables(tr.state, value.map(tr.changes), tr.annotation(rowEdit));
+    const mapped = value.map(tr.changes);
+    const block = tr.docChanged && editedBlock(tr);
+    if (block?.name === 'Paragraph') return mapped;
+    const edit = tr.annotation(rowEdit);
+    if (block?.name === 'Table' && edit) {
+      // Only a normalized cell edit supplies the updated source and row.
+      // Fall back if the parser absorbed adjacent prose or moved a boundary.
+      const from = tr.newDoc.lineAt(block.from).from, to = tr.newDoc.lineAt(block.to).to;
+      const old = mapped.iter(from);
+      if (edit.from === from && old.value && old.from === from && old.to === to &&
+          edit.source === tr.newDoc.sliceString(from, to)) {
+        const data = old.value.widget.data;
+        const rows = data.rows.slice();
+        rows[edit.index] = edit.cells;
+        const widget = new TableWidget(edit.source, { ...data, rows });
+        return mapped.update({
+          filterFrom: from, filterTo: to, filter: start => start !== from,
+          add: [Decoration.replace({ block: true, widget }).range(from, to)],
+        });
+      }
+    }
+    return indexTables(tr.state, mapped);
   },
   provide: field => [
     EditorView.decorations.from(field),
@@ -130,6 +167,25 @@ class TableWidget extends WidgetType {
     const start = () => view.posAtDOM(root);
 
     const spans = tableSpans(rows);
+    // Freeze measured widths only while editing large tables. Keep automatic
+    // sizing for merged headers, and restore it when leaving the table.
+    function lockColumns() {
+      if (rows.length * width < 1000 || table.style.tableLayout || head.rows[0].cells.length !== width) return;
+      const widths = Array.from(head.rows[0].cells, cell => cell.getBoundingClientRect().width);
+      const total = table.getBoundingClientRect().width;
+      if (!total) return;
+      for (const [i, cell] of Array.from(head.rows[0].cells).entries()) {
+        cell.style.width = (100 * widths[i] / total) + '%';
+      }
+      table.style.width = total + 'px';
+      table.style.tableLayout = 'fixed';
+    }
+    function unlockColumns(event) {
+      if (!table.style.tableLayout || table.contains(event.relatedTarget)) return;
+      for (const cell of head.rows[0].cells) cell.style.removeProperty('width');
+      table.style.removeProperty('width');
+      table.style.removeProperty('table-layout');
+    }
     const grid = rows.map(() => Array(width));
     const head = table.createTHead(), body = table.createTBody();
     let index = 0;
@@ -224,7 +280,9 @@ class TableWidget extends WidgetType {
       input.rows = 1;
       input.value = cellInput(rows[r][c] ?? '');
       input.spellcheck = false;
-      cell.style.minWidth = cell.offsetWidth + 'px';
+      const cellWidth = cell.offsetWidth;
+      lockColumns();
+      cell.style.minWidth = cellWidth + 'px';
       cell.replaceChildren(input);
       let first = true;
       function syncCell(separate) {
@@ -238,7 +296,8 @@ class TableWidget extends WidgetType {
       };
       input.oninput = () => syncCell(first ? 'before' : undefined);
       input.onselectionchange = () => updateCompletion(view, input, syncCell);
-      input.onblur = () => {
+      input.onblur = event => {
+        unlockColumns(event);
         cell.style.removeProperty('min-width');
         renderCell(cell, rows[r][c] ?? '');
         view.requestMeasure();

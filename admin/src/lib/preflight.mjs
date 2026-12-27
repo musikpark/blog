@@ -2,7 +2,7 @@ import Slugger from 'github-slugger';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { releasesRoot } from '../../paths.mjs';
 import { readBlock } from '../media.mjs';
-import { linkCatalog } from './article-links.mjs';
+import { preflightLinks } from './post-navigation.mjs';
 import { inspectBody, localPath, exists } from './inspect.mjs';
 import { galleryFiles, originals, DraftError } from './library.mjs';
 import { parseBody } from './post-lint.mjs';
@@ -95,7 +95,7 @@ export async function preflight({ title, slug, original, categories, mcategories
   for (const [name, { line, required }] of images) {
     if (!await imageFile(name)) report(line, '이미지를 찾을 수 없습니다 · ' + name, required);
   }
-  const catalog = linkCatalog(posts);
+  let catalog;
   for (const [href, { line, path }] of links) {
     if (warnings.length >= 60) break;
     if (!await exists(path, published, galleries)) {
@@ -107,10 +107,14 @@ export async function preflight({ title, slug, original, categories, mcategories
     let id;
     try { id = decodeURIComponent(href.slice(href.indexOf('#') + 1)); } catch { continue; }
     if (!id || /^(?:user-content-)?fn/.test(id)) continue;
-    if (post === slug ? !anchors.has(id) : releasesRoot && known.has(post) &&
-        !(await catalog.lookup(post, false)).some(h => h.slug === id)) {
-      report(line, '소제목을 확인하세요 · ' + href);
+    if (post === slug) {
+      if (anchors.has(id)) continue;
+    } else {
+      if (!releasesRoot || !known.has(post)) continue;
+      catalog ??= await preflightLinks(posts);
+      if ((await catalog.lookup(post, false)).some(h => h.slug === id)) continue;
     }
+    report(line, '소제목을 확인하세요 · ' + href);
   }
   return [...issues, ...warnings].slice(0, 60);
 }

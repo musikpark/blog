@@ -111,20 +111,23 @@ export function setupPalette(view, form, saveBeforeLeaving) {
     if (!posts) { items = commands(); return render(); }
     message.textContent = '게시글을 불러오는 중…';
     try {
-      if (!cache || Date.now() - cache.time > 30000) {
+      if (!cache || Date.now() - cache.time > 10000) {
         const response = await fetch('/api/switch-posts/');
         if (!response.ok) throw new Error();
         cache = { items: await response.json(), time: Date.now() };
       }
       if (request !== version || !dialog.open) return;
       const recent = new Map(positions().map((p,i) => [p.key,i]));
-      items = cache.items.filter(p => p.key !== positionKey(form))
+      const current = positionKey(form);
+      items = cache.items.filter(p => p.key !== current)
         .sort((a,b) => (recent.get(a.key) ?? 99) - (recent.get(b.key) ?? 99));
       render();
     } catch {
       if (request === version) message.textContent = '목록을 열지 못했습니다. 연결을 확인하세요.';
     }
   }
+  // Another tab may have renamed or removed a draft while this one was hidden.
+  window.addEventListener('focus', () => { cache = undefined; });
   byId('open-commands').onclick = () => open('commands');
   byId('open-posts').onclick = () => open('posts');
   byId('command-close').onclick = () => { if (!busy) dialog.close(); };
