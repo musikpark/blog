@@ -564,6 +564,29 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
     min-width: 0;
   }
 
+  .post-content :global(.expressive-code .frame .header .title),
+  .post-content :global(.expressive-code .frame .code-language) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .post-content :global(.expressive-code .frame .code-language) {
+    align-self: center;
+    flex: none;
+    max-width: 48%;
+    margin-inline-start: auto;
+    padding: 0.5rem 0.875rem;
+    font-size: var(--text-small);
+    color: var(--color-code-title-text);
+    opacity: 0.85;
+  }
+  .post-content :global(.expressive-code .frame.is-terminal .header .title) {
+    margin-inline-start: 4rem;
+  }
+  .post-content :global(.expressive-code .frame.is-terminal .code-language) {
+    padding-block: 0;
+  }
+
   .post-content :global(img),
   .post-content :global(video) {
     max-width: 100%;

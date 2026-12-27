@@ -1,3 +1,6 @@
+import { pluginLineNumbers } from '@expressive-code/plugin-line-numbers';
+import { pluginCollapsibleSections, pluginCollapsibleSectionsTexts } from '@expressive-code/plugin-collapsible-sections';
+import { languageAliases, languageLabel } from './code-languages.mjs';
 import { slug as headingId } from 'github-slugger';
 import rehypeTableSpans from './table-spans.mjs';
 import remarkCjkFriendly from 'remark-cjk-friendly';
@@ -52,10 +55,15 @@ export const postMarkdown = {
   },
 };
 
+pluginCollapsibleSectionsTexts.addLocale('ko', { collapsedLines: '{lineCount}줄 접힘' });
+
 /** @type {NonNullable<Parameters<typeof import('astro-expressive-code').default>[0]>} */
 export const postCode = {
+  defaultLocale: 'ko',
+  plugins: [pluginLineNumbers(), pluginCollapsibleSections(), languageLabel],
+  defaultProps: { showLineNumbers: false, collapseStyle: 'collapsible-start' },
   themes: ['github-dark'],
-  shiki: { langAlias: { AutoHotkey: 'ahk2', autohotkey: 'ahk2' } },
+  shiki: { langAlias: languageAliases },
   styleOverrides: {
     codeFontFamily: 'var(--font-code)',
     codeFontSize: 'var(--text-ui)',

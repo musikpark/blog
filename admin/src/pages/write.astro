@@ -4,6 +4,7 @@ import { releasesRoot } from '../../paths.mjs';
 import { liveSlugs } from '../lib/publish.mjs';
 import Shell from '../layouts/Shell.astro';
 import { accept } from '../image-options.mjs';
+import CodeDialog from '../CodeDialog.astro';
 import MediaDialog from '../MediaDialog.astro';
 import { callouts } from '../callouts.mjs';
 import PostThumbnail from '../PostThumbnail.astro';
@@ -68,10 +69,12 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           {[
             ['heading', 'H2', '소제목'], ['quote', '❝', '인용문'], ['list', '☷', '목록'],
             ['bold', 'B', '굵게', 'B'], ['italic', 'I', '기울임', 'I'], ['strike', '취소선', '취소선', 'Shift+X'],
-            ['mark', '형광펜', '형광펜', 'Alt+M'], ['kbd', '키', '키 표시', 'Alt+B'], ['code', '< >', '인라인 코드'],
+            ['mark', '형광펜', '형광펜', 'Alt+M'], ['kbd', '키', '키 표시', 'Alt+B'], ['code-block', '<>', '코드 블록 삽입 · 수정'],
             ['link', '링크', '링크', 'K'], ['wiki', '내부 링크', '내부 링크', 'Alt+K'], ['footnote', '각주', '각주', 'Alt+F'],
           ].map(([id, text, name, shortcut]) => (
-            <button type="button" data-format={id} aria-keyshortcuts={shortcut && 'Control+' + shortcut} title={shortcut ? name + ' (Ctrl+' + shortcut + ')' : id === 'list' ? '목록 · Shift+Enter 줄바꿈 · Tab / Shift+Tab 단계 변경 · Ctrl+↑ / ↓ 항목 이동' : name} aria-label={name}><span>{text}</span></button>
+            id === 'code-block' ?
+              <button type="button" id="insert-code-block" aria-haspopup="dialog" title={name} aria-label={name}><span>{text}</span></button> :
+              <button type="button" data-format={id} aria-keyshortcuts={shortcut && 'Control+' + shortcut} title={shortcut ? name + ' (Ctrl+' + shortcut + ')' : id === 'list' ? '목록 · Shift+Enter 줄바꿈 · Tab / Shift+Tab 단계 변경 · Ctrl+↑ / ↓ 항목 이동' : name} aria-label={name}><span>{text}</span></button>
           ))}
           <button type="button" id="insert-callout" aria-haspopup="dialog" title="콜아웃 삽입 · 선택한 내용을 콜아웃으로 감싸기">콜아웃</button>
           <button type="button" id="insert-fold" title="독자용 접는 글 삽입 · 처음부터 펼치려면 open 추가">접는 글</button>
@@ -152,6 +155,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     </div>
   </form>
   <MediaDialog />
+  <CodeDialog />
   <dialog id="callout-dialog" aria-labelledby="callout-heading">
     <form method="dialog">
       <h2 id="callout-heading">콜아웃 삽입</h2>

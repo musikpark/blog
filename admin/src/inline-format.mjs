@@ -8,7 +8,6 @@ const formats = {
   mark:   ['<mark>', '</mark>'],
   kbd:    ['<kbd>', '</kbd>'],
   strike: ['~~', '~~'],
-  code: ['`', '`'],
 };
 
 const plain = { KeyB: 'bold', KeyI: 'italic', KeyK: 'link' };

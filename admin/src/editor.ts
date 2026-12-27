@@ -11,6 +11,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap } from './list-keys.mjs';
+import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
@@ -97,6 +98,7 @@ tableToggle.onchange = () => {
 };
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
+let updateCodeBlock: (update: ViewUpdate) => void;
 let updateOutline: (update: ViewUpdate) => void;
 let updateNavigation: (update: ViewUpdate) => void;
 const editor = new EditorView({
@@ -130,6 +132,7 @@ const editor = new EditorView({
         updateOutline?.(update);
         if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateWiki(update.view);
         if (update.docChanged) {
+          updateCodeBlock?.(update);
           count.textContent = update.state.doc.length.toLocaleString('ko-KR') + '자';
           if (!update.transactions.some(tr => tr.isUserEvent('input.formatSave'))) {
             needsFormat = true;
@@ -169,6 +172,7 @@ if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state
   editor.focus();
   container.scrollIntoView({ block: 'center' });
 }
+updateCodeBlock = setupCodeBlocks(editor);
 const refreshAttachments = setupMedia(editor);
 document.addEventListener('pointerdown', event => {
   for (const source of container.querySelectorAll<HTMLDetailsElement>('.live-source[open]')) {
@@ -219,33 +223,30 @@ for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group
   };
 }
 
-const formats: Record<string, [string, string, string]> = {
-  heading: ['## ', '', '소제목'],
-  quote: ['> ', '', '인용문'], list: ['- ', '', '항목'],
-  code: ['`', '`', '코드'],
+const blockFormats: Record<string, [string, string]> = {
+  heading: ['## ', '소제목'], quote: ['> ', '인용문'], list: ['- ', '항목'],
 };
 for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) {
   const key = button.dataset.format!;
-  const inline = !formats[key] || key === 'code';
+  const block = blockFormats[key];
   // Moving focus out of a live cell replaces its textarea with rendered text.
-  if (inline) button.onmousedown = event => {
+  if (!block) button.onmousedown = event => {
     if (event.button === 0) event.preventDefault();
   };
   button.onclick = () => {
-    if (inline && formatActiveCell(editor, key)) return;
-    const { from, to } = editor.state.selection.main;
-    const doc = editor.state.doc;
-    if (!formats[key]) {
+    if (!block) {
+      if (formatActiveCell(editor, key)) return;
       formatBody(editor, key);
     } else {
-      const [prefix, suffix, sample] = formats[key];
-      const block = ['heading', 'quote', 'list'].includes(key);
-      const start = block ? doc.lineAt(from).from : from;
-      const end = block ? doc.lineAt(to).to : to;
-      const content = (block ? doc.sliceString(start, end).replaceAll('\n', '\n' + prefix) : doc.sliceString(from, to)) || sample;
+      const [prefix, sample] = block;
+      const { from, to } = editor.state.selection.main;
+      const doc = editor.state.doc;
+      const start = doc.lineAt(from).from;
+      const end = doc.lineAt(to).to;
+      const content = doc.sliceString(start, end).replaceAll('\n', '\n' + prefix) || sample;
       const anchor = start + prefix.length;
       editor.dispatch({
-        changes: { from: start, to: end, insert: prefix + content + suffix },
+        changes: { from: start, to: end, insert: prefix + content },
         selection: { anchor, head: anchor + content.length }, scrollIntoView: true,
       });
     }

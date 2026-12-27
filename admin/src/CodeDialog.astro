@@ -1,0 +1,48 @@
+---
+import { codeLanguages } from '../../src/lib/code-languages.mjs';
+---
+<dialog id="code-dialog" aria-labelledby="code-heading">
+  <form method="dialog">
+    <h2 id="code-heading">코드 블록 삽입</h2>
+    <div class="pair">
+      <label>언어
+        <input name="language" list="code-languages" autocomplete="off" spellcheck="false" placeholder="js, python, sh…" autofocus />
+        <datalist id="code-languages">
+          <option value="text">일반 텍스트</option>
+          {codeLanguages.map(({ id, name, aliases }) => (
+            <option value={id}>{[name, ...aliases].join(' · ')}</option>
+          ))}
+        </datalist>
+      </label>
+      <label>표시 형식
+        <select name="frame">
+          <option value="auto">자동</option>
+          <option value="code">코드</option>
+          <option value="terminal">터미널</option>
+          <option value="none">상단 표시줄 없음</option>
+        </select>
+      </label>
+    </div>
+    <label>파일명 또는 제목 (선택)
+      <input name="title" placeholder="예) src/main.js" />
+    </label>
+    <details>
+      <summary>강조 · 접기 · 줄 표시</summary>
+      <div class="pair">
+        <label>강조할 줄<input name="mark" placeholder="1, 3-5" /></label>
+        <label>강조할 문자열<input name="word" placeholder="예) console.log" /></label>
+        <label>추가한 줄<input name="ins" placeholder="3-4" /></label>
+        <label>삭제한 줄<input name="del" placeholder="5" /></label>
+        <label>접을 구간<input name="collapse" placeholder="6-10, 15-20" /></label>
+        <div>
+          <label class="check"><input type="checkbox" name="showLineNumbers" />줄 번호</label>
+          <label class="check"><input type="checkbox" name="wrap" />긴 줄 자동 줄바꿈</label>
+        </div>
+      </div>
+    </details>
+    <div class="tools">
+      <button type="button" id="code-cancel">취소</button>
+      <button type="submit" class="primary">삽입</button>
+    </div>
+  </form>
+</dialog>
