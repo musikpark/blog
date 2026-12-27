@@ -1,5 +1,5 @@
 import { wrap } from './writing-tools.mjs';
-import { updateWiki, wikiKey } from './wiki-completion.mjs';
+import { updateCompletion, completionKey } from './wiki-completion.mjs';
 import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
 import { tableSpans } from '../../src/lib/table-spans.mjs';
 import { Annotation, StateField } from '@codemirror/state';
@@ -232,11 +232,11 @@ class TableWidget extends WidgetType {
         row[c] = encodeCell(input.value).replace(/^[ \t]+|[ \t]+$/g, '');
         commit(normalized ? tableRow(row, width) : tableText(data), separate, r);
         first = false;
-        updateWiki(view, input, syncCell);
+        updateCompletion(view, input, syncCell);
         view.requestMeasure();
       };
       input.oninput = () => syncCell(first ? 'before' : undefined);
-      input.onselectionchange = () => updateWiki(view, input, syncCell);
+      input.onselectionchange = () => updateCompletion(view, input, syncCell);
       input.onblur = () => {
         cell.style.removeProperty('min-width');
         renderCell(cell, rows[r][c] ?? '');
@@ -286,7 +286,7 @@ class TableWidget extends WidgetType {
       input.onkeydown = event => {
         softBreak = event.shiftKey;
         if (event.isComposing || event.keyCode === 229) return;
-        if (wikiKey(event)) {
+        if (completionKey(event)) {
           event.stopPropagation();
           return;
         }
@@ -537,18 +537,19 @@ export const liveTables = [tableField, keymap.of([
   { key: 'ArrowUp', run: view => enter(view, false) },
 ])];
 
-export function insertTable(view) {
+export function insertTable(view, command) {
   const { doc, selection } = view.state;
-  let pos = selection.main.to;
+  let pos = command?.from ?? selection.main.to;
   const current = view.state.field(tableField, false)?.iter(pos);
-  if (current?.value && current.from <= pos) pos = current.to;
+  if (!command && current?.value && current.from <= pos) pos = current.to;
   const before = doc.sliceString(Math.max(0, pos - 2), pos);
-  const after = doc.sliceString(pos, pos + 2);
+  const end = command?.to ?? pos;
+  const after = doc.sliceString(end, end + 2);
   const prefix = before ? '\n'.repeat(2 - before.match(/\n*$/)[0].length) : '';
   const suffix = '\n'.repeat(2 - after.match(/^\n*/)[0].length);
   const from = pos + prefix.length;
   const insert = prefix + '| 제목 1 | 제목 2 |\n| --- | --- |\n' + emptyRow(2) + suffix;
-  view.dispatch({ changes: { from: pos, insert }, selection: { anchor: view.state.field(tableField, false) ? pos + insert.length : from + 2 },
+  view.dispatch({ changes: { from: pos, to: end, insert }, selection: { anchor: view.state.field(tableField, false) ? pos + insert.length : from + 2 },
     annotations: isolateHistory.of('full'), scrollIntoView: true });
   focusCell(view, from, 0, 0);
 }

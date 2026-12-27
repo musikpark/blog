@@ -2,7 +2,7 @@ import { setupOutline, setupBacklinks } from './outline.mjs';
 import { writingTools, setupNavigation, insertFold } from './writing-tools.mjs';
 import { searchPanelOpen } from '@codemirror/search';
 import type { ViewUpdate } from '@codemirror/view';
-import { updateWiki, wikiKey } from './wiki-completion.mjs';
+import { updateEditorMenu, completionKey } from './wiki-completion.mjs';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
@@ -98,6 +98,8 @@ tableToggle.onchange = () => {
 };
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
+// Immediate block insertions replace the command in the same undo step.
+const blockCommands = { 'insert-table': insertTable, 'insert-fold': insertFold };
 let updateCodeBlock: (update: ViewUpdate) => void;
 let updateOutline: (update: ViewUpdate) => void;
 let updateNavigation: (update: ViewUpdate) => void;
@@ -115,7 +117,7 @@ const editor = new EditorView({
         },
         keydown(event, view) {
           if (event.target !== view.contentDOM) return false;
-          if (wikiKey(event)) return true;
+          if (completionKey(event)) return true;
           const name = formatShortcut(event);
           if (!name) return false;
           if (!event.repeat) formatBody(view, name);
@@ -125,12 +127,12 @@ const editor = new EditorView({
       keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       writingTools(() => typography.checked),
       smartTypography(() => typography.checked),
-      EditorView.lineWrapping, placeholder('본문을 작성하세요.'),
+      EditorView.lineWrapping, placeholder('본문을 작성하세요. 새 줄에서 /를 입력하면 삽입 메뉴가 열립니다.'),
       EditorView.contentAttributes.of({ 'aria-label': '본문' }),
       EditorView.updateListener.of(update => {
         updateNavigation?.(update);
         updateOutline?.(update);
-        if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateWiki(update.view);
+        if ((update.docChanged || update.selectionSet) && !searchPanelOpen(update.state)) updateEditorMenu(update, blockCommands);
         if (update.docChanged) {
           updateCodeBlock?.(update);
           count.textContent = update.state.doc.length.toLocaleString('ko-KR') + '자';

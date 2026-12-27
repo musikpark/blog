@@ -1,3 +1,4 @@
+import { runCommand, searchCommands, slashTarget } from './slash-commands.mjs';
 import { documentHeadings } from './outline.mjs';
 import { inMarkdownTable, wikiInBody } from './inline-format.mjs';
 import { isolateHistory } from '@codemirror/commands';
@@ -123,15 +124,28 @@ function close() {
 }
 
 function onScroll(event) {
-  if (event.target !== active?.box) close();
+  if (!active || event.target === active.box) return;
+  // Focus can queue a scroll event that arrives after the menu opens.
+  // A typing-induced scroll should also keep the menu next to the caret.
+  if (active.slash && active.box.isConnected) {
+    const { view, box } = active;
+    const rect = view.coordsAtPos(view.state.selection.main.head);
+    const bounds = view.scrollDOM.getBoundingClientRect();
+    if (rect && rect.bottom > Math.max(0, bounds.top) && rect.top < Math.min(innerHeight, bounds.bottom)) {
+      position(box, rect);
+      return;
+    }
+  }
+  close();
 }
 
 function choose(option) {
-  const { view, input, sync, target, results } = active;
-  const post = results[option];
-  if (!post) return;
+  const { view, input, sync, target, results, slash } = active;
+  const item = results[option];
+  if (!item) return;
   close();
-  const link = wikiLink(post, target.alias);
+  if (slash) return runCommand(view, target, item.action);
+  const link = wikiLink(item, target.alias);
   const { from, to } = target;
   if (input) {
     input.setRangeText(link, from, to, 'end');
@@ -157,12 +171,12 @@ function highlight(next) {
     box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
 }
 
-export function wikiKey(event) {
+export function completionKey(event) {
   if (!active || active.owner !== event.target || event.isComposing || event.keyCode === 229 ||
       event.altKey || event.metaKey || event.ctrlKey || (event.shiftKey && event.key !== '#')) return false;
   const { selected, results } = active;
   const count = results.length;
-  if (event.key === '#' && !active.target.query.includes('#') && count && active.target.query.trim()) {
+  if (!active.slash && event.key === '#' && !active.target.query.includes('#') && count && active.target.query.trim()) {
     // Use the highlighted post even when several titles match the same prefix.
     const { target, view, input, sync } = active;
     const prefix = results[selected].slug + '#';
@@ -179,8 +193,10 @@ export function wikiKey(event) {
     event.preventDefault();
     return true;
   }
-  if (event.key === 'Escape') close();
-  else if (count && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+  if (event.key === 'Escape') {
+    commandStart = -1;
+    close();
+  } else if (count && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
     highlight((selected + (event.key === 'ArrowDown' ? 1 : -1) + count) % count);
   } else if (count && (event.key === 'Enter' || event.key === 'Tab')) choose(selected);
   else return false;
@@ -188,60 +204,95 @@ export function wikiKey(event) {
   return true;
 }
 
-function render(session, posts) {
+function render(session, results) {
   if (session !== active) return;
-  const { box, owner, view, input, target } = session;
+  const { box, owner, view, input } = session;
   if (owner !== document.activeElement) return close();
   const rect = input ? input.getBoundingClientRect() : view.coordsAtPos(view.state.selection.main.head);
   if (!rect) return close();
   box.replaceChildren();
   owner.removeAttribute('aria-activedescendant');
-  session.results = posts ? searchLinks(posts, session.filter ?? target.query) : [];
+  session.results = results ?? [];
   if (!session.results.length) {
-    box.textContent = posts ? '일치하는 게시글이 없습니다' : '게시글을 불러오지 못했습니다';
+    box.textContent = results ? '일치하는 게시글이 없습니다' : '게시글을 불러오지 못했습니다';
   }
-  for (const [i, post] of session.results.entries()) {
+  for (const [i, item] of session.results.entries()) {
     const row = document.createElement('div');
-    row.id = 'wiki-option-' + i;
+    row.id = box.id + '-' + i;
     row.setAttribute('role', 'option');
     const title = document.createElement('span');
-    const slug = document.createElement('small');
-    title.textContent = post.title;
-    slug.textContent = post.slug;
-    row.append(title, slug);
-    row.title = post.title + ' · ' + post.slug;
+    const hint = document.createElement('small');
+    title.textContent = item.title;
+    hint.textContent = item.hint ?? item.slug;
+    row.append(title, hint);
+    row.title = item.title + ' · ' + hint.textContent;
     row.onmousedown = e => e.preventDefault();
     row.onclick = () => { if (active === session) choose(i); };
     box.append(row);
   }
   if (!box.isConnected) document.body.append(box);
+  box.scrollTop = 0;
+  position(box, rect);
+  if (session.results.length) highlight(0);
+}
+
+function position(box, rect) {
   const below = innerHeight - rect.bottom;
   const above = below < 220 && rect.top > below;
   box.style.maxHeight = Math.max(64, Math.min(310, (above ? rect.top : below) - 16)) + 'px';
   box.style.left = Math.max(8, Math.min(rect.left, innerWidth - box.offsetWidth - 8)) + 'px';
   box.style.top = (above ? rect.top - box.offsetHeight - 4 : rect.bottom + 4) + 'px';
-  if (session.results.length) highlight(0);
 }
 
-export function updateWiki(view, input, sync) {
+// Start on a typed slash only. Keep tracking the line through partial IME
+// syllables, but never reopen on a pasted path, cursor move, undo or Escape.
+let commandStart = -1;
+export function updateEditorMenu(update, blockCommands) {
+  const { view, state, transactions } = update;
+  const { head } = state.selection.main;
+  if (commandStart < 0 && (!head || state.sliceDoc(head - 1, head) !== '/')) return updateCompletion(view);
+  const typed = transactions.some(tr => tr.isUserEvent('input.type'));
+  const editing = typed || (commandStart >= 0 && transactions.some(tr => tr.isUserEvent('delete.backward')));
+  const target = editing && slashTarget(state);
+  if (target && (commandStart === target.from || (typed && target.query === ''))) {
+    commandStart = target.from;
+    return updateCompletion(view, null, null, { ...target, blockCommands });
+  }
+  commandStart = -1;
+  updateCompletion(view);
+}
+
+export function updateCompletion(view, input, sync, command) {
   const owner = input || view.contentDOM;
   if (owner !== document.activeElement) return;
-  const target = targetAt(view, input);
+  const slash = !!command;
+  const target = command || targetAt(view, input);
   if (!target) return close();
+  if (active && active.slash !== slash) close();
   if (active?.owner === owner && active.target.from === target.from && active.target.to === target.to &&
       active.target.query === target.query && active.target.alias === target.alias) return;
   if (!active || active.owner !== owner) {
     close();
     const box = document.createElement('div');
-    box.id = 'wiki-options';
+    box.id = slash ? 'slash-options' : 'wiki-options';
+    box.className = 'editor-options';
     box.setAttribute('role', 'listbox');
-    box.setAttribute('aria-label', '게시글 검색');
+    box.setAttribute('aria-label', slash ? '삽입 명령어' : '게시글 검색');
     owner.setAttribute('aria-controls', box.id);
     owner.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('scroll', onScroll, true);
-    active = { box, owner, view, input, sync };
+    active = { box, owner, view, input, sync, slash };
   }
   const session = active = { ...active, target, filter: undefined, results: [], selected: 0 };
-  suggestions(session).then(posts => render(session, posts));
+  if (slash) {
+    const matches = searchCommands(target.query);
+    if (!matches.length) return close();
+    // Let CodeMirror finish updating its DOM before reading caret coordinates.
+    queueMicrotask(() => render(session, matches));
+  } else {
+    suggestions(session).then(posts => {
+      if (session === active) render(session, posts && searchLinks(posts, session.filter ?? target.query));
+    });
+  }
 }

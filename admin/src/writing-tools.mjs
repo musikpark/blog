@@ -35,12 +35,12 @@ const wrapSelection = enabled => EditorView.inputHandler.of((view, from, to, key
   return true;
 });
 
-export function insertFold(view) {
+export function insertFold(view, command) {
   const { state } = view;
-  const { from, to } = state.selection.main;
+  const { from, to } = command ?? state.selection.main;
   const prefix = (state.doc.lineAt(from).from === from ? '' : '\n\n') + '<Fold title="';
   const title = '자세히 보기';
-  const insert = prefix + title + '">\n\n' + (state.sliceDoc(from, to) || '내용') +
+  const insert = prefix + title + '">\n\n' + (command ? '내용' : state.sliceDoc(from, to) || '내용') +
     '\n\n</Fold>' + (state.doc.lineAt(to).to === to ? '\n' : '\n\n');
   const anchor = from + prefix.length;
   view.dispatch({ changes: { from, to, insert }, selection: { anchor, head: anchor + title.length },
