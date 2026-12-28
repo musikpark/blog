@@ -3,7 +3,7 @@ import Shell from '../layouts/Shell.astro';
 import DraftDialog from '../DraftDialog.astro';
 import { listTrash, trashRevision } from '../lib/library.mjs';
 
-const drafts = await listTrash();
+const entries = await listTrash();
 const format = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tokyo',
 });
@@ -17,18 +17,18 @@ const format = new Intl.DateTimeFormat('ko-KR', {
     </div>
   </div>
   <div class="bar trash-actions">
-    <p class="note">영구 삭제해도 게시글 원본과 첨부파일은 유지됩니다.</p>
+    <p class="note">게시글은 미발행 상태로 복원됩니다. 수정 초안은 원본을 먼저 복원하세요.</p>
     <button type="button" id="empty-trash" class="danger" aria-haspopup="dialog"
-      disabled={!drafts.length} data-revision={trashRevision(drafts)} data-count={drafts.length}>
-      휴지통 비우기 ({drafts.length})
+      disabled={!entries.length} data-revision={trashRevision(entries)} data-count={entries.length}>
+      휴지통 비우기 ({entries.length})
     </button>
   </div>
   <div class="list">
-    {drafts.map(({ id, meta, slug, revision, deletedAt }) => (
-      <div class="entry trash-entry" data-id={id} data-revision={revision} data-deleted-at={deletedAt}>
+    {entries.map(({ id, meta, slug, revision, deletedAt, post }) => (
+      <div class="entry trash-entry" data-id={id} data-slug={slug} data-entity={post ? 'post' : 'draft'} data-revision={revision} data-deleted-at={deletedAt}>
         <div class="summary">
           <strong>{meta.title || '제목 없음'}</strong>
-          <small>{slug || '슬러그 미지정'}</small>
+          <small>{post ? '게시글' : '초안'} · {slug || '슬러그 미지정'}</small>
         </div>
         <time datetime={new Date(deletedAt).toISOString()}>{format.format(deletedAt)} 삭제</time>
         <div class="tools">
@@ -37,7 +37,7 @@ const format = new Intl.DateTimeFormat('ko-KR', {
         </div>
       </div>
     ))}
-    {!drafts.length && <p id="empty">휴지통이 비어 있습니다.</p>}
+    {!entries.length && <p id="empty">휴지통이 비어 있습니다.</p>}
   </div>
   <DraftDialog />
 </Shell>

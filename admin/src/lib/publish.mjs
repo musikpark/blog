@@ -8,7 +8,7 @@ import { join, resolve, relative } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { lintBody } from './post-lint.mjs';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
-import { draftPath, DraftError, openDraft, originals, postVersion, serializePost, splitDocument } from './library.mjs';
+import { archivePost, checkRemoval, changeTrash, draftPath, DraftError, openDraft, originals, postVersion, serializePost, splitDocument } from './library.mjs';
 import { copyUploads, publishImages } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
@@ -152,6 +152,21 @@ export function setPublished(slug, originalHash, visible, build = buildSite) {
   return release({ slug, original: slug, originalHash, wasLive: !visible, visible }, build);
 }
 
+export async function postTrash(input, build = buildSite) {
+  if (!releasesRoot) throw new DraftError('서버에서만 게시글을 삭제하거나 복원할 수 있습니다.', 403);
+  if (input.action === 'removePost') {
+    await release({ ...input, original: input.slug, visible: false }, build);
+    return;
+  }
+  if (running) throw new DraftError('빌드 중입니다. 잠시 후 다시 시도하세요.', 409);
+  running = true;
+  try {
+    const slug = input.id.split('.')[1];
+    if ((await liveSlugs()).has(slug)) throw new DraftError('같은 주소에 발행된 글이 있습니다.', 409);
+    await changeTrash(input);
+  } finally { running = false; }
+}
+
 export function rebuildSite(build = buildSite) {
   return release({ rebuild: true }, build);
 }
@@ -184,6 +199,7 @@ async function release(request, build) {
       if (!known.has(name)) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
     }
 
+    const removing = request.action === 'removePost';
     const plan = request.rename && await planRename(request.rename, live);
     // A full rebuild uses exactly the live set, even when it is empty.
     let path;
@@ -196,7 +212,11 @@ async function release(request, build) {
         throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
       }
       path = known.get(slug) ?? join(contentRoot, 'post', slug + '.mdx');
-      const memo = verifySource(draft ?? request, path);
+      if (removing) {
+        const version = await checkRemoval(request, path);
+        if (!live.has(slug)) return archivePost(request, path, version, () => {});
+      }
+      const memo = removing ? undefined : verifySource(draft ?? request, path);
       if (draft?.original) {
         if (memo) draft.meta.memo = memo;
         else delete draft.meta.memo;
@@ -277,6 +297,10 @@ async function release(request, build) {
       await planRename(request.rename, await liveSlugs());
       if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
       activateRename(plan, () => switchSite(slot));
+    } else if (removing) {
+      const version = await checkRemoval(request, path);
+      if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
+      archivePost(request, path, version, () => switchSite(slot));
     } else if (draft) {
       activate(draft, path, source, slot);
       cleanCopiedUploads(uploads, imagesRoot);

@@ -22,35 +22,52 @@
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
     if (!button) return;
     const row = button.closest<HTMLElement>('[data-id]')!;
-    const { id, revision, deletedAt } = row.dataset;
+    const { id, revision, deletedAt, kind, edit, editRevision, slug, entity } = row.dataset;
     const action = button.dataset.action;
-    const title = row.querySelector('strong')!.textContent;
+    const title = '「' + row.querySelector('strong')!.textContent + '」';
     const restore = action === 'restore';
     const purge = action === 'purge';
-    heading.textContent = restore ? '초안을 복원할까요?' : purge ? '초안을 영구 삭제할까요?' : '초안을 휴지통으로 옮길까요?';
-    info.textContent = '「' + title + '」' + (restore ? ' 초안을 게시글 목록으로 되돌립니다.'
-      : purge ? ' 초안은 삭제 후 복원할 수 없습니다. 게시글 원본과 첨부파일은 유지됩니다.'
-      : ' 초안은 휴지통에서 언제든 복원할 수 있습니다. 게시글 원본과 첨부파일은 유지됩니다.');
+    const post = kind === 'post' || kind === 'unpublished' || entity === 'post';
+    const item = post ? '게시글을' : '초안을';
+    heading.textContent = item + (restore ? ' 복원할까요?' : purge ? ' 영구 삭제할까요?' : ' 휴지통으로 옮길까요?');
     submit.textContent = restore ? '복원' : purge ? '영구 삭제' : '휴지통으로 이동';
     submit.className = purge ? 'danger' : 'primary';
+    if (post && action === 'trash') {
+      const wasLive = kind === 'post';
+      info.textContent = title + (edit ? ' 원본과 수정 초안을 함께 휴지통으로 옮깁니다.' : ' 원본을 휴지통으로 옮깁니다.')
+        + (wasLive ? ' 블로그를 다시 빌드하면 기존 주소와 목록에서 글이 사라집니다.' : '')
+        + ' 첨부 이미지는 유지되며, 복원하면 미발행 상태가 됩니다.';
+      confirmAction({ action: 'removePost', slug: id, revision, wasLive,
+        edit: edit ? { id: edit, revision: editRevision } : undefined }, '/?trashed=post', wasLive);
+      return;
+    }
+    info.textContent = title + (restore ? (post ? ' 게시글을 미발행 상태로 복원합니다.' : ' 초안을 게시글 목록으로 되돌립니다.')
+      : purge ? ' ' + item + ' 영구 삭제하면 복원할 수 없습니다. '
+        + (post ? '이 글의 수정 초안도 원본 없이는 복원할 수 없습니다. ' : '') + '첨부 이미지는 유지됩니다.'
+      : ' 초안만 휴지통으로 옮깁니다. 게시글 원본과 첨부 이미지는 유지됩니다.');
+    const dest = post ? '/?recovered=' + encodeURIComponent(slug ?? '') : '/?restored=' + id;
     confirmAction({ action, id, revision, deletedAt: deletedAt ? Number(deletedAt) : undefined },
-      restore ? '/?restored=' + id : purge ? '/trash/' : '/?trashed=1');
+      restore ? dest : purge ? '/trash/' : '/?trashed=1');
   });
 
   const empty = document.querySelector<HTMLButtonElement>('#empty-trash');
   if (empty) empty.onclick = () => {
     heading.textContent = '휴지통을 비울까요?';
-    info.textContent = '휴지통의 초안 ' + empty.dataset.count + '개를 모두 영구 삭제합니다. 삭제 후에는 복원할 수 없습니다. 게시글 원본과 첨부파일은 유지됩니다.';
+    const posts = document.querySelectorAll('[data-entity="post"]').length;
+    info.textContent = '게시글 ' + posts + '개와 초안 ' + (Number(empty.dataset.count) - posts)
+      + '개를 영구 삭제합니다. 삭제하면 복원할 수 없습니다. 첨부 이미지는 유지됩니다.';
     submit.textContent = '모두 영구 삭제';
     submit.className = 'danger';
     confirmAction({ action: 'empty', revision: empty.dataset.revision }, '/trash/');
   };
 
-  function confirmAction(request: object, destination: string) {
+  function confirmAction(request: object, destination: string, rebuild = false) {
     error.hidden = true;
     dialog.showModal();
     submit.onclick = async () => {
       cancel.disabled = submit.disabled = true;
+      const label = submit.textContent;
+      submit.textContent = rebuild ? '블로그 재빌드 중…' : '처리 중…';
       error.hidden = true;
       try {
         const response = await fetch('/api/trash/', {
@@ -66,6 +83,7 @@
       } catch {
         error.textContent = '처리 결과를 확인하지 못했습니다. 목록을 새로고침하세요.';
       }
+      submit.textContent = label;
       error.hidden = false;
       cancel.disabled = submit.disabled = false;
     };

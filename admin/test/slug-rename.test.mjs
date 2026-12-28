@@ -10,10 +10,10 @@ after(() => rm(root, { recursive: true, force: true }));
 const releases = process.env.MUSIK_RELEASES = join(root, 'releases');
 const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
 const data = process.env.MUSIK_ADMIN_DATA = join(root, 'data');
-const { renameSlug, liveSlugs } = await import('../src/lib/publish.mjs');
+const { renameSlug, liveSlugs, postTrash } = await import('../src/lib/publish.mjs');
 const { activateRename } = await import('../src/lib/slug-rename.mjs');
 const { renameLinks } = await import('../src/lib/slug-links.mjs');
-const { openDraft, openPost, saveDraft, splitDocument } = await import('../src/lib/library.mjs');
+const { openDraft, openPost, saveDraft, splitDocument, changeTrash, listTrash } = await import('../src/lib/library.mjs');
 const hash = s => createHash('sha256').update(s).digest('hex');
 const input = { kind: 'post', from: 'old', to: 'new' };
 
@@ -128,6 +128,26 @@ test('post and gallery changes are staged, checked and switched together', { ski
   assert.deepEqual(openDraft(id).meta.mcategories, ['minor']);
   assert.equal(openDraft(id).originalHash, (await openPost('new')).originalHash);
   const unpublished = { ...input, from: 'hidden', to: 'still-hidden', revision: (await openPost('hidden')).originalHash };
+  const hiddenEdit = { ...draft, id: randomUUID(), original: 'hidden', slug: 'hidden',
+    originalHash: unpublished.revision, title: 'edit', categories: ['new-2'], mcategories: ['minor'] };
+  const hiddenSaved = await saveDraft(hiddenEdit);
+  await postTrash({ action: 'removePost', slug: 'hidden', wasLive: false,
+    revision: hash(await readFile(hidden)), edit: { id: hiddenEdit.id, revision: hiddenSaved.revision } });
+  const category = { kind: 'gallery', from: 'new-2', to: 'latest',
+    revision: hash(await readFile(join(content, 'gallery/new-2.yml'))) };
+  await renameSlug(await review(category), build);
+  // A new article can reuse the archived address. Renaming it must not
+  // redirect the old edit to the new article and strand it in the trash.
+  await writeFile(hidden, "---\ntitle: Replacement\ncategories: [latest]\n---\nreplacement");
+  const replacement = { ...input, from: 'hidden', to: 'replacement', revision: (await openPost('hidden')).originalHash };
+  await renameSlug(await review(replacement), build);
+  const removed = await listTrash();
+  assert.equal(removed.find(d => d.id === hiddenEdit.id).meta._draft.original, 'hidden');
+  await postTrash({ ...removed.find(d => d.post), action: 'restore' });
+  await changeTrash({ ...removed.find(d => d.id === hiddenEdit.id), action: 'restore' });
+  assert.deepEqual(openDraft(hiddenEdit.id).meta.categories, ['latest']);
+  unpublished.revision = (await openPost('hidden')).originalHash;
+  assert.equal(openDraft(hiddenEdit.id).originalHash, unpublished.revision);
   await renameSlug(await review(unpublished), build);
   assert.deepEqual(await liveSlugs(), new Set(['new']));
   assert.equal((await openPost('still-hidden')).originalHash, unpublished.revision);

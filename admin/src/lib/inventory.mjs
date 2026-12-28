@@ -2,16 +2,20 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join, relative, basename, sep } from 'node:path';
 import { contentRoot, draftsRoot, trashRoot, uploadsRoot, imagesRoot } from '../../paths.mjs';
 import { walk } from './asset-scan.mjs';
-import { splitDocument } from './library.mjs';
+import { archivedSlug, splitDocument } from './library.mjs';
 import { uploadName } from './images.mjs';
 
 export const kinds = ['gallery', 'minor-gallery'];
 export const dirs = { assets: imagesRoot, uploads: uploadsRoot,
   gallery: join(contentRoot, 'gallery'), 'minor-gallery': join(contentRoot, 'minor-gallery') };
 
-export async function* documents() {
+export async function* documents(archivesFirst = false) {
   for (const [scope, dir] of [['게시글', join(contentRoot, 'post')], ['초안', draftsRoot], ['휴지통', trashRoot]]) {
-    for await (const path of walk(dir, scope !== '게시글')) {
+    // A rename must see archived originals before their archived edits.
+    const paths = walk(dir, scope !== '게시글');
+    const files = archivesFirst && scope === '휴지통' ? (await Array.fromAsync(paths)).sort((a, b) =>
+      Number(!!archivedSlug(basename(b))) - Number(!!archivedSlug(basename(a)))) : paths;
+    for await (const path of files) {
       if (!/\.mdx?$/i.test(path)) continue;
       const file = relative(dir, path).split(sep).join('/');
       const source = await readFile(path, 'utf8');
@@ -22,7 +26,8 @@ export async function* documents() {
       const url = scope === '휴지통' ? '/trash/' : scope === '초안'
         ? '/write/?draft=' + basename(file, '.mdx')
         : basename(file).startsWith('_') ? '' : '/write/?post=' + encodeURIComponent(file.replace(/\.mdx?$/, ''));
-      yield { label, url, scope, path, source, ...parsed };
+      const archived = scope === '휴지통' ? archivedSlug(file) : undefined;
+      yield { label, url, scope, path, source, archived, ...parsed };
     }
   }
 }

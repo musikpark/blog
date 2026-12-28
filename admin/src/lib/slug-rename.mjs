@@ -51,6 +51,7 @@ export async function planRename(input, live) {
   const version = documentRevision();
   const changes = [];
   const originals = new Map();
+  const archivedBases = new Set();
   const counts = { posts: 0, drafts: 0, trash: 0, galleries: 0, links: 0 };
   let found = false;
   function record(path, source, next, scope, id, target, hash) {
@@ -65,12 +66,14 @@ export async function planRename(input, live) {
 
   // Inventory yields originals before drafts. Advance the base revision only
   // for drafts whose saved base still matches the original before this change.
-  for await (const { label, scope, path, source, meta } of documents()) {
+  for await (const { label, scope, path, source, meta, archived } of documents(true)) {
     if (!meta) throw new DraftError(label + '의 YAML을 확인하세요.', 422);
     const original = scope === '게시글';
     const id = original ? relative(join(contentRoot, 'post'), path).replace(/\.mdx?$/, '') : '';
     const draft = !original && meta._draft;
-    if (post && (id === to || draft?.slug === to || draft?.original === to)) throw duplicate();
+    if (post && (id === to || archived === to || draft?.slug === to || draft?.original === to)) throw duplicate();
+    // An address can be reused while its previous owner and edit are still in the trash.
+    if (post && archived === from) archivedBases.add(postVersion(source, meta));
     const fields = [];
     if (!post) {
       const key = kind === 'gallery' ? 'categories' : 'mcategories';
@@ -85,11 +88,12 @@ export async function planRename(input, live) {
       }
     }
     if (draft?.original) {
-      if (post && draft.original === from) {
+      const archivedEdit = scope === '휴지통' && archivedBases.has(draft.originalHash);
+      if (post && draft.original === from && !archivedEdit) {
         fields.push([['_draft', 'original'], to], [['_draft', 'slug'], to]);
       }
-      const base = originals.get(draft.original);
-      if (base && base.before === draft.originalHash) fields.push([['_draft', 'originalHash'], base.after]);
+      const updatedHash = originals.get(draft.original + ':' + draft.originalHash);
+      if (updatedHash) fields.push([['_draft', 'originalHash'], updatedHash]);
     }
     const [header, opening, yaml] = frontmatter(source);
     let result;
@@ -102,8 +106,9 @@ export async function planRename(input, live) {
     const next = opening + editYaml(yaml, fields) + header.slice(opening.length + yaml.length) + result.body;
     const target = post && id === from;
     const before = original && (next !== source || target) && postVersion(source, meta);
-    if (original && next !== source) {
-      originals.set(id, { before, after: postVersion(next, splitDocument(next, true).meta) });
+    if ((original || archived) && next !== source) {
+      const key = (archived || id) + ':' + (before || postVersion(source, meta));
+      originals.set(key, postVersion(next, splitDocument(next, true).meta));
     }
     record(path, source, next, original ? 'posts' : scope === '초안' ? 'drafts' : 'trash', id, target, before);
   }

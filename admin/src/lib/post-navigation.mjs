@@ -2,7 +2,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { releasesRoot } from '../../paths.mjs';
 import { liveSlugs } from './publish.mjs';
-import { draftTitles, draftTitleVersion, mapFiles, originals, splitDocument } from './library.mjs';
+import { draftTitles, draftTitleVersion, postListVersion, mapFiles, originals, splitDocument } from './library.mjs';
 import { linkCatalog } from './article-links.mjs';
 
 // A deployment replaces the html symlink even when a previous slot is reused.
@@ -67,7 +67,7 @@ function cached(cache, key, version, read) {
 }
 
 function posts(cache) {
-  return cached(cache, 'posts', 0, () => buildPosts(cache));
+  return cached(cache, 'posts', postListVersion(), () => buildPosts(cache));
 }
 
 export async function publishedLinks() {

@@ -19,9 +19,10 @@ async function publicationTests() {
   const releases = process.env.MUSIK_RELEASES = join(root, 'releases');
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
-  const { publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
+  const { postTrash, publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
   const { storeImage } = await import('../src/lib/images.mjs');
-  const { draftPath, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
+  const { archivePost, checkRemoval, changeTrash, draftPath, emptyTrash, listDocuments, listTrash,
+    openDraft, openPost, saveDraft, saveMemo, trashRevision } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
   await writeFile(join(content, 'gallery/dev.yaml'), 'title: 개발');
@@ -274,5 +275,87 @@ async function publicationTests() {
     }
     assert.equal(await readlink(join(releases, 'html')), before);
     assert.equal(await readFile(join(releases, 'html/site.txt'), 'utf8'), 'updated');
+  });
+
+  test('unpublished Markdown skips builds, preserves bytes and rejects competing restores', async () => {
+    const slug = 'archive-test'.padEnd(200, 'a');
+    const path = join(content, 'post', slug + '.md');
+    const bytes = '\uFEFF' + original.replaceAll('\n', '\r\n') + '\r\n';
+    await writeFile(path, bytes);
+    const { revision } = (await listDocuments()).posts.find(row => row.slug === slug);
+    const request = { action: 'removePost', slug, revision, wasLive: false };
+    const neverBuild = () => assert.fail('Unpublished post should not rebuild');
+    await assert.rejects(postTrash({ ...request, wasLive: true }, neverBuild), { status: 409 });
+    await assert.rejects(postTrash({ ...request, revision: 'stale' }, neverBuild), { status: 409 });
+    await postTrash(request, neverBuild);
+    assert(!((await listDocuments()).posts.some(row => row.slug === slug)));
+    const [row] = await listTrash();
+    assert.equal(row.slug, slug);
+    assert.equal(row.revision, revision);
+    const restore = { ...row, action: 'restore' };
+    await writeFile(path + 'x', original);
+    await assert.rejects(postTrash(restore), { status: 409 });
+    assert.equal(await readFile(path + 'x', 'utf8'), original);
+    await rm(path + 'x');
+    await postTrash(restore);
+    assert.equal(await readFile(path, 'utf8'), bytes);
+    assert.deepEqual(await listTrash(), []);
+    await postTrash(request, neverBuild);
+    const rows = await listTrash();
+    await emptyTrash(trashRevision(rows));
+    assert.deepEqual(await listTrash(), []);
+  });
+
+  test('published deletion preserves post and edit on failure, restores unpublished without overwrites', async () => {
+    const slug = 'first';
+    const bytes = await readFile(file, 'utf8');
+    const { posts, drafts } = await listDocuments();
+    const { revision } = posts.find(row => row.slug === slug);
+    const edit = drafts.find(row => row.meta._draft.original === slug);
+    const input = { action: 'removePost', slug, revision, wasLive: true };
+    const before = await readlink(join(releases, 'html'));
+    await assert.rejects(postTrash(input, build), { status: 409 });
+    input.edit = { id: edit.id, revision: edit.revision };
+    const version = await checkRemoval(input, file);
+    // Direct filesystem edits bypass the admin's in-memory version counter.
+    const pending = draftPath(edit.id);
+    const saved = await readFile(pending, 'utf8');
+    await writeFile(pending, saved + 'external');
+    assert.throws(() => archivePost(input, file, version, () => assert.fail('unexpected activation')), { status: 409 });
+    assert.equal(await readFile(pending, 'utf8'), saved + 'external');
+    await writeFile(pending, saved);
+    assert.throws(() => archivePost(input, file, version, () => { throw new Error('switch failed'); }), /switch failed/);
+    await assert.rejects(postTrash(input, async () => { throw new Error('broken build'); }), /broken build/);
+    await assert.rejects(postTrash(input, build), { status: 422 });
+    assert.equal(await readlink(join(releases, 'html')), before);
+    assert.equal(await readFile(file, 'utf8'), bytes);
+    assert.equal(openDraft(edit.id).revision, edit.revision);
+    assert.deepEqual(await listTrash(), []);
+    await assert.rejects(postTrash(input, async dir => {
+      const changed = await saveDraft({ ...openDraft(edit.id).meta, ...openDraft(edit.id), body: 'changed' });
+      assert.notEqual(changed.revision, input.edit.revision);
+      await build(dir, ['second']);
+    }), { status: 409 });
+    assert.equal(await readlink(join(releases, 'html')), before);
+    assert.deepEqual(await listTrash(), []);
+    input.edit.revision = openDraft(edit.id).revision;
+    await postTrash(input, async dir => {
+      await assert.rejects(readFile(join(dir, 'src/content/post/first.mdx')), { code: 'ENOENT' });
+      await build(dir, ['second']);
+    });
+    assert.deepEqual(await liveSlugs(), new Set(['second']));
+    await assert.rejects(openPost(slug), { status: 404 });
+    assert.throws(() => openDraft(edit.id), { status: 404 });
+    const rows = await listTrash();
+    assert.equal(rows.length, 2);
+    const archived = rows.find(row => row.post);
+    const restore = { ...rows.find(row => row.id === edit.id), action: 'restore' };
+    await assert.rejects(changeTrash(restore), { status: 409 });
+    await postTrash({ ...archived, action: 'restore' });
+    assert.equal(await readFile(file, 'utf8'), bytes);
+    assert.deepEqual(await liveSlugs(), new Set(['second']));
+    await changeTrash(restore);
+    assert.equal(openDraft(edit.id).body, 'changed');
+    assert.deepEqual(await listTrash(), []);
   });
 }
