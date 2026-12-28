@@ -130,3 +130,46 @@ test('blank lines in fenced code retain only their literal indentation when a li
     }
   }
 });
+
+test('separate headings, code and standalone components once without changing prose breaks', () => {
+  const code = '```js title="a  b"\n  x  = 1;\n\n## example\n<Img />\n```';
+  const image = '<Img\n  src="imgs/a  b.avif"\n  caption="a  b"\n/>';
+  const collage = '<ImgCollage images={[{ src: "imgs/test.avif" }]} />';
+  const video = '<YouTube id="123456789ab" />';
+  const fold = '<Fold title="내용">\n첫째\n## 안쪽\n둘째\n</Fold>';
+  const compact = '<Fold>한 줄</Fold>';
+  for (const [before, expected] of [
+    ['첫 줄\n둘째 줄\n## 제목\n다음 줄\n마지막', '첫 줄\n둘째 줄\n\n## 제목\n\n다음 줄\n마지막'],
+    ['# 제목\n## 둘\n\n \t\n\n### 셋\n', '# 제목\n\n## 둘\n\n### 셋\n'],
+    ['제목\n===\n글', '제목\n===\n\n글'],
+    ['앞\n~~~\na\n~~~\n뒤', '앞\n\n~~~\na\n~~~\n\n뒤'],
+    ['앞\n'+code+'\n'+image+'\n'+collage+'\n'+video+'\n뒤', ['앞',code,image,collage,video,'뒤'].join('\n\n')],
+    ['앞\n'+fold+'\n뒤', '앞\n\n<Fold title="내용">\n첫째\n\n## 안쪽\n\n둘째\n</Fold>\n\n뒤'],
+    ['앞  \n  '+compact+'   \n   뒤', ['앞',compact,'뒤'].join('\n\n')],
+    ['앞\n\n\n'+compact+'\n\n\n뒤', ['앞',compact,'뒤'].join('\n\n')],
+    ['\uFEFF<Img/>\n글', '\uFEFF<Img/>\n\n글'],
+    ['<Img/> <Img/>', '<Img/>\n\n<Img/>'],
+    ['앞\n'+compact+'\n'+compact+'\n뒤', ['앞',compact,compact,'뒤'].join('\n\n')],
+    ['\uFEFF앞\r\n##   제목  \r\n  글\r\n<Img/>\r\n끝', '\uFEFF앞\r\n\r\n## 제목\r\n\r\n글\r\n\r\n<Img/>\r\n\r\n끝'],
+    ['\n\n## 제목\n\n\n\n글\n<Img />\n\n', '## 제목\n\n글\n\n<Img />\n'],
+    ['- 하나\n- 둘\n## 제목\n> 인용', '- 하나\n- 둘\n\n## 제목\n\n> 인용'],
+    ['글\n\n\n다음\n<Img/>\n끝', '글\n\n\n다음\n\n<Img/>\n\n끝'],
+  ]) {
+    const result = applyChanges(before, lintChanges(before, 'test.mdx'));
+    assert.equal(result, expected, before);
+    assert.deepEqual(lintChanges(result, 'test.mdx'), [], before);
+  }
+  assert.equal(lintBody('앞\n'+code+'\n뒤', 'test.md'), '앞\n\n'+code+'\n\n뒤');
+});
+
+test('do not split inline markup, raw HTML, list items or quoted blocks', () => {
+  for (const source of [
+    '앞\n`본문`\n<kbd>키</kbd>\n<mark>표시</mark>\n<br />\n뒤',
+    '글 <Img src="a" /> 끝\n<Fold>내용</Fold> 옆',
+    '문장\n다음\n\n\n다른 문단',
+    '> [!note]\n> ## 제목\n> 내용\n> ~~~\n> 예시\n> ~~~',
+    '- 항목\n  ## 제목\n  본문\n  <Img />\n  다음',
+    '<pre>\n## 제목\n내용\n</pre>',
+    '~~~\n## 제목\n<Img />\n~~~',
+  ]) assert.deepEqual(lintChanges(source, 'test.mdx'), [], source);
+});

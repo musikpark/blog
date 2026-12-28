@@ -22,9 +22,9 @@ export function parseBody(body, path) {
 // Offsets use UTF-16 in the original document, just like CodeMirror.
 // Record individual whitespace changes so a manual save preserves selections and undo.
 export function lintChanges(body, path) {
-  if (!/^[ \t]|[ \t]$|  |\|/m.test(body) && !/^\uFEFF*\r?\n|\n\r?\n$/.test(body)) return [];
   const bom = /^\uFEFF*/.exec(body)[0].length;
   body = body.slice(bom);
+  if (!/^[ \t]|[ \t]$|  |\||^(?:#{1,6}(?:\s|$)|`{3}|~{3}|<[A-Z]|[=-]+$)/m.test(body) && !/^\r?\n|\n\r?\n$/.test(body)) return [];
   const tree = parseBody(body, path);
   const edits = [];
   // Only remove a list's share of the indentation on a literal blank line.
@@ -80,6 +80,8 @@ export function lintChanges(body, path) {
     }
   }
 
+  const componentBreaks = new Set();
+
   function prose(node, topLevel, taskStart) {
     const { start, end } = node.position;
     if (node.type === 'text') {
@@ -92,7 +94,7 @@ export function lintChanges(body, path) {
         } else if (body[to] === '\n' || body[to] === '\r') {
           if (body[from - 1] !== '\\') replace(from, to);
         } else if (from === 0 || body[from - 1] === '\n') {
-          if (topLevel) replace(from, to);
+          if (topLevel && !componentBreaks.has(from)) replace(from, to);
         } else if (match[0].length > 1 && !match[0].includes('\t') &&
                    (topLevel || body[from - 1] !== '>')) {
           replace(from + 1, to);
@@ -100,7 +102,11 @@ export function lintChanges(body, path) {
       }
     } else if (node.type === 'break') {
       const raw = body.slice(start.offset, end.offset);
-      const extra = /^ {3,}(?=\r?\n)/.exec(raw);
+      const extra = /^ {2,}(?=\r?\n)/.exec(raw);
+      if (componentBreaks.has(end.offset)) {
+        if (extra) replace(start.offset, start.offset + extra[0].length);
+        return;
+      }
       if (extra) replace(start.offset + 2, start.offset + extra[0].length);
       if (!topLevel) return;
       let next = end.offset;
@@ -108,6 +114,41 @@ export function lintChanges(body, path) {
       replace(end.offset, next);
     } else if (['paragraph', 'heading', 'strong', 'emphasis', 'delete'].includes(node.type)) {
       for (const child of node.children) prose(child, topLevel, taskStart);
+    }
+  }
+
+  // MDX can parse <Fold>text</Fold> as inline JSX even on its own line.
+  function standaloneComponent(node) {
+    if (node?.type !== 'mdxJsxTextElement' || !/^[A-Z]/.test(node.name ?? '')) return false;
+    const { start, end } = node.position;
+    const line = start.offset - start.column + 1;
+    // A backslash before a hard break would become literal at a paragraph end.
+    if (body[line - (body[line - 2] === '\r' ? 3 : 2)] === '\\') return false;
+    return /^[ \t]*$/.test(body.slice(line, start.offset)) &&
+      /^[ \t]*(?:\r?\n|$)/.test(body.slice(end.offset));
+  }
+
+  function separateBlock(node, side) {
+    return node.type === 'heading' || node.type === 'code' ||
+      (node.type === 'mdxJsxFlowElement' && /^[A-Z]/.test(node.name ?? '')) ||
+      (node.type === 'paragraph' && standaloneComponent(node.children.at(side)));
+  }
+
+  // Include indentation in the edit so a second save won't change it again.
+  function separateLine(line) {
+    if (componentBreaks.has(line)) return;
+    componentBreaks.add(line);
+    let to = line;
+    while (body[to] === ' ' || body[to] === '\t') to++;
+    replace(line, to, body[line - 2] === '\r' ? '\r\n' : '\n');
+  }
+
+  function standaloneComponents(paragraph) {
+    for (const child of paragraph.children) {
+      if (!standaloneComponent(child)) continue;
+      const { start, end } = child.position;
+      if (start.line > paragraph.position.start.line) separateLine(start.offset - start.column + 1);
+      if (end.line < paragraph.position.end.line) separateLine(body.indexOf('\n', end.offset) + 1);
     }
   }
 
@@ -134,6 +175,7 @@ export function lintChanges(body, path) {
       const close = /^[ \t]+(#+)?[ \t]*$/.exec(body.slice(tail, end.offset));
       if (close) replace(tail, end.offset, close[1] ? ' ' + close[1] : '');
     } else if (plainParagraph(node)) {
+      if (topLevel) standaloneComponents(node);
       const { start, end } = node.position;
       const line = start.offset - start.column + 1;
       if (topLevel && /^[ \t]+$/.test(body.slice(line, start.offset))) replace(line, start.offset, '');
@@ -151,6 +193,7 @@ export function lintChanges(body, path) {
     }
   }
 
+  let doubleNewline;
   // Only touch gaps between blocks. Blank lines inside fenced code, HTML,
   // MDX attributes and other literal content belong to their enclosing node.
   function blocks(children, topLevel, task = false, following) {
@@ -158,10 +201,22 @@ export function lintChanges(body, path) {
     for (const [i, child] of children.entries()) {
       const { offset, column } = child.position.start;
       const start = offset - column + 1;
-      if (previous !== undefined && previous < start) {
+      const separate = topLevel && i > 0 && (separateBlock(children[i - 1], -1) || separateBlock(child, 0));
+      if (separate && previous >= start && /^[ \t]*$/.test(body.slice(previous, offset))) {
+        // Adjacent self-closing JSX blocks can share a line.
+        doubleNewline ??= body.includes('\r\n') ? '\r\n\r\n' : '\n\n';
+        replace(previous, offset, doubleNewline);
+      } else if (previous !== undefined && previous < start) {
         const gap = body.slice(previous, start);
-        for (const match of gap.matchAll(/(?<=\n)[ \t]+(?=\r?\n)/g)) {
-          blankIndents.set(previous + match.index, match[0].length);
+        // Only normalize block boundaries in the document or a top-level Fold.
+        // A blank line inside a list or quote can change how Markdown renders it.
+        if (separate && /^[ \t]*(?:\r?\n[ \t]*)+$/.test(gap)) {
+          const firstBreak = gap.indexOf('\n');
+          replace(previous + firstBreak + 1, start, gap[firstBreak - 1] === '\r' ? '\r\n' : '\n');
+        } else {
+          for (const match of gap.matchAll(/(?<=\n)[ \t]+(?=\r?\n)/g)) {
+            blankIndents.set(previous + match.index, match[0].length);
+          }
         }
       }
       visit(child, topLevel, children[i + 1] ?? following, task && i === 0);

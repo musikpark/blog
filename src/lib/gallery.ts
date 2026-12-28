@@ -1,5 +1,9 @@
 import type { CollectionEntry } from 'astro:content';
 
+// Shared by gallery previews and post lists. The directory uses responsive widths.
+export const thumbnailOptions = { fit: 'cover', format: 'webp', quality: 85 } as const;
+export const fixedThumbnail = { ...thumbnailOptions, densities: [1, 2] };
+
 export const GALLERY_POSTS_PER_PAGE = 10;
 export const COMPACT_GALLERY_POSTS_PER_PAGE = 30;
 export const ALL_POSTS_PER_PAGE = 50;

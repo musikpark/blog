@@ -130,7 +130,19 @@ p[role=alert] { color: var(--color-danger); }
 .summary strong { font-size: 16px; font-weight: 600; }
 .entry small, .entry time { font-size: 13px; color: var(--color-muted); }
 .kind { font-size: 13px; color: var(--color-secondary); }
-[data-kind=draft] .kind { font-weight: 650; color: var(--color-link); }
+.entry[data-kind=draft] .kind { color: var(--color-warning); }
+.entry[data-kind=unpublished] .kind { color: var(--color-danger); }
+.entry:is([data-kind=draft], [data-kind=unpublished]) .kind {
+  justify-self: start;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 9%, var(--color-surface));
+  font-weight: 700;
+}
+:root[data-theme=ink] .entry[data-kind=unpublished] .kind {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .tags > * { font-size: 13px; padding: 3px 7px; color: var(--color-link); background: var(--color-selected); border: 0; border-radius: 3px; }
 #empty { text-align: center; color: var(--color-secondary); padding: 60px 0; }

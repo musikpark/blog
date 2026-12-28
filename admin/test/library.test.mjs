@@ -9,7 +9,7 @@ const root = await mkdtemp(join(tmpdir(), 'musik-library-'));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.MUSIK_ADMIN_DATA = join(root, 'private');
 process.env.MUSIK_CONTENT_DIR = root;
-const { changeTrash, emptyTrash, trashRevision, draftPath, listDocuments, listTrash, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
+const { changeTrash, emptyTrash, trashRevision, draftPath, editDraftId, listDocuments, listTrash, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 for (const group of ['post', 'gallery', 'minor-gallery']) await mkdir(join(root, group));
 await writeFile(join(root, 'gallery', 'dev.yaml'), 'title: 개발');
 await writeFile(join(root, 'minor-gallery', 'blog.yaml'), 'title: 블로그');
@@ -70,13 +70,14 @@ test('incomplete drafts and literal MDX round-trip without execution', async () 
   assert.ok((await listDocuments()).drafts.some(item => item.id === draft.id));
 });
 
-test('editing a copy preserves metadata, body and original bytes', async () => {
+test('editing a copy preserves metadata, body and original bytes', async t => {
   const post = await openPost('first');
   const draft = {
     ...empty(), original: 'first', originalHash: post.originalHash, slug: 'first',
     body: post.body, title: '제목: "테스트"', categories: ['dev'], mcategories: ['blog'],
   };
   const { revision } = await saveDraft(draft);
+  t.after(() => rm(draftPath(draft.id)));
   await saveDraft({ ...draft, revision, description: '설명' });
   const saved = openDraft(draft.id);
   assert.equal(saved.meta.title, draft.title);
@@ -120,22 +121,22 @@ test('trash and restore preserve incomplete drafts and reject stale operations',
   const first = await saveDraft(input);
   const { revision } = await saveDraft({ ...input, revision: first.revision, body: '<Img src=' });
   const before = await readFile(draftPath(id));
-  assert.throws(() => changeTrash({ action: 'trash', id, revision: first.revision }), { status: 409 });
+  await assert.rejects(changeTrash({ action: 'trash', id, revision: first.revision }), { status: 409 });
   const draft = (await listDocuments()).drafts.find(item => item.id === id);
   assert.equal(draft.revision, revision);
-  changeTrash({ action: 'trash', id, revision });
+  await changeTrash({ action: 'trash', id, revision });
   assert.throws(() => openDraft(id), { status: 404 });
   await assert.rejects(saveDraft({ ...input, revision }), { status: 409 });
   assert.ok(!(await listDocuments()).drafts.some(item => item.id === id));
   const [trashed] = await listTrash();
   assert.equal(trashed.id, id);
-  assert.throws(() => changeTrash({ ...trashed, action: 'purge', deletedAt: trashed.deletedAt - 1 }), { status: 404 });
-  assert.throws(() => changeTrash({ ...trashed, action: 'purge', revision: first.revision }), { status: 409 });
-  changeTrash({ ...trashed, action: 'restore' });
+  await assert.rejects(changeTrash({ ...trashed, action: 'purge', deletedAt: trashed.deletedAt - 1 }), { status: 404 });
+  await assert.rejects(changeTrash({ ...trashed, action: 'purge', revision: first.revision }), { status: 409 });
+  await changeTrash({ ...trashed, action: 'restore' });
   assert.deepEqual(await readFile(draftPath(id)), before);
   assert.deepEqual(await listTrash(), []);
-  assert.throws(() => changeTrash({ ...trashed, action: 'purge' }), { status: 404 });
-  assert.throws(() => changeTrash({ ...trashed, id: '../first', action: 'trash' }), { status: 400 });
+  await assert.rejects(changeTrash({ ...trashed, action: 'purge' }), { status: 404 });
+  await assert.rejects(changeTrash({ ...trashed, id: '../first', action: 'trash' }), { status: 400 });
 });
 
 test('restore never overwrites an active draft and purge only deletes the trashed copy', async () => {
@@ -147,11 +148,11 @@ test('restore never overwrites an active draft and purge only deletes the trashe
   await writeFile(attachment, 'keep');
   const { id } = input;
   const { revision } = await saveDraft(input);
-  changeTrash({ action: 'trash', id, revision });
+  await changeTrash({ action: 'trash', id, revision });
   const [trashed] = await listTrash();
   await saveDraft({ ...input, body: 'new' });
-  assert.throws(() => changeTrash({ ...trashed, action: 'restore' }), { status: 409 });
-  changeTrash({ ...trashed, action: 'purge' });
+  await assert.rejects(changeTrash({ ...trashed, action: 'restore' }), { status: 409 });
+  await changeTrash({ ...trashed, action: 'purge' });
   assert.deepEqual(await listTrash(), []);
   assert.equal(openDraft(id).body, 'new');
   assert.equal(await readFile(file, 'utf8'), original);
@@ -170,7 +171,7 @@ test('empty trash verifies the full list and leaves active drafts, uploads and u
   const add = async () => {
     const input = empty();
     const { revision } = await saveDraft(input);
-    changeTrash({ action: 'trash', id: input.id, revision });
+    await changeTrash({ action: 'trash', id: input.id, revision });
     return input.id;
   };
   const id = await add();
@@ -182,7 +183,7 @@ test('empty trash verifies the full list and leaves active drafts, uploads and u
   const revision = trashRevision(both);
   assert.equal(trashRevision([...both].reverse()), revision);
   const row = both.find(entry => entry.id === id);
-  changeTrash({ ...row, action: 'restore' });
+  await changeTrash({ ...row, action: 'restore' });
   await assert.rejects(emptyTrash(revision), { status: 409 });
   assert.equal((await listTrash()).length, 1);
   await add();
@@ -204,4 +205,55 @@ test('empty trash verifies the full list and leaves active drafts, uploads and u
   assert.equal(await readFile(upload, 'utf8'), 'image');
   assert.equal(await readFile(file, 'utf8'), original);
   await assert.rejects(emptyTrash(trashRevision(current)), { status: 409 });
+});
+
+test('editing an existing post resumes only its active draft and rejects a second first save', async () => {
+  const slug = 'resume';
+  const unrelated = { ...empty(), title: '같은 제목', slug };
+  await saveDraft(unrelated);
+  await writeFile(join(root, 'post', slug + '.mdx'), original);
+  const { originalHash } = await openPost(slug);
+  const tab = () => ({ ...empty(), title: unrelated.title, slug, original: slug, originalHash });
+  assert.equal(await editDraftId(slug), undefined);
+  const tabs = [tab(), tab()];
+  const results = await Promise.allSettled(tabs.map(saveDraft));
+  const winner = results.findIndex(r => r.status === 'fulfilled');
+  assert.notEqual(winner, -1);
+  assert.equal(results[1 - winner].reason.status, 409);
+  const input = tabs[winner];
+  assert.equal(await editDraftId(slug), input.id);
+  const revision = results[winner].value.revision;
+  const saved = await saveDraft({ ...input, revision, title: '바뀐 제목', body: '이어서 작성' });
+  await assert.rejects(saveDraft(tab()), { status: 409 });
+  assert.equal(openDraft(await editDraftId(slug)).body, '이어서 작성');
+  await changeTrash({ action: 'trash', id: input.id, revision: saved.revision });
+  assert.equal(await editDraftId(slug), undefined);
+  const trashed = (await listTrash()).find(d => d.id === input.id);
+  await changeTrash({ ...trashed, action: 'restore' });
+  assert.equal(await editDraftId(slug), input.id);
+  assert.equal(openDraft(unrelated.id).meta.title, unrelated.title);
+});
+
+test('an older edit cannot be restored over a replacement with a different ID', async () => {
+  const slug = 'restore-conflict';
+  await writeFile(join(root, 'post', slug + '.mdx'), original);
+  const { originalHash } = await openPost(slug);
+  const input = { ...empty(), original: slug, slug, originalHash, body: '이전 초안' };
+  const saved = await saveDraft(input);
+  await changeTrash({ action: 'trash', id: input.id, revision: saved.revision });
+  const old = (await listTrash()).find(d => d.id === input.id);
+  const replacement = { ...input, id: randomUUID(), body: '새 초안' };
+  const current = await saveDraft(replacement);
+  await assert.rejects(changeTrash({ ...old, action: 'restore' }), { status: 409 });
+  assert.equal(openDraft(replacement.id).body, replacement.body);
+  assert.equal((await listTrash()).find(d => d.id === input.id).revision, old.revision);
+  await changeTrash({ action: 'trash', id: replacement.id, revision: current.revision });
+  const both = (await listTrash()).filter(d => d.meta._draft.original === slug);
+  assert.equal(both.length, 2);
+  const results = await Promise.allSettled(both.map(d => changeTrash({ ...d, action: 'restore' })));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(results.find(r => r.status === 'rejected').reason.status, 409);
+  const active = await editDraftId(slug);
+  assert.equal(openDraft(active).body, active === input.id ? input.body : replacement.body);
+  assert.equal((await listTrash()).filter(d => d.meta._draft.original === slug).length, 1);
 });

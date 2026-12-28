@@ -42,9 +42,9 @@ test('switch cache tracks changed draft titles, slugs, trash and restores, witho
   await save();
   assert.match((await switchPosts())[0].hint, /new-slug$/);
   assert.deepEqual((await publishedLinks()).list.map(item => item.slug), ['one']);
-  changeTrash({ action: 'trash', id: draft.id, revision: draft.revision });
+  await changeTrash({ action: 'trash', id: draft.id, revision: draft.revision });
   assert.equal((await switchPosts()).length, 2);
-  changeTrash({ ...(await listTrash())[0], action: 'restore' });
+  await changeTrash({ ...(await listTrash())[0], action: 'restore' });
   assert.equal((await switchPosts())[0].title, draft.title);
 });
 

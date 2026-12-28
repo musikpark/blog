@@ -1,3 +1,4 @@
+import { EditorState } from '@codemirror/state';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { isolateHistory } from '@codemirror/commands';
 
@@ -126,7 +127,15 @@ function renumber(doc, after, delta, changes) {
   for (let prev = after; ; ) {
     const next = sibling(doc, prev, true);
     if (!next || next.number !== prev.number + 1) break;
-    changes.push(rewrite(doc, next, next.prefix, numbered(next, next.number + delta)));
+    const marker = numbered(next, next.number + delta);
+    const from = next.node.firstChild.from;
+    // Keep cursor positions and decorations in the item body. Only a change
+    // in digit count requires reindenting continuation lines and children.
+    if (marker.length === next.marker.length || next.to <= next.line.to) {
+      changes.push({ from, to: from + next.marker.length - 1, insert: marker.slice(0, -1) });
+    } else {
+      changes.push(rewrite(doc, next, next.prefix, marker));
+    }
     prev = next;
   }
 }
@@ -176,6 +185,71 @@ function nextItem(view) {
   renumber(doc, item, 1, changes);
   return apply(view, changes, pos + insert.length);
 }
+
+// CodeMirror handles Enter. For deletion and cutting, use the old syntax tree
+// to find the removed markers, then fix only their consecutive siblings.
+function removedMarkers(tr, tree, from, to, end) {
+  const groups = new Map();
+  tree.iterate({ from, to: end, enter(ref) {
+    if (ref.name !== 'ListMark') return;
+    const node = ref.node.parent;
+    if (node?.parent?.name !== 'OrderedList') return;
+    const item = details(tr.startState.doc, node);
+    if (!item || from >= item.from + item.indent.length || to < ref.from) return;
+
+    // Deleting indentation, a digit or the space after an empty marker may
+    // leave the delimiter in place. A line join can instead absorb a marker.
+    const point = ref.to - 1;
+    if (from > point || to <= point) {
+      const mapped = tr.changes.mapPos(point, 1);
+      const line = tr.newDoc.lineAt(mapped);
+      const mark = /^(?: *> ?)* *\d+[.)](?= |$)/.exec(line.text);
+      if (mark && line.from + mark[0].length === mapped + 1) return;
+    }
+    const key = node.parent.from;
+    const group = groups.get(key);
+    const count = group && group.item.number + 1 === item.number ? group.count + 1 : 1;
+    groups.set(key, { item, count });
+  } });
+  return groups;
+}
+
+export const renumberOnDelete = EditorState.transactionFilter.of(tr => {
+  if (!tr.docChanged || !tr.isUserEvent('delete') || tr.startState.selection.ranges.length !== 1) return tr;
+  const state = tr.startState;
+  const { doc } = state;
+  let range;
+  tr.changes.iterChanges((from, to, _a, _b, insert) => {
+    // Backspace on a Markdown marker may replace it with indentation.
+    if (range !== undefined || from === to || (insert.length && !/^[ \t]+$/.test(insert.toString()))) {
+      range = null;
+    } else range = { from, to };
+  });
+  if (!range) return tr;
+  const { from, to } = range;
+  const line = doc.lineAt(from);
+  if (to <= line.to) {
+    const mark = /^(?: *> ?)* *\d+[.)] */.exec(line.text);
+    if (!mark || from >= line.from + mark[0].length) return tr;
+  }
+  const end = doc.lineAt(to).to;
+  let tree = syntaxTree(state);
+  if (tree.length < end) tree = ensureSyntaxTree(state, end, 30);
+  if (!tree) return tr;
+  let groups = removedMarkers(tr, tree, from, to, end);
+  if (tree.length < doc.length && [...groups.values()].some(({ item }) => item.node.parent.to >= tree.length - 1)) {
+    tree = ensureSyntaxTree(state, doc.length, 40);
+    if (!tree) return tr;
+    groups = removedMarkers(tr, tree, from, to, end);
+  }
+  const changes = [];
+  for (const { item, count } of groups.values()) {
+    const next = sibling(doc, item, true);
+    if (next && next.node.from >= to) renumber(doc, item, -count, changes);
+  }
+  // One transaction maps the cursor and keeps the deletion and repair together on undo.
+  return changes.length ? [tr, { changes, annotations: isolateHistory.of('full') }] : tr;
+});
 
 export const listKeymap = [
   { key: 'Shift-Enter', run: continueItem },

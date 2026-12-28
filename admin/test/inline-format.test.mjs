@@ -85,6 +85,20 @@ test('paste a single web URL onto selected text without changing ordinary pastes
   assert(!paste('https://example.org'));
 });
 
+test('a single URL wraps a backwards selection and undo restores the original label', () => {
+  const label = '선택한 문구';
+  const body = '앞 ' + label + ' 뒤';
+  const url = 'https://www.thunderbird.net/ko/mobile/';
+  for (const type of ['text/plain', 'text/uri-list']) {
+    const view = editor(body, 2 + label.length, 2);
+    const clipboard = { getData: key => key === type ? url : '' };
+    assert(pasteBodyLink(view, clipboard));
+    assert.equal(view.state.doc.toString(), '앞 [' + label + '](' + url + ') 뒤');
+    assert(undo(view));
+    assert.equal(view.state.doc.toString(), body);
+  }
+});
+
 test('automatic links respect existing Markdown and MDX in prose and table cells', () => {
   const url = 'https://example.org';
   const clip = { getData: () => url };

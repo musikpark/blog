@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import { thumbnailOptions } from '../lib/gallery';
 import { getSidebarPages } from '../lib/site-stats';
 import Social from './Social.astro';
 import QuoteWidget from './QuoteWidget.astro';
@@ -65,9 +66,7 @@ const { recentPages, galleryPages } = await getSidebarPages();
                   height={99}
                   widths={[132, 264]}
                   sizes="(min-width: 992px) 132px, 112px"
-                  fit="cover"
-                  format="avif"
-                  quality={60}
+                  {...thumbnailOptions}
                   loading="lazy"
                   decoding="async"
                 />

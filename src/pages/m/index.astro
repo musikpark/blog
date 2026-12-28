@@ -2,7 +2,7 @@
 import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
 import { getImage } from 'astro:assets';
-import { getGalleryHref } from '../../lib/gallery';
+import { fixedThumbnail, getGalleryHref } from '../../lib/gallery';
 const [groups, galleries, posts] = await Promise.all([
   getCollection('minorGroup'), getCollection('minorGallery'), getCollection('post'),
 ]);
@@ -19,7 +19,7 @@ for (const gallery of galleries) {
 for (const entries of grouped.values()) entries.sort((a, b) =>
   (a.data.yomi || a.data.title).localeCompare(b.data.yomi || b.data.title, 'ko') || a.id.localeCompare(b.id));
 const previews = new Map(await Promise.all(galleries.map(async (gallery) => [gallery.id,
-  gallery.data.thumbnail ? (await getImage({ src: gallery.data.thumbnail, width: 144, height: 96, fit: 'cover', format: 'webp' })).src : undefined,
+  gallery.data.thumbnail ? (await getImage({ src: gallery.data.thumbnail, width: 144, height: 96, ...fixedThumbnail })).srcSet.attribute : undefined,
 ] as const)));
 groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 ---
@@ -44,7 +44,7 @@ groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
                     <span class="minor-name">{gallery.data.title}</span>
                     <small class="minor-count" aria-label={`${counts.get(gallery.id) ?? 0}개 글`}>{counts.get(gallery.id) ?? 0}</small>
                     {previews.get(gallery.id) && <span class="minor-preview" aria-hidden="true">
-                      <img data-preview-src={previews.get(gallery.id)} alt="" width="144" height="96" decoding="async" />
+                      <img data-preview-srcset={previews.get(gallery.id)} alt="" width="144" height="96" decoding="async" />
                     </span>}
                   </a>
                 </li>
@@ -61,10 +61,10 @@ groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
   function loadPreview(event: Event) {
     if (!(event.target instanceof Element)) return;
     const link = event.target.closest('.minor-link');
-    const image = link?.querySelector<HTMLImageElement>('img[data-preview-src]');
-    if (image?.dataset.previewSrc) {
-      image.src = image.dataset.previewSrc;
-      delete image.dataset.previewSrc;
+    const image = link?.querySelector<HTMLImageElement>('img[data-preview-srcset]');
+    if (image?.dataset.previewSrcset) {
+      image.srcset = image.dataset.previewSrcset;
+      delete image.dataset.previewSrcset;
     }
   }
   document.addEventListener('pointerover', (event) => {

@@ -3,7 +3,7 @@ import BaseLayout from './BaseLayout.astro';
 import GalleryHeader from '../GalleryHeader.astro';
 import GalleryPostList from '../GalleryPostList.astro';
 import { Image } from 'astro:assets';
-import { getGalleryHref, getGalleryKind, getGalleryPostHref, getPostListPageHref, type GalleryPageProps } from '../../lib/gallery';
+import { fixedThumbnail, getGalleryHref, getGalleryKind, getGalleryPostHref, getPostListPageHref, type GalleryPageProps } from '../../lib/gallery';
 interface Props extends GalleryPageProps {}
 const { gallery, pagePosts, randomPosts, postCount, currentPage, totalPages, compactPage } = Astro.props;
 const compactPageHref = compactPage.currentPage !== currentPage
@@ -19,7 +19,7 @@ const pageTitle = `${title} 갤러리${getGalleryKind(gallery) === 'm' ? 'ⓜ' :
   <div class="gallery-intro">
     <div class:list={['gallery-intro-layout', { 'has-random-posts': randomPosts.length > 0 }]}>
       <div class="gallery-intro-info">
-        {thumbnail && <Image src={thumbnail} alt="" width="150" height="100" fit="cover" />}
+        {thumbnail && <Image src={thumbnail} alt="" width={150} height={100} {...fixedThumbnail} />}
         <p>{description}</p>
       </div>
       {randomPosts.length > 0 && (

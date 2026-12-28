@@ -3,6 +3,7 @@ import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import type { CollectionEntry } from 'astro:content';
 import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
+import { thumbnailOptions } from '../../lib/gallery';
 
 const [galleryEntries, posts] = await Promise.all([
   getCollection('gallery'),
@@ -61,8 +62,11 @@ for (const post of posts) {
                 src={gallery.data.thumbnail}
                 alt=""
                 loading={index === 0 ? 'eager' : 'lazy'}
+                width={150}
+                height={100}
+                {...thumbnailOptions}
                 widths={[90, 120, 150, 180, 240, 300]}
-                sizes="(min-width: 430px) 150px, 90px"
+                sizes="(min-width: 896px) 150px, (min-width: 768px) 120px, (min-width: 624px) 150px, (min-width: 430px) 120px, 90px"
               />
             </div>
             <div class="gallery-card-body">
@@ -206,7 +210,7 @@ for (const post of posts) {
   /* Quaries */
   @media (min-width: 430px) {
     .gallery-card {
-      grid-template-columns: minmax(120px, 20%) minmax(0, 1fr);
+      grid-template-columns: minmax(120px, min(20%, 150px)) minmax(0, 1fr);
     }
 
     .count-full {

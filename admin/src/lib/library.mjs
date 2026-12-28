@@ -167,10 +167,20 @@ async function listDrafts(dir, titlesOnly = false) {
     if (source === undefined) return; // Moved while the list was loading.
     const { meta } = splitDocument(source, true);
     const { slug, savedAt } = meta._draft;
-    if (titlesOnly) return { id, slug, savedAt, title: meta.title };
+    if (titlesOnly) return { id, slug, original: meta._draft.original, savedAt, title: meta.title };
     return { id, slug, savedAt, meta, revision: hash(source), deletedAt: Number(timestamp ?? 0) };
   });
   return drafts.filter(draft => draft !== undefined);
+}
+
+// Only _draft.original identifies an edit. A new post can have the same title or slug.
+export async function editDraftId(original) {
+  if (!original) return;
+  let latest;
+  for (const draft of await listDrafts(draftsRoot, true)) {
+    if (draft.original === original && (!latest || draft.savedAt > latest.savedAt)) latest = draft;
+  }
+  return latest?.id;
 }
 
 export async function draftTitles() {
@@ -205,9 +215,8 @@ function trashPath(id, deletedAt) {
   return join(trashRoot, id + '.' + deletedAt + '.mdx');
 }
 
-// Keep the revision check and move synchronous, just like saveDraft. The timestamp
-// identifies a particular deletion so an old trash tab cannot purge a later one.
-export function changeTrash({ action, id, revision, deletedAt }) {
+// The timestamp identifies a particular deletion, not just a draft ID.
+export async function changeTrash({ action, id, revision, deletedAt }) {
   const active = draftPath(id);
   const moving = action === 'trash';
   if (moving) deletedAt = Date.now();
@@ -221,13 +230,28 @@ export function changeTrash({ action, id, revision, deletedAt }) {
   if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
     throw new DraftError('초안을 찾을 수 없습니다. 목록을 새로고침하세요.', 404);
   }
-  if (hash(readFileSync(source)) !== revision) {
+  const contents = readFileSync(source);
+  if (hash(contents) !== revision) {
     throw new DraftError('초안이 변경됐습니다. 목록을 새로고침하세요.', 409);
   }
   if (action === 'purge') {
     rmSync(source);
     documentVersion++;
     return;
+  }
+  if (action === 'restore') {
+    const original = splitDocument(contents.toString('utf8'), true).meta._draft.original;
+    if (original) {
+      // A replacement may have been started under a different ID. Leave both
+      // files where they are on conflict, including concurrent restores or saves.
+      const version = documentVersion;
+      if (await editDraftId(original)) {
+        throw new DraftError('이 글에 수정 중인 초안이 있습니다. 복원하려면 먼저 현재 초안을 휴지통으로 옮겨 주세요.', 409);
+      }
+      if (version !== documentVersion) {
+        throw new DraftError('검사 중 글이 변경됐습니다. 목록을 새로고침한 뒤 다시 복원하세요.', 409);
+      }
+    }
   }
   if (lstatSync(target, { throwIfNoEntry: false })) {
     throw new DraftError('같은 번호의 초안이 이미 있습니다. 목록을 새로고침하세요.', 409);
@@ -293,6 +317,17 @@ export async function saveDraft(input) {
   let base;
   if (checks.length || (!revision && original)) {
     [base] = await Promise.all([!revision && original ? openPost(original) : null, ...checks]);
+    if (base) {
+      // Two tabs may have opened the original before either saved. Repeat only
+      // if the active draft list changed while reading, then write without awaiting.
+      let version;
+      do {
+        version = titleVersion;
+        if (await editDraftId(original)) {
+          throw new DraftError('이 글의 초안이 이미 있습니다. 작성한 내용을 복사한 뒤 목록에서 초안을 열어 주세요.', 409);
+        }
+      } while (version !== titleVersion);
+    }
     current = currentDraft(id);
   }
   // Keep the version check and atomic replacement together in this single Node process.

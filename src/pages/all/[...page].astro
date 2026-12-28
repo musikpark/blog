@@ -7,7 +7,7 @@ import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import GalleryHeader from '../../components/GalleryHeader.astro';
 import GalleryPostList from '../../components/GalleryPostList.astro';
 import thumbnail from '../../assets/imgs/concentration crying cat.avif';
-import { getPostListPageSize, getPostListPage, getPostListPageHref, type GalleryPostPage } from '../../lib/gallery';
+import { fixedThumbnail, getPostListPageSize, getPostListPage, getPostListPageHref, type GalleryPostPage } from '../../lib/gallery';
 
 type BlogPost = CollectionEntry<'post'>;
 
@@ -64,7 +64,7 @@ const pageTitle = currentPage === 1
   <div class="gallery-intro">
     <div class:list={['gallery-intro-layout', { 'has-random-posts': randomPosts.length > 0 }]}>
       <div class="gallery-intro-info">
-        <Image src={thumbnail} alt="" width={150} height={100} fit="cover" format="avif" quality={60} />
+        <Image src={thumbnail} alt="" width={150} height={100} {...fixedThumbnail} />
         <p>{description}</p>
       </div>
       {randomPosts.length > 0 && (

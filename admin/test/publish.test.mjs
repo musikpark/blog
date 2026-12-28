@@ -21,7 +21,7 @@ async function publicationTests() {
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
   const { publish, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
   const { storeImage } = await import('../src/lib/images.mjs');
-  const { openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
+  const { draftPath, openDraft, openPost, saveDraft, saveMemo } = await import('../src/lib/library.mjs');
 
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
   await writeFile(join(content, 'gallery/dev.yaml'), 'title: 개발');
@@ -180,10 +180,11 @@ async function publicationTests() {
     await writeFile(join(content, 'post/hidden.mdx'), original);
   });
 
-  test('withdrawal and republication keep originals, drafts and dates, including the last post', async () => {
+  test('withdrawal and republication keep originals, drafts and dates, including the last post', async t => {
     const first = await openPost('first');
     const { originalHash: secondHash } = await openPost('second');
     const edit = await draft({ ...first, title: '수정 초안' });
+    t.after(() => rm(draftPath(edit.id)));
     const hide = buildFn => setPublished('first', first.originalHash, false, buildFn);
     await assert.rejects(setPublished('first', 'stale', false, build), { status: 409 });
     await assert.rejects(hide(build), { status: 422 });
@@ -208,8 +209,9 @@ async function publicationTests() {
     assert.equal((await liveSlugs()).size, 2);
   });
 
-  test('a change to a different live post cancels the release and keeps the draft', async () => {
+  test('a change to a different live post cancels the release and keeps the draft', async t => {
     const edit = await draft({ ...await openPost('first') });
+    t.after(() => rm(draftPath(edit.id)));
     const other = join(content, 'post/second.mdx');
     const saved = await readFile(other);
     const active = await readlink(join(releases, 'html'));
@@ -225,9 +227,10 @@ async function publicationTests() {
     }
   });
 
-  test('source changed during build is not replaced', async () => {
+  test('source changed during build is not replaced', async t => {
     const before = await readlink(join(releases, 'html'));
     const edit = await draft({ ...await openPost('first') });
+    t.after(() => rm(draftPath(edit.id)));
     await assert.rejects(publish(edit.id, edit.revision, async dir => {
       await build(dir);
       await writeFile(file, original + 'VS Code');

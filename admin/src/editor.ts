@@ -15,7 +15,7 @@ import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
-import { listKeymap } from './list-keys.mjs';
+import { listKeymap, renumberOnDelete } from './list-keys.mjs';
 import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
@@ -124,7 +124,8 @@ const editor = new EditorView({
       tableMode.of(tableToggle.checked ? liveTables : []),
       Prec.high(EditorView.domEventHandlers({
         paste(event, view) {
-          return event.target === view.contentDOM && pasteBodyLink(view, event.clipboardData);
+          // Chrome can target a line or a highlighted span. CodeMirror already filters widget events.
+          return pasteBodyLink(view, event.clipboardData);
         },
         keydown(event, view) {
           if (event.target !== view.contentDOM) return false;
@@ -139,6 +140,7 @@ const editor = new EditorView({
           return true;
         },
       })),
+      renumberOnDelete,
       keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       writingTools(() => typography.checked),
       smartTypography(() => typography.checked),

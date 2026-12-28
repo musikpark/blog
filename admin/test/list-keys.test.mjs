@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EditorState } from '@codemirror/state';
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import { listKeymap } from '../src/list-keys.mjs';
+import { history, redo, undo } from '@codemirror/commands';
+import { postMarkdownLanguage } from '../src/post-markdown.mjs';
+import { listKeymap, renumberOnDelete } from '../src/list-keys.mjs';
 import { lintBody } from '../src/lib/post-lint.mjs';
 
 // Mark the caret with ^ in both the input and the expected Markdown.
@@ -60,4 +62,52 @@ test('ordinary prose and fenced code keep their own shortcuts', () => {
     assert.equal(run('A^', key), false);
     assert.equal(run('- A\n  ~~~\n  - B^\n  ~~~', key), false);
   }
+});
+
+function deletion(text, event = 'delete.selection', insert = '') {
+  const from = text.indexOf('{'), to = text.indexOf('}') - 1;
+  const doc = text.replace('{', '').replace('}', '');
+  const view = {
+    state: EditorState.create({ doc, selection: { anchor: from, head: to },
+      extensions: [postMarkdownLanguage, history(), renumberOnDelete] }),
+    dispatch(tr) { view.state = tr.state; },
+  };
+  view.dispatch(view.state.update({ changes: { from, to, insert },
+    selection: { anchor: from + insert.length }, userEvent: event }));
+  const result = view.state.doc.toString();
+  assert.equal(view.state.selection.main.head, from + insert.length);
+  assert(undo(view));
+  assert.equal(view.state.doc.toString(), doc);
+  assert(redo(view));
+  assert.equal(view.state.doc.toString(), result);
+  return result;
+}
+
+test('deleting or cutting ordered items closes gaps in a single undo step', () => {
+  assert.equal(deletion('1. A\n{2. B\n}3. C\n4. D'), '1. A\n2. C\n3. D');
+  assert.equal(deletion('1. A{\n2. B}\n3. C', 'delete.line'), '1. A\n2. C');
+  assert.equal(deletion('1. A\n   {1. X\n   }2. Y\n   3. Z\n2. B'), '1. A\n   1. Y\n   2. Z\n2. B');
+  assert.equal(deletion('4) A\n{5) B\n6) C\n}7) D', 'delete.cut'), '4) A\n5) D');
+  assert.equal(deletion('{5. A\n}6. B\n7. C'), '5. B\n6. C');
+  assert.equal(deletion('1. A\n{2. B}\n3. C'), '1. A\n\n2. C');
+  assert.equal(deletion('1. A\n{2. }B\n3. C', 'delete', '   '), '1. A\n   B\n2. C');
+  assert.equal(deletion('1. A\n{2. }B\n3. C'), '1. A\nB\n2. C');
+  assert.equal(deletion('1. A{\n}2. B\n3. C', 'delete.backward'), '1. A2. B\n2. C');
+});
+
+test('renumber only the affected list level, preserving line breaks and quote markers', () => {
+  assert.equal(deletion('1. A\n   1. X\n{   2. Y\n}   3. Z\n2. B'), '1. A\n   1. X\n   2. Z\n2. B');
+  assert.equal(deletion('1. A\n{2. B\n   1. child\n   2. child\n}3. C'), '1. A\n2. C');
+  assert.equal(deletion('> 1. A\n{> 2. B\n}> 3. C'), '> 1. A\n> 2. C');
+  assert.equal(deletion('8. A\n{9. B\n}10. C\n    continued\n    - child\n11. D'),
+    '8. A\n9. C\n   continued\n   - child\n10. D');
+  assert.equal(deletion('1. A\n{2. B\n}3. C\n\ntext\n\n5. D\n6. E'), '1. A\n2. C\n\ntext\n\n5. D\n6. E');
+});
+
+test('deleting text, code examples and unrelated lines leaves numbering alone', () => {
+  for (const text of [
+    '1. A\n2.{ }\n3. B', '10. A\n1{1}. B\n12. C', '1. A\n{ }2. B\n3. C',
+    '1. A\n2. {B}\n3. C', '1. A\n{2. B\n}8. C\n9. D', '1. A\n{1. B\n}1. C',
+    '~~~\n1. A\n{2. B\n}3. C\n~~~', '1. A\n2. B\n{3. C}', '1. A\n{   continued\n}2. B',
+  ]) assert.equal(deletion(text), text.replace(/\{[^}]*\}/, ''));
 });

@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { getEntries, type CollectionEntry } from 'astro:content';
-import { getGalleryHref, getGalleryPostHref, getPostListPageHref, type GalleryEntry, type PostListView } from '../lib/gallery';
+import { fixedThumbnail, getGalleryHref, getGalleryPostHref, getPostListPageHref, type GalleryEntry, type PostListView } from '../lib/gallery';
 
 import missingPostImage from '../assets/imgs/missing-image-mustbechange.avif';
 
@@ -70,7 +70,7 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
         <article data-post-id={post.id} class:list={['post-list-item', {'is-current': isCurrentPost}]}>
           <a href={postHref} aria-current={isCurrentPost ? 'page' : undefined}>
             {view === 'images' && <span class="post-list-thumbnail" aria-hidden="true">
-              <Image src={postImage} alt="" loading="lazy" decoding="async" width="96" height="72" />
+              <Image src={postImage} alt="" loading="lazy" decoding="async" width={96} height={72} {...fixedThumbnail} />
             </span>}
             <div class="post-list-content">
               <div class="post-list-body">
@@ -191,8 +191,6 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
     height: 72px;
     overflow: hidden;
     background-color: var(--color-selected);
-  }
-  .post-list-thumbnail :global(img) {
   }
 
   .post-list-content {

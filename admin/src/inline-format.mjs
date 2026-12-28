@@ -50,11 +50,16 @@ function linkEdit(name, from, to, content, url) {
   return { from, to, insert, anchor, head: anchor + (content ? 8 : label.length) };
 }
 
+// Match CodeMirror's fallback for browsers that provide only a link target.
+function clipboardText(clipboard) {
+  return clipboard.getData('text/plain') || clipboard.getData('text/uri-list') || '';
+}
+
 // Allow ordinary pastes, copied cell ranges, files and code examples to pass through.
 export function pastedLink(clipboard, text) {
   if (!clipboard || clipboard.files?.length || clipboard.types?.includes('application/x-musik-table') ||
       !text.trim() || /[\r\n\[\]]|^https?:\/\//i.test(text.trim())) return;
-  const url = clipboard.getData('text/plain').trim();
+  const url = clipboardText(clipboard).trim();
   if (!/^https?:\/\/[^\s<>\\]+$/i.test(url) || !URL.canParse(url)) return;
   return cleanPastedUrl(url).replace(/[()|]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
 }
@@ -84,7 +89,7 @@ export function pasteBodyLink(view, clipboard) {
   if (view.composing || state.readOnly || state.selection.ranges.length !== 1) return false;
   if (from === to) {
     if (!clipboard || clipboard.files?.length) return false;
-    const raw = clipboard.getData('text/plain');
+    const raw = clipboardText(clipboard);
     const insert = cleanPastedUrl(raw);
     if (insert === raw || insideMarkup(syntaxTree(state), from, to)) return false;
     view.dispatch({ changes: { from, insert }, selection: { anchor: from + insert.length },
