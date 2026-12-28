@@ -78,6 +78,13 @@ function numbered(item, number) {
   return item.number === null ? item.marker : number + item.marker.slice(-1);
 }
 
+// Keep the quote prefix intact when a wider or narrower marker moves a child.
+function shiftIndent(text, quote, delta) {
+  if (!delta || !text.trim() || !text.startsWith(quote)) return;
+  const cut = delta < 0 ? Math.min(-delta, text.slice(quote.length).match(/^ */)[0].length) : 0;
+  return { cut, insert: ' '.repeat(Math.max(0, delta)) };
+}
+
 // Shift the whole subtree by the change in the marker's content column.
 // Keep blank separators and the relative indentation of children intact.
 function rewrite(doc, item, prefix, marker, pos) {
@@ -85,16 +92,16 @@ function rewrite(doc, item, prefix, marker, pos) {
   const oldStart = item.prefix.length + item.marker.length;
   const head = prefix + marker;
   const delta = head.length - oldStart;
-  const quote = item.prefix.lastIndexOf('>') + 1;
+  const quote = item.prefix.slice(0, item.prefix.lastIndexOf('>') + 1);
   let caret = 0;
   let offset = item.from;
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
     let next = text;
     if (i === 0) next = head + text.slice(oldStart);
-    else if (text.trim() && text.startsWith(item.prefix.slice(0, quote))) {
-      const cut = delta < 0 ? Math.min(-delta, text.slice(quote).match(/^ */)[0].length) : 0;
-      next = text.slice(0, quote) + ' '.repeat(Math.max(0, delta)) + text.slice(quote + cut);
+    else {
+      const shift = shiftIndent(text, quote, delta);
+      if (shift) next = quote + shift.insert + text.slice(quote.length + shift.cut);
     }
     if (pos >= offset && pos <= offset + text.length) {
       caret += Math.max(0, pos - offset + next.length - text.length);
@@ -122,20 +129,31 @@ function move(view, down) {
   return apply(view, { from: a.from, to: b.to, insert }, anchor);
 }
 
+function changeNumber(doc, item, number, changes) {
+  if (item.number === number) return;
+  const from = item.node.firstChild.from;
+  const digits = String(number);
+  const width = item.marker.length - 1;
+  changes.push({ from, to: from + width, insert: digits });
+  // Shift only the indentation, so a caret inside a pasted subtree stays in place.
+  const delta = digits.length - width;
+  if (!delta || item.to <= item.line.to) return;
+  const quote = item.prefix.slice(0, item.prefix.lastIndexOf('>') + 1);
+  for (let i = item.line.number + 1; i <= doc.lines; i++) {
+    const line = doc.line(i);
+    if (line.from >= item.to) break;
+    const shift = shiftIndent(line.text, quote, delta);
+    const at = line.from + quote.length;
+    if (shift) changes.push({ from: at, to: at + shift.cut, insert: shift.insert });
+  }
+}
+
 function renumber(doc, after, delta, changes) {
   if (after.number === null) return;
   for (let prev = after; ; ) {
     const next = sibling(doc, prev, true);
     if (!next || next.number !== prev.number + 1) break;
-    const marker = numbered(next, next.number + delta);
-    const from = next.node.firstChild.from;
-    // Keep cursor positions and decorations in the item body. Only a change
-    // in digit count requires reindenting continuation lines and children.
-    if (marker.length === next.marker.length || next.to <= next.line.to) {
-      changes.push({ from, to: from + next.marker.length - 1, insert: marker.slice(0, -1) });
-    } else {
-      changes.push(rewrite(doc, next, next.prefix, marker));
-    }
+    changeNumber(doc, next, next.number + delta, changes);
     prev = next;
   }
 }
@@ -214,8 +232,92 @@ function removedMarkers(tr, tree, from, to, end) {
   return groups;
 }
 
-export const renumberOnDelete = EditorState.transactionFilter.of(tr => {
-  if (!tr.docChanged || !tr.isUserEvent('delete') || tr.startState.selection.ranges.length !== 1) return tr;
+// Use the resulting tree: the clipboard alone can't tell a nested list from
+// a code example, or which side of an existing list the insertion joined.
+function pastedLists(tree, doc, from, to) {
+  const lists = new Map();
+  tree.iterate({ from, to, enter(ref) {
+    if (ref.name !== 'ListMark' || ref.from < from || ref.to > to) return;
+    const node = ref.node.parent;
+    const list = node?.parent;
+    if (list?.name !== 'OrderedList' || lists.has(list.from)) return;
+    const item = details(doc, node);
+    if (item) lists.set(list.from, item);
+  } });
+  return lists;
+}
+
+// Mouse selections may lack the newline CodeMirror adds to whole-line copies.
+function alignPaste(tr, from, text, old) {
+  if (old.from !== from && old.to !== from) return tr;
+  const mark = /^((?: *> ?)* *)\d{1,9}([.)])(?: +|(?=\n|$))/;
+  const source = mark.exec(text), target = mark.exec(old.text);
+  if (!source || !target || (source[1] && source[1] !== target[1])) return tr;
+  const node = syntaxTree(tr.startState).resolveInner(old.from + target[1].length, 1);
+  if (node.name !== 'ListMark' || node.parent?.parent?.name !== 'OrderedList') return tr;
+
+  let insert;
+  if (old.from === from && source[1] === target[1] && source[2] === target[2]) {
+    if (text.endsWith('\n')) return tr;
+    insert = text + '\n';
+  } else if (old.to === from && target[0] === old.text) {
+    // Enter has already inserted the correct marker for this empty row.
+    insert = text.slice(source[0].length);
+    if (old.to < tr.startState.doc.length && insert.endsWith('\n')) insert = insert.slice(0, -1);
+  } else return tr;
+  return tr.startState.update({ changes: { from, insert }, selection: { anchor: from + insert.length },
+    userEvent: 'input.paste', scrollIntoView: tr.scrollIntoView, filter: false });
+}
+
+function numberPaste(tr) {
+  let range;
+  tr.changes.iterChanges((from, end, _a, _b, insert) => {
+    range = range === undefined ? { from, end, text: insert.toString() } : null;
+  });
+  if (!range || !/^(?: *> ?)* *\d{1,9}[.)](?= |$)/m.test(range.text)) return tr;
+  const { from, end, text } = range;
+  const old = tr.startState.doc.lineAt(from);
+  if (end === from) tr = alignPaste(tr, from, text, old);
+  const to = tr.changes.mapPos(end, 1);
+  const doc = tr.newDoc;
+  const state = tr.state;
+  let tree = syntaxTree(state);
+  if (tree.length < to) tree = ensureSyntaxTree(state, to, 30);
+  if (!tree) return tr;
+  let lists = pastedLists(tree, doc, from, to);
+  if (tree.length < doc.length && [...lists.values()].some(item => item.node.parent.to >= tree.length - 1)) {
+    tree = ensureSyntaxTree(state, doc.length, 40);
+    if (!tree) return tr;
+    lists = pastedLists(tree, doc, from, to);
+  }
+  const changes = [];
+  for (const first of lists.values()) {
+    const prev = sibling(doc, first, false);
+    const pasted = [];
+    let next = first;
+    while (next && next.node.firstChild.to <= to) {
+      pasted.push(next);
+      next = sibling(doc, next, true);
+    }
+    if (!prev && !next) continue; // A standalone pasted list keeps its own start.
+    // Prepending takes the old first number, including when replacing the first row.
+    const replaced = end > from && first.from === old.from && old.text.match(/^(?: *> ?)* *(\d{1,9})[.)](?= |$)/);
+    let number = prev ? prev.number + 1 : replaced ? Number(replaced[1]) : next.number;
+    for (const item of pasted) changeNumber(doc, item, number++, changes);
+    // Stop at an existing break in numbering, even immediately after the paste.
+    if (prev && next && end === from && next.number !== prev.number + 1) continue;
+    if (next && next.number !== number) {
+      changeNumber(doc, next, number, changes);
+      renumber(doc, next, number - next.number, changes);
+    }
+  }
+  return changes.length ? [tr, { changes, sequential: true, annotations: isolateHistory.of('full') }] : tr;
+}
+
+export const listNumbering = EditorState.transactionFilter.of(tr => {
+  if (!tr.docChanged || tr.startState.selection.ranges.length !== 1) return tr;
+  if (tr.isUserEvent('input.paste')) return numberPaste(tr);
+  if (!tr.isUserEvent('delete')) return tr;
   const state = tr.startState;
   const { doc } = state;
   let range;

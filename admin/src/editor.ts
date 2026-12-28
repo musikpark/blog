@@ -15,7 +15,7 @@ import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdownKeymap } from '@codemirror/lang-markdown';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
-import { listKeymap, renumberOnDelete } from './list-keys.mjs';
+import { listKeymap, listNumbering } from './list-keys.mjs';
 import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
@@ -140,7 +140,7 @@ const editor = new EditorView({
           return true;
         },
       })),
-      renumberOnDelete,
+      listNumbering,
       keymap.of([...listKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
       writingTools(() => typography.checked),
       smartTypography(() => typography.checked),
