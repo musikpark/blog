@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '@codemirror/state';
 import { foldable } from '@codemirror/language';
-import { markdownLanguage } from '@codemirror/lang-markdown';
+import { postMarkdownLanguage } from '../src/post-markdown.mjs';
 import { documentHeadings, moveSection } from '../src/outline.mjs';
 import { noteAt, wrap, writingTools } from '../src/writing-tools.mjs';
 import { articleLinks } from '../src/lib/article-links.mjs';
 import { renderPreview } from '../src/lib/preview.mjs';
 
-const state = doc => EditorState.create({ doc, extensions: [markdownLanguage, writingTools(() => true)] });
+const state = doc => EditorState.create({ doc, extensions: [postMarkdownLanguage, writingTools(() => true)] });
 
 test('headings, duplicate fragments and nested list boundaries follow Markdown', () => {
   const doc = '## 제목\n\n- 항목\n  - 하위\n\n### 소제목\n\n~~~md\n## example\n~~~\n\n## 제목\n\n끝';
@@ -17,6 +17,22 @@ test('headings, duplicate fragments and nested list boundaries follow Markdown',
   assert.equal(foldable(s, 0, 5).to, doc.lastIndexOf('## 제목') - 2);
   const row = s.doc.line(3);
   assert.equal(foldable(s, row.from, row.to).to, s.doc.line(4).to);
+});
+
+test('ordinary prose has no fold marker but structured blocks still fold', () => {
+  const prose = state('첫 줄\n**둘째** 줄\n셋째 줄\n\n<mark>새 문단</mark>\n다음 줄');
+  for (let i = 1; i <= prose.doc.lines; i++) {
+    const line = prose.doc.line(i);
+    assert.equal(foldable(prose, line.from, line.to), null);
+  }
+  for (const doc of ['## 제목\n\n본문\n다음 줄', '- 항목\n  - 하위', '> 인용\n> 내용',
+    '> [!note] 참고\n> 설명', '~~~js\nx = 1\n~~~', '| a | b |\n| --- | --- |\n| c | d |',
+    '<Img\n  src="imgs/photo.avif"\n/>', '<ImgCollage\n  images={[{src:"imgs/a.png"}]}\n/>',
+    '<YouTube\n  id="abcdefghijk"\n/>']) {
+    const s = state(doc);
+    const end = s.doc.line(1).to;
+    assert.deepEqual(foldable(s, 0, end), { from: end, to: doc.length }, doc);
+  }
 });
 
 test('moving sections preserves descendants and refuses to split a Fold', () => {

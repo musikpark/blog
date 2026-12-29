@@ -50,6 +50,10 @@ test('shortcut matching avoids browser commands, composition and AltGraph', () =
   assert.equal(formatShortcut({ ...event, code: 'KeyK' }), 'wiki');
   assert.equal(formatShortcut({ ...event, code: 'KeyK', altKey: false }), 'link');
   assert.equal(formatShortcut({ ...event, code: 'KeyB' }), 'kbd');
+  const mark = { ...event, code: 'KeyM', altKey: false };
+  assert.equal(formatShortcut(mark), 'mark');
+  assert.equal(formatShortcut({ ...mark, altKey: true }), undefined);
+  assert.equal(formatShortcut({ ...mark, isComposing: true }), undefined);
   assert.equal(formatShortcut({ ...event, code: 'KeyX', altKey: false, shiftKey: true }), 'strike');
   for (const extra of [{altKey: false}, {isComposing: true}, {shiftKey: true}, {getModifierState: () => true}]) {
     assert.equal(formatShortcut({ ...event, ...extra }), undefined);

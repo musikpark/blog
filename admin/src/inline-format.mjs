@@ -11,8 +11,8 @@ const formats = {
   strike: ['~~', '~~'],
 };
 
-const plain = { KeyB: 'bold', KeyI: 'italic', KeyK: 'link' };
-const alt = { KeyB: 'kbd', KeyM: 'mark', KeyK: 'wiki', KeyF: 'footnote' };
+const plain = { KeyB: 'bold', KeyI: 'italic', KeyK: 'link', KeyM: 'mark' };
+const alt = { KeyB: 'kbd', KeyK: 'wiki', KeyF: 'footnote' };
 
 export function formatShortcut(event) {
   if (event.isComposing || event.keyCode === 229 || !(event.ctrlKey || event.metaKey) ||

@@ -1,4 +1,4 @@
-import { Language } from '@codemirror/language';
+import { foldNodeProp, Language } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { InlineContext } from '@lezer/markdown';
 
@@ -19,7 +19,31 @@ function delimiter(cx, type, from, to) {
   return cx.addDelimiter(type, from, to, open, close);
 }
 
+// Keep standalone Fold tags separate from their Markdown body, even
+// without blank lines. Fenced code and nested Markdown stay parser-owned.
+const foldTag = /^ {0,3}<\/?Fold(?:[ \t](?:[^<>"'\n]|"[^"]*"|'[^']*')*)?>[ \t]*$/;
 const parser = markdownLanguage.parser.configure({
+  defineNodes: [{ name: 'FoldTag', block: true }],
+  parseBlock: [{
+    name: 'FoldTag', before: 'HTMLBlock',
+    endLeaf: (_, line) => line.next === 60 && foldTag.test(line.text),
+    parse(cx, line) {
+      if (line.next !== 60 || !foldTag.test(line.text)) return false;
+      const from = cx.lineStart;
+      cx.nextLine();
+      cx.addElement(cx.elt('FoldTag', from, cx.prevLineEnd()));
+      return true;
+    },
+  }],
+  // Lezer also parses multiline MDX components as paragraphs. Preserve
+  // their folds without offering one for every soft line break in prose.
+  props: [foldNodeProp.add({
+    Paragraph(node, state) {
+      const line = state.doc.lineAt(node.from);
+      if (!/^<[A-Z][\w.:-]*(?=[ \t>]|$)/.test(line.text.slice(node.from - line.from))) return null;
+      return { from: line.to, to: node.to };
+    },
+  })],
   parseInline: [{
     name: 'CjkAsterisk', before: 'Emphasis',
     parse(cx, next, pos) {

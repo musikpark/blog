@@ -6,6 +6,8 @@ import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import raw from 'rehype-raw';
 import sanitize, { defaultSchema } from 'rehype-sanitize';
 import expressiveCode, { createRenderer } from 'rehype-expressive-code';
+import { toHtml } from 'rehype-expressive-code/hast';
+import { parseBody } from './post-lint.mjs';
 import { postMarkdown, postCode, imageMarkdown } from '../../../src/lib/post-markdown.mjs';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
 import { uploadName } from '../image-options.mjs';
@@ -86,12 +88,33 @@ function parseHtml() {
   };
 }
 const safe = [parseHtml, [sanitize, schema], previewLinks];
+// Share the highlighter with the full preview. No copy script is needed
+// in the editor. The static stylesheet is loaded only on pages with code.
+let renderer;
+export function previewRenderer() {
+  return renderer ??= createRenderer({ ...postCode, frames: { showCopyToClipboardButton: false } })
+    .then(result => ({ ...result, jsModules: [] }));
+}
+
+export async function previewCode(source) {
+  // Only pass literal code to Expressive Code. Never return arbitrary
+  // Markdown/MDX or user-supplied HTML to the writer's DOM.
+  const nodes = parseBody(source, 'block.md').children;
+  const block = nodes[0];
+  if (nodes.length !== 1 || block?.type !== 'code' || !/^ {0,3}(?:~{3,}|\x60{3,})/.test(source)) return null;
+  const { ec } = await previewRenderer();
+  const { renderedGroupAst } = await ec.render({
+    code: block.value.replaceAll('\t', '  '), language: block.lang || '', meta: block.meta || '',
+  });
+  return toHtml(renderedGroupAst);
+}
+
 const markdown = createMarkdownProcessor({
   ...postMarkdown,
   syntaxHighlight: false,
   rehypePlugins: [...safe, ...postMarkdown.rehypePlugins, [expressiveCode, {
     ...postCode,
-    customCreateRenderer: async options => ({ ...await createRenderer(options), jsModules: [] }),
+    customCreateRenderer: previewRenderer,
   }]],
 });
 const captions = createMarkdownProcessor({

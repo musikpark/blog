@@ -148,7 +148,8 @@ export function setupCodeBlocks(editor) {
   };
   editor.dom.addEventListener('contextmenu', event => {
     if (event.defaultPrevented || !editor.contentDOM.contains(event.target)) return;
-    const pos = editor.posAtCoords({ x: event.clientX, y: event.clientY });
+    const widget = event.target.closest('.live-code');
+    const pos = widget ? editor.posAtDOM(widget) + 1 : editor.posAtCoords({ x: event.clientX, y: event.clientY });
     const block = pos == null ? null : fenceAt(editor.state, pos);
     if (!block) return;
     event.preventDefault();

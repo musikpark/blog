@@ -48,8 +48,8 @@ class ImageWidget extends WidgetType {
     root.addEventListener('click', event => {
       if (event.target.closest('button, details')) return;
       const anchor = imagePosition(view, root) + this.sourceOffset;
-      view.dispatch({ selection: { anchor }, scrollIntoView: true });
       view.focus();
+      view.dispatch({ selection: { anchor }, effects: mediaFocus(true), scrollIntoView: true });
     });
     return root;
   }
@@ -125,7 +125,7 @@ function display(index, focused, head, previous) {
   return { images, incomplete, focused, active, decorations };
 }
 
-const focus = StateEffect.define();
+export const focus = StateEffect.define();
 // A mode change can mount this field while the editor is already focused.
 export const mediaFocus = focused => focus.of(focused);
 export const imageField = StateField.define({
@@ -153,9 +153,10 @@ function enterImage(view, down) {
   return true;
 }
 
+export const mediaFocusEffect = EditorView.focusChangeEffect.of((_, focused) => mediaFocus(focused));
 export const liveImages = [
   imageField,
-  EditorView.focusChangeEffect.of((_, focused) => focus.of(focused)),
+  mediaFocusEffect,
   keymap.of([
     { key: 'ArrowDown', run: view => enterImage(view, true) },
     { key: 'ArrowUp', run: view => enterImage(view, false) },

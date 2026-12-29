@@ -18,6 +18,7 @@ import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap, listNumbering } from './list-keys.mjs';
 import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
+import { liveBlocks } from './live-blocks.mjs';
 import { liveMarkdown } from './live-markdown.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
@@ -91,26 +92,17 @@ typography.onchange = () => {
   try { localStorage.setItem(typographyKey, typography.checked ? 'on' : 'off'); } catch {}
 };
 
-const modeButton = document.querySelector<HTMLButtonElement>('#live-mode')!;
-const imageToggle = document.querySelector<HTMLInputElement>('#live-images')!;
-const tableToggle = document.querySelector<HTMLInputElement>('#live-tables')!;
+const liveMode = document.querySelector<HTMLInputElement>('#live-mode')!;
+const searchNote = document.getElementById('live-search-note')!;
 const presentation = new Compartment();
 const sourceMode = [syntaxHighlighting(defaultHighlightStyle), editorHighlights];
 const liveStyle = EditorView.editorAttributes.of({ class: 'is-live' });
-let live = true;
-try {
-  live = localStorage.getItem('musik.editorMode') !== 'source';
-  imageToggle.checked = localStorage.getItem('musik.liveImages') !== 'off';
-  tableToggle.checked = localStorage.getItem('musik.liveTables') !== 'off';
-} catch {}
+try { liveMode.checked = localStorage.getItem('musik.editorMode') !== 'source'; } catch {}
 
 function presentationMode(searching: boolean) {
-  modeButton.setAttribute('aria-pressed', String(live));
-  modeButton.textContent = live ? (searching ? '원문 · 검색' : '라이브') : '원문';
-  modeButton.title = (live ? '원문 모드로 전환' : '라이브 미리보기로 전환') + ' (Ctrl+Shift+E)';
-  if (searching && live) modeButton.title = '검색 중에는 원문이 표시됩니다. 검색 후 원문 모드 유지 (Ctrl+Shift+E)';
-  if (searching || !live) return sourceMode;
-  return [liveStyle, liveMarkdown, imageToggle.checked ? liveImages : [], tableToggle.checked ? liveTables : []];
+  searchNote.hidden = !searching || !liveMode.checked;
+  if (searching || !liveMode.checked) return sourceMode;
+  return [liveStyle, liveBlocks, liveMarkdown, liveImages, liveTables];
 }
 
 function refreshMode() {
@@ -121,13 +113,6 @@ function refreshMode() {
     effects: [presentation.reconfigure(presentationMode(searching)), mediaFocus(editor.hasFocus),
       anchor == null ? editor.scrollSnapshot() : EditorView.scrollIntoView(anchor)],
   });
-}
-
-for (const [toggle, key] of [[imageToggle, 'musik.liveImages'], [tableToggle, 'musik.liveTables']] as const) {
-  toggle.onchange = () => {
-    refreshMode();
-    try { localStorage.setItem(key, toggle.checked ? 'on' : 'off'); } catch {}
-  };
 }
 
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
@@ -191,21 +176,29 @@ setupBacklinks();
 updateNavigation = setupNavigation(editor, (open: boolean) => [
   presentation.reconfigure(presentationMode(open)), mediaFocus(editor.hasFocus),
 ]);
-modeButton.onmousedown = event => event.preventDefault();
-modeButton.onclick = () => {
-  live = !live;
-  try { localStorage.setItem('musik.editorMode', live ? 'live' : 'source'); } catch {}
+
+// Native label activation focuses the checkbox before change, blurring the
+// active table cell. Forward the click while its caret is still available.
+const modeLabel = liveMode.closest('label')!;
+modeLabel.onmousedown = event => event.preventDefault();
+modeLabel.onclick = event => {
+  if (event.target === liveMode) return;
+  event.preventDefault();
+  liveMode.click();
+};
+liveMode.onchange = () => {
+  try { localStorage.setItem('musik.editorMode', liveMode.checked ? 'live' : 'source'); } catch {}
   refreshMode();
-  if (!searchPanelOpen(editor.state)) {
+  if (!searchPanelOpen(editor.state) && document.activeElement !== liveMode) {
     editor.focus();
-    if (live) resumeTable(editor);
+    if (liveMode.checked) resumeTable(editor);
   }
 };
 window.addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.code !== 'KeyE' ||
       event.isComposing || event.keyCode === 229 || document.querySelector('dialog[open]')) return;
   event.preventDefault();
-  if (!event.repeat) modeButton.click();
+  if (!event.repeat) liveMode.click();
 }, true);
 document.getElementById('insert-fold')!.onclick = () => insertFold(editor);
 const callout = document.querySelector<HTMLDialogElement>('#callout-dialog')!;
@@ -437,7 +430,7 @@ async function prepareNavigation() {
   if (publishing || uploadingCover) return false;
   return await flushChanges() && !publishing && !uploadingCover;
 }
-setupPalette(editor, form, prepareNavigation);
+setupPalette(editor, form, prepareNavigation, togglePreview);
 if (renameButton) renameButton.onclick = async () => {
   if (!await prepareNavigation()) return;
   const { original, originalHash, revision, id } = form.dataset;
@@ -530,7 +523,6 @@ if (publishButton) {
 }
 
 const preview = document.querySelector<HTMLDialogElement>('#preview')!;
-const show = document.getElementById('show-preview')!;
 const area = document.getElementById('preview-area')!;
 const previewForm = preview.querySelector('form')!;
 const notice = area.querySelector('p')!;
@@ -541,7 +533,8 @@ for (const button of sizes) {
     area.classList.toggle('mobile', button.dataset.width === 'mobile');
   };
 }
-show.onclick = () => {
+function togglePreview() {
+  if (preview.open) return preview.close();
   const heading = previewHeading(editor.state);
   const categories = [];
   for (const [group, ids] of selected) {
@@ -553,7 +546,7 @@ show.onclick = () => {
   const snapshot = previewForm.querySelector('input')!;
   snapshot.value = JSON.stringify({
     title: value('title'), description: value('description'), categories, body: editor.state.doc.toString(),
-    pubDate: show.dataset.published || new Date().toISOString(), updDate: show.dataset.updated || undefined,
+    pubDate: preview.dataset.published || new Date().toISOString(), updDate: preview.dataset.updated || undefined,
     theme: document.documentElement.dataset.theme || 'light',
   });
   notice.textContent = '미리보기를 불러오는 중…';
@@ -561,7 +554,7 @@ show.onclick = () => {
   const frame = document.createElement('iframe');
   area.querySelector('iframe')?.remove();
   frame.name = previewForm.target;
-  frame.title = '게시글 미리보기';
+  frame.title = '발행 화면 미리보기';
   frame.onload = () => {
     const doc = frame.contentDocument;
     if (doc?.URL === 'about:blank') return;
@@ -584,7 +577,7 @@ show.onclick = () => {
   area.append(frame);
   previewForm.submit();
   snapshot.value = '';
-};
+}
 document.getElementById('close-preview')!.onclick = () => preview.close();
 preview.onclose = () => {
   if (preview.open) return;

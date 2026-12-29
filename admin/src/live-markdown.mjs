@@ -125,16 +125,6 @@ export function visibleMarkdown(state, visibleRanges) {
         pair(from, to, from + open[0].length, to - close.length, html.get(open[1]));
       }
     }
-    if (first.to !== to) return;
-    const fold = /^<Fold\s+title=(["'])(.+?)\1(?:\s+open)?\s*>$/.exec(text(node));
-    if (fold) {
-      lineStyle(first.from, 'fold');
-      const start = from + fold[0].indexOf(fold[1]) + 1;
-      pair(from, to, start, start + fold[2].length, 'bold');
-    } else if (text(node) === '</Fold>') {
-      lineStyle(first.from, 'fold-end');
-      conceal(from, to, from, to);
-    }
   }
 
   function eachLine(node, from, to, action) {
@@ -156,9 +146,9 @@ export function visibleMarkdown(state, visibleRanges) {
       if (line.from === open.from) {
         const info = node.getChild('CodeInfo');
         const { title, language } = parseInfo(info ? text(info) : '').values;
-        conceal(line.from, line.to, line.from, line.to, [title, language].filter(Boolean).join('  ·  ') || '코드', 'filename');
+        conceal(line.from, line.to, node.from, node.to, [title, language].filter(Boolean).join('  ·  ') || '코드', 'filename');
       } else if (line.from === close.from) {
-        conceal(close.from, close.to, line.from, line.to);
+        conceal(close.from, close.to, node.from, node.to);
         lineStyle(line.from, 'code-end');
       }
     });

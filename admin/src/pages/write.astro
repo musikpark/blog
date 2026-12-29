@@ -52,13 +52,11 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-7 7 7 7M2 10h16"/></svg>
         </a>
         <h1>{heading}</h1>
-        <button id="open-commands" type="button" aria-haspopup="dialog" title="명령 팔레트 (Ctrl+Shift+P)">명령</button>
+        <button id="open-commands" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+P" title="명령 팔레트 (Ctrl+P)">명령</button>
         <button id="open-posts" type="button" aria-haspopup="dialog" title="게시글 빠른 전환 (Ctrl+O)">글 전환</button>
       </div>
       <div class="tools">
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
-        <button type="button" id="show-preview" title="미리보기 (Ctrl+Alt+V)" aria-haspopup="dialog"
-          data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>미리보기</button>
         <button class:list={{ primary: !releasesRoot }} type="submit" title="본문 공백 정리 후 저장 (Ctrl+S)" disabled>초안 저장</button>
         {releasesRoot && doc?.original && <button type="button" id="publish-keep-date" aria-haspopup="dialog" disabled={!draft}>
           수정일 유지
@@ -85,7 +83,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           {[
             ['heading', 'H2', '소제목'], ['quote', '❝', '인용문'], ['list', '☷', '목록'],
             ['bold', 'B', '굵게', 'B'], ['italic', 'I', '기울임', 'I'], ['strike', '취소선', '취소선', 'Shift+X'],
-            ['mark', '형광펜', '형광펜', 'Alt+M'], ['kbd', '키', '키 표시', 'Alt+B'], ['code-block', '<>', '코드 블록 삽입 · 수정'],
+            ['mark', '형광펜', '형광펜', 'M'], ['kbd', '키', '키 표시', 'Alt+B'], ['code-block', '<>', '코드 블록 삽입 · 수정'],
             ['link', '링크', '링크', 'K'], ['wiki', '내부 링크', '내부 링크', 'Alt+K'], ['footnote', '각주', '각주', 'Alt+F'],
           ].map(([id, text, name, shortcut]) => (
             id === 'code-block' ?
@@ -104,8 +102,6 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <button type="button" id="insert-citation" title="참고 문헌 서식으로 인용 삽입">인용</button>
           <button type="button" id="edit-media" title="이미지 또는 YouTube 블록에 커서를 두고 수정">블록 수정</button>
           <div class="toolbar-nav">
-            <button type="button" id="live-mode" aria-label="라이브 미리보기" aria-pressed="true"
-              aria-keyshortcuts="Control+Shift+E" title="원문 모드로 전환 (Ctrl+Shift+E)">라이브</button>
             <button type="button" id="toggle-folds" aria-label="모두 접기" title="모두 접기 (Ctrl+Alt+[)">
               <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                 <path d="m5 3 5 5 5-5m-10 14 5-5 5 5" />
@@ -130,11 +126,9 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             <label title="붙여넣는 웹 주소에서 utm_*, fbclid 등 추적용 매개변수를 제거합니다.">
               <input type="checkbox" id="clean-urls" autocomplete="off" />URL 정리
             </label>
-            <label title="라이브 모드에서 이미지와 YouTube 블록에 커서를 놓으면 MDX 코드가 보입니다. 우클릭하면 수정 창을 엽니다.">
-              <input type="checkbox" id="live-images" checked autocomplete="off" />미디어 미리보기
-            </label>
-            <label title="라이브 모드에서 셀을 클릭해서 편집합니다. Enter로 행 추가, Tab으로 셀 이동, Shift+Enter로 셀 안에서 줄바꿈. 끄면 마크다운 원문이 보입니다.">
-              <input type="checkbox" id="live-tables" checked autocomplete="off" />표 편집
+            <label title="본문 서식, 미디어, 표, 접는 글과 코드 블록을 함께 표시합니다. 끄면 원문이 보입니다. (Ctrl+Shift+E)">
+              <input type="checkbox" id="live-mode" checked autocomplete="off" aria-keyshortcuts="Control+Shift+E" />라이브 미리보기
+              <span id="live-search-note" hidden>(검색 중에는 원문 표시)</span>
             </label>
           </div>
           <span id="count"></span>
@@ -234,9 +228,10 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       <button type="button" class="primary" id="publish-confirm">발행하기</button>
     </div>
   </dialog>}
-  <dialog id="preview" aria-labelledby="preview-heading">
+  <dialog id="preview" aria-labelledby="preview-heading" aria-keyshortcuts="Control+Alt+V"
+    data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>
     <div class="bar">
-      <h2 id="preview-heading">미리보기</h2>
+      <h2 id="preview-heading">발행 화면 미리보기</h2>
       <div class="tools">
         <div role="group" aria-label="화면 너비">
           <button type="button" aria-pressed="true" data-width="auto">기본</button>

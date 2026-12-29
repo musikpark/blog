@@ -5,7 +5,7 @@ import { searchCommands } from './slash-commands.mjs';
 const byId = id => document.getElementById(id);
 const normalize = text => text.toLowerCase().normalize('NFC').replace(/[\s_-]+/g, '');
 
-export function setupPalette(view, form, saveBeforeLeaving) {
+export function setupPalette(view, form, saveBeforeLeaving, togglePreview) {
   const dialog = byId('command-dialog'), field = byId('command-query'), list = byId('command-list');
   const message = byId('command-status');
   const clean = byId('clean-urls');
@@ -19,16 +19,15 @@ export function setupPalette(view, form, saveBeforeLeaving) {
   function commands() {
     const actions = [
       ['게시글 빠른 전환', 'Ctrl+O', () => open('posts')],
-      [byId('live-mode').getAttribute('aria-pressed') === 'true' ? '원문 모드로 전환' : '라이브 미리보기로 전환',
+      [byId('live-mode').checked ? '원문 모드로 전환' : '라이브 미리보기로 전환',
         'Ctrl+Shift+E', click('live-mode')],
-      ['미리보기', 'Ctrl+Alt+V', click('show-preview')],
+      ['발행 화면 미리보기', 'Ctrl+Alt+V', togglePreview],
       ['초안 저장 및 서식 정리', 'Ctrl+S', () => form.requestSubmit()],
       ['찾기 및 바꾸기', 'Ctrl+F', click('find-text')],
       [byId('toggle-folds').getAttribute('aria-label'), '', click('toggle-folds')],
     ];
     if (byId('publish')) actions.push(['발행 전 검사', '', click('check-post')]);
-    for (const [id, label] of [['live-images','미디어 미리보기'], ['live-tables','표 편집'],
-      ['smart-typography','기호 자동 변환'], ['clean-urls','URL 추적 매개변수 정리']]) {
+    for (const [id, label] of [['smart-typography','기호 자동 변환'], ['clean-urls','URL 추적 매개변수 정리']]) {
       actions.push([label, byId(id).checked ? '켜짐' : '꺼짐', click(id)]);
     }
     for (const button of form.querySelectorAll('button[data-format]')) {
@@ -145,17 +144,15 @@ export function setupPalette(view, form, saveBeforeLeaving) {
   };
   window.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.isComposing || e.keyCode === 229) return;
-    const preview = byId('preview');
     if (e.altKey && !e.shiftKey && e.code === 'KeyV' && !document.querySelector('dialog[open]:not(#preview)')) {
       e.preventDefault();
-      if (!e.repeat) preview.open ? preview.close() : byId('show-preview').click();
+      if (!e.repeat) togglePreview();
       return;
     }
-    if (e.altKey || document.querySelector('dialog[open]:not(#command-dialog)')) return;
-    const key = e.shiftKey ? (e.code === 'KeyP' ? 'commands' : '') : e.code === 'KeyO' ? 'posts' : '';
-    if (key) {
-      e.preventDefault();
-      if (!e.repeat) open(key);
-    }
+    if (e.altKey || e.shiftKey || (e.code !== 'KeyP' && e.code !== 'KeyO')) return;
+    if (document.querySelector('dialog[open]:not(#command-dialog)')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) open(e.code === 'KeyP' ? 'commands' : 'posts');
   }, true);
 }
