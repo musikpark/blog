@@ -4,9 +4,9 @@ import { getGalleryHref, getGalleryKind, type GalleryEntry } from '../lib/galler
 type Props = (
   | { gallery: GalleryEntry; postCount: number; title?: never; href?: never }
   | { gallery?: never; postCount?: number; title: string; href: string }
-);
+) & { editHref?: string };
 
-const { gallery, postCount, title: customTitle, href: customHref } = Astro.props;
+const { gallery, postCount, editHref, title: customTitle, href: customHref } = Astro.props;
 const title = gallery?.data.title ?? customTitle;
 const href = gallery ? getGalleryHref(gallery) : customHref;
 const isMinor = gallery && getGalleryKind(gallery) === 'm';
@@ -42,6 +42,11 @@ const relatedSites = gallery?.data.relatedSites ?? [];
       </details>
     )}
     <button class="gallery-action" type="button" data-open-site-guide aria-haspopup="dialog" aria-controls="site-guide">안내</button>
+    {editHref && (
+      <a class="gallery-action" href={editHref} target="_blank" rel="noopener noreferrer">
+        글 수정<span class="visually-hidden"> (새 탭에서 열기)</span>
+      </a>
+    )}
   </div>
 </header>
 
@@ -125,7 +130,9 @@ const relatedSites = gallery?.data.relatedSites ?? [];
     display: flex;
     flex-shrink: 0;
   }
-  .gallery-action {
+  .gallery-action,
+  .gallery-action:visited {
+    text-decoration: none;
     display: flex;
     align-items: center;
     border: 0;

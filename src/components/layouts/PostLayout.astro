@@ -22,6 +22,7 @@ const tocHeadings = headings.filter(
   ({ depth }) => depth === 2 || depth === 3
 );
 const defaultContext = galleryContexts[0];
+const editHref = 'https://admin.musik.gallery/write/?post=' + encodeURIComponent(post.id);
 const categories = galleryContexts.map(({ gallery }) => ({
   title: gallery.data.title, href: getGalleryHref(gallery), minor: getGalleryKind(gallery) === 'm',
 }));
@@ -44,7 +45,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
   >
     <div data-post-gallery-header>
       {defaultContext && (
-        <GalleryHeader gallery={defaultContext.gallery} postCount={defaultContext.postCount} />
+        <GalleryHeader gallery={defaultContext.gallery} postCount={defaultContext.postCount} editHref={editHref} />
       )}
     </div>
     <PostArticle title={post.data.title} description={post.data.description}
@@ -95,7 +96,7 @@ const imageDownloads = [...new Map((await Promise.all(collectedImages))
         data-page-href={getPostListPageHref(getGalleryHref(context.gallery), context.currentPage)}
         data-compact-href={getPostListPageHref(getGalleryHref(context.gallery), context.compactPage.currentPage)}>
         <div data-context-header>
-          <GalleryHeader gallery={context.gallery} postCount={context.postCount} />
+          <GalleryHeader gallery={context.gallery} postCount={context.postCount} editHref={editHref} />
         </div>
       </template>
     ))}
