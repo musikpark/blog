@@ -19,13 +19,15 @@ export function setupPalette(view, form, saveBeforeLeaving) {
   function commands() {
     const actions = [
       ['게시글 빠른 전환', 'Ctrl+O', () => open('posts')],
+      [byId('live-mode').getAttribute('aria-pressed') === 'true' ? '원문 모드로 전환' : '라이브 미리보기로 전환',
+        'Ctrl+Shift+E', click('live-mode')],
       ['미리보기', 'Ctrl+Alt+V', click('show-preview')],
       ['초안 저장 및 서식 정리', 'Ctrl+S', () => form.requestSubmit()],
       ['찾기 및 바꾸기', 'Ctrl+F', click('find-text')],
       [byId('toggle-folds').getAttribute('aria-label'), '', click('toggle-folds')],
     ];
     if (byId('publish')) actions.push(['발행 전 검사', '', click('check-post')]);
-    for (const [id, label] of [['live-images','이미지 실시간 미리보기'], ['live-tables','표 편집'],
+    for (const [id, label] of [['live-images','미디어 미리보기'], ['live-tables','표 편집'],
       ['smart-typography','기호 자동 변환'], ['clean-urls','URL 추적 매개변수 정리']]) {
       actions.push([label, byId(id).checked ? '켜짐' : '꺼짐', click(id)]);
     }

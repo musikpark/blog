@@ -18,10 +18,11 @@ import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap, listNumbering } from './list-keys.mjs';
 import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
+import { liveMarkdown } from './live-markdown.mjs';
 import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
-import { formatActiveCell, insertTable, liveTables } from './live-tables.mjs';
-import { liveImages } from './live-images.mjs';
+import { activeCellPosition, resumeTable, formatActiveCell, insertTable, liveTables } from './live-tables.mjs';
+import { liveImages, mediaFocus } from './live-images.mjs';
 import { setupMedia } from './media-editor';
 import { orderedCategories } from './post-categories.mjs';
 import { setupThumbnail } from './post-thumbnail';
@@ -90,22 +91,45 @@ typography.onchange = () => {
   try { localStorage.setItem(typographyKey, typography.checked ? 'on' : 'off'); } catch {}
 };
 
+const modeButton = document.querySelector<HTMLButtonElement>('#live-mode')!;
 const imageToggle = document.querySelector<HTMLInputElement>('#live-images')!;
-const imageKey = 'musik.liveImages';
-const imageMode = new Compartment();
-try { imageToggle.checked = localStorage.getItem(imageKey) !== 'off'; } catch {}
-imageToggle.onchange = () => {
-  editor.dispatch({ effects: imageMode.reconfigure(!searchPanelOpen(editor.state) && imageToggle.checked ? liveImages : []) });
-  try { localStorage.setItem(imageKey, imageToggle.checked ? 'on' : 'off'); } catch {}
-};
-
 const tableToggle = document.querySelector<HTMLInputElement>('#live-tables')!;
-const tableMode = new Compartment();
-try { tableToggle.checked = localStorage.getItem('musik.liveTables') !== 'off'; } catch {}
-tableToggle.onchange = () => {
-  editor.dispatch({ effects: tableMode.reconfigure(!searchPanelOpen(editor.state) && tableToggle.checked ? liveTables : []) });
-  try { localStorage.setItem('musik.liveTables', tableToggle.checked ? 'on' : 'off'); } catch {}
-};
+const presentation = new Compartment();
+const sourceMode = [syntaxHighlighting(defaultHighlightStyle), editorHighlights];
+const liveStyle = EditorView.editorAttributes.of({ class: 'is-live' });
+let live = true;
+try {
+  live = localStorage.getItem('musik.editorMode') !== 'source';
+  imageToggle.checked = localStorage.getItem('musik.liveImages') !== 'off';
+  tableToggle.checked = localStorage.getItem('musik.liveTables') !== 'off';
+} catch {}
+
+function presentationMode(searching: boolean) {
+  modeButton.setAttribute('aria-pressed', String(live));
+  modeButton.textContent = live ? (searching ? '원문 · 검색' : '라이브') : '원문';
+  modeButton.title = (live ? '원문 모드로 전환' : '라이브 미리보기로 전환') + ' (Ctrl+Shift+E)';
+  if (searching && live) modeButton.title = '검색 중에는 원문이 표시됩니다. 검색 후 원문 모드 유지 (Ctrl+Shift+E)';
+  if (searching || !live) return sourceMode;
+  return [liveStyle, liveMarkdown, imageToggle.checked ? liveImages : [], tableToggle.checked ? liveTables : []];
+}
+
+function refreshMode() {
+  const anchor = activeCellPosition(editor);
+  const searching = searchPanelOpen(editor.state);
+  editor.dispatch({
+    selection: anchor == null ? undefined : { anchor },
+    effects: [presentation.reconfigure(presentationMode(searching)), mediaFocus(editor.hasFocus),
+      anchor == null ? editor.scrollSnapshot() : EditorView.scrollIntoView(anchor)],
+  });
+}
+
+for (const [toggle, key] of [[imageToggle, 'musik.liveImages'], [tableToggle, 'musik.liveTables']] as const) {
+  toggle.onchange = () => {
+    refreshMode();
+    try { localStorage.setItem(key, toggle.checked ? 'on' : 'off'); } catch {}
+  };
+}
+
 document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 
 // Immediate block insertions replace the command in the same undo step.
@@ -119,9 +143,7 @@ const editor = new EditorView({
   state: EditorState.create({
     doc: container.dataset.body,
     extensions: [
-      postMarkdownLanguage, history(), syntaxHighlighting(defaultHighlightStyle), editorHighlights,
-      imageMode.of(imageToggle.checked ? liveImages : []),
-      tableMode.of(tableToggle.checked ? liveTables : []),
+      postMarkdownLanguage, history(), presentation.of(presentationMode(false)),
       Prec.high(EditorView.domEventHandlers({
         paste(event, view) {
           // Chrome can target a line or a highlighted span. CodeMirror already filters widget events.
@@ -167,9 +189,24 @@ delete container.dataset.body;
 updateOutline = setupOutline(editor);
 setupBacklinks();
 updateNavigation = setupNavigation(editor, (open: boolean) => [
-  imageMode.reconfigure(!open && imageToggle.checked ? liveImages : []),
-  tableMode.reconfigure(!open && tableToggle.checked ? liveTables : []),
+  presentation.reconfigure(presentationMode(open)), mediaFocus(editor.hasFocus),
 ]);
+modeButton.onmousedown = event => event.preventDefault();
+modeButton.onclick = () => {
+  live = !live;
+  try { localStorage.setItem('musik.editorMode', live ? 'live' : 'source'); } catch {}
+  refreshMode();
+  if (!searchPanelOpen(editor.state)) {
+    editor.focus();
+    if (live) resumeTable(editor);
+  }
+};
+window.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey || event.code !== 'KeyE' ||
+      event.isComposing || event.keyCode === 229 || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  if (!event.repeat) modeButton.click();
+}, true);
 document.getElementById('insert-fold')!.onclick = () => insertFold(editor);
 const callout = document.querySelector<HTMLDialogElement>('#callout-dialog')!;
 const calloutForm = callout.querySelector('form')!;

@@ -1,7 +1,7 @@
 import { LEFT, UP, tableSpans } from '../../src/lib/table-spans.mjs';
 
 // Keep the original Markdown in every cell, including escapes and inline markup.
-function splitRow(line) {
+function splitRow(line, offsets) {
   const cells = [];
   const trim = s => s.replace(/^[ \t]+|[ \t]+$/g, '');
   let start = 0;
@@ -9,12 +9,25 @@ function splitRow(line) {
     if (line[i] === '\\') { i++; continue; }
     if (line[i] !== '|') continue;
     const cell = trim(line.slice(start, i));
-    if (start || cell) cells.push(cell);
+    if (start || cell) {
+      if (offsets) offsets.push(start + line.slice(start, i).match(/^[ \t]*/)[0].length);
+      cells.push(cell);
+    }
     start = i + 1;
   }
   const last = trim(line.slice(start));
-  if (last) cells.push(last);
+  if (last) {
+    if (offsets) offsets.push(start + line.slice(start).match(/^[ \t]*/)[0].length);
+    cells.push(last);
+  }
   return cells;
+}
+
+// Only mode changes need source offsets. Reuse the same escaped-pipe rules.
+export function cellPositions(line) {
+  const offsets = [];
+  const cells = splitRow(line, offsets);
+  return cells.map((text, column) => ({ from: offsets[column], text }));
 }
 
 const rowText = cells => '| ' + cells.join(' | ') + ' |';
@@ -25,7 +38,7 @@ export const encodeCell = text => text.replace(/\r?\n/g, '<br />').replace(/\\.|
 export function readTable(raw) {
   const lines = raw.split(/\r?\n/);
   if (lines.length < 2 || lines.some(line => !line.includes('|'))) return;
-  const [header, separator, ...rest] = lines.map(splitRow);
+  const [header, separator, ...rest] = lines.map(line => splitRow(line));
   const rows = [header, ...rest];
   const width = separator.length;
   if (!width || !separator.every(value => /^:?-+:?$/.test(value)) || header.length !== width || rows.some(row => row.length > width)) return;

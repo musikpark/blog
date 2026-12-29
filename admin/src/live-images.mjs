@@ -1,17 +1,36 @@
 import { RangeSet, RangeValue, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { mediaStarts, readBlock } from './media.mjs';
-import { renderImages } from './render-images.mjs';
+import { formatted, renderImages } from './render-images.mjs';
 
 export function imagePosition(view, root) {
   const line = view.state.doc.lineAt(view.posAtDOM(root));
   return line.from + line.text.search(/\S/);
 }
 
+// Match the static preview without contacting YouTube during editing.
+function videoPlaceholder(props) {
+  const root = document.createElement('div');
+  root.className = 'live-images';
+  const group = document.createElement('div');
+  group.className = 'live-group';
+  group.style.setProperty('--item-width', (props.width ?? 640) + 'px');
+  group.dataset.align = props.align ?? 'left';
+  const frame = document.createElement('div');
+  frame.className = 'live-video';
+  frame.textContent = '▶  YouTube';
+  frame.title = props.id;
+  group.append(frame);
+  if (props.caption) group.append(formatted(props.caption, 'live-caption'));
+  root.append(group);
+  return root;
+}
+
 class ImageWidget extends WidgetType {
   constructor(raw, block) {
     super();
     this.raw = raw;
+    this.video = block.kind === 'YouTube';
     this.props = block.props;
     this.images = block.images;
     this.sourceOffset = (block.sources[0]?.from ?? block.from) - block.from;
@@ -21,7 +40,7 @@ class ImageWidget extends WidgetType {
   get estimatedHeight() { return 240; }
 
   toDOM(view) {
-    const root = renderImages(this.props, this.images, () => view.requestMeasure());
+    const root = this.video ? videoPlaceholder(this.props) : renderImages(this.props, this.images, () => view.requestMeasure());
     // A pointer places the caret just like the keyboard. There is no edit mode to toggle.
     root.addEventListener('mousedown', event => {
       if (!event.target.closest('button, details')) event.preventDefault();
@@ -45,7 +64,6 @@ function indexImages(doc, previous = Decoration.none) {
   const pending = [];
   const old = previous.iter();
   for (const from of mediaStarts(text)) {
-    if (!text.startsWith('<Img', from)) continue;
     const start = doc.lineAt(from).from;
     while (old.value && old.from < start) old.next();
     if (old.value && old.from === start && old.to === doc.lineAt(old.to).to &&
@@ -75,7 +93,7 @@ function indexImages(doc, previous = Decoration.none) {
 // block start or a code fence. Include line joins, splits and multi-cursor edits.
 function hasMarker(doc, from, to) {
   const start = doc.lineAt(from).from, end = doc.lineAt(to).to;
-  return /^[ \t]*(?:<Img|`{3}|~{3})/m.test(doc.sliceString(start, end));
+  return /^[ \t]*(?:<Img|<YouTube|`{3}|~{3})/m.test(doc.sliceString(start, end));
 }
 
 function updateIndex(value, tr) {
@@ -108,6 +126,8 @@ function display(index, focused, head, previous) {
 }
 
 const focus = StateEffect.define();
+// A mode change can mount this field while the editor is already focused.
+export const mediaFocus = focused => focus.of(focused);
 export const imageField = StateField.define({
   create: state => display(indexImages(state.doc), false, state.selection.main.head),
   update(value, tr) {

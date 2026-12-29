@@ -8,7 +8,7 @@ import { syntaxTree } from '@codemirror/language';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import { isolateHistory, undo, redo } from '@codemirror/commands';
 import { cellInput, formatted } from './render-images.mjs';
-import { readTable, tableRow, tableText, emptyRow, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, expandRange, mergeCells } from './table-markdown.mjs';
+import { cellPositions, readTable, tableRow, tableText, emptyRow, encodeCell, deleteTableRange, clearCells, copyCells, writeCells, readCells, pasteCells, expandRange, mergeCells } from './table-markdown.mjs';
 
 const rowEdit = Annotation.define();
 
@@ -211,7 +211,7 @@ class TableWidget extends WidgetType {
         tr.append(cell);
       }
     });
-    root.editCell = (r, c) => edit(Math.min(rows.length - 1, r), Math.min(width - 1, c));
+    root.editCell = (r, c, caret) => edit(Math.min(rows.length - 1, r), Math.min(width - 1, c), caret);
 
     // Normalize older tables once. Subsequent edits only serialize the active
     // row. CodeMirror's line offsets include the Markdown separator after row 0.
@@ -280,6 +280,14 @@ class TableWidget extends WidgetType {
       input.rows = 1;
       input.value = cellInput(rows[r][c] ?? '');
       input.spellcheck = false;
+      input.sourcePosition = () => {
+        const doc = view.state.doc;
+        const line = doc.line(doc.lineAt(start()).number + r + (r ? 1 : 0));
+        const cell = cellPositions(line.text)[c];
+        if (!cell) return line.to;
+        const before = encodeCell(input.value.slice(0, input.selectionStart)).trimStart();
+        return line.from + cell.from + Math.min(before.length, cell.text.length);
+      };
       const cellWidth = cell.offsetWidth;
       lockColumns();
       cell.style.minWidth = cellWidth + 'px';
@@ -409,7 +417,7 @@ class TableWidget extends WidgetType {
         }
       };
       input.focus({ preventScroll: true });
-      const pos = caret === 'start' ? 0 : input.value.length;
+      const pos = typeof caret === 'number' ? caret : caret === 'start' ? 0 : input.value.length;
       input.setSelectionRange(pos, pos);
       cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       view.requestMeasure();
@@ -576,9 +584,28 @@ function leave(view, edge, direction) {
   view.focus();
 }
 
-function focusCell(view, from, r, c) {
+export function activeCellPosition(view) {
+  const input = view.dom.ownerDocument.activeElement;
+  return view.dom.contains(input) ? input?.sourcePosition?.() : undefined;
+}
+
+export function resumeTable(view) {
+  const { doc, selection } = view.state;
+  const pos = selection.main.head;
+  const it = view.state.field(tableField, false)?.iter(pos);
+  if (!selection.main.empty || !it?.value || it.from > pos || it.to < pos) return;
+  const line = doc.lineAt(pos);
+  const row = line.number - doc.lineAt(it.from).number;
+  const cells = cellPositions(line.text);
+  const column = Math.max(0, cells.findLastIndex(cell => line.from + cell.from <= pos));
+  const cell = cells[column];
+  const caret = cell ? cellInput(cell.text.slice(0, Math.max(0, pos - line.from - cell.from))).length : 0;
+  focusCell(view, it.from, Math.max(0, row - 1), column, caret);
+}
+
+function focusCell(view, from, r, c, caret) {
   const root = [...view.dom.querySelectorAll('.live-table')].find(el => view.posAtDOM(el) === from);
-  if (root) root.editCell(r, c);
+  if (root) root.editCell(r, c, caret);
   else view.focus();
 }
 

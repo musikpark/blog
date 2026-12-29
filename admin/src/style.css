@@ -232,7 +232,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 #editor .cm-scroller { font-family: var(--font-body); line-height: 1.75; }
 #editor .cm-content { padding: 18px; caret-color: var(--color-text); }
 #editor .cm-focused { outline: 1px solid var(--color-focus); }
-#editor .cm-line span:not(.cm-placeholder) { color: var(--color-link); }
+#editor :where(.cm-editor:not(.is-live)) .cm-line span:not(.cm-placeholder) { color: var(--color-link); }
 #editor .cm-line.md-callout {
   box-shadow: inset 3px 0 var(--callout);
   background-color: color-mix(in srgb, var(--callout) 9%, transparent);
