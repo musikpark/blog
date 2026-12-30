@@ -1,3 +1,4 @@
+import { editedBlock } from './live-edit.mjs';
 import { cleanPastedUrl } from './editor-inserts.mjs';
 import { wrap } from './writing-tools.mjs';
 import { updateCompletion, completionKey } from './wiki-completion.mjs';
@@ -17,33 +18,6 @@ export function formatActiveCell(view, name) {
   if (!input?.formatSelection || !view.dom.contains(input)) return false;
   input.formatSelection(name);
   return true;
-}
-
-// A single-line edit inside the same top-level paragraph cannot change a
-// table elsewhere. For a partial parse or structural change, use the full index.
-function editedBlock(tr) {
-  const before = tr.startState, after = tr.state;
-  const oldTree = syntaxTree(before), tree = syntaxTree(after);
-  if (oldTree.length !== before.doc.length || tree.length !== after.doc.length) return;
-  let change, multiple = false;
-  tr.changes.iterChangedRanges((from, to, start, end) => {
-    if (change) multiple = true;
-    change = { from, to, start, end };
-  });
-  if (!change || multiple) return;
-  const { from, to, start, end } = change;
-  function blockAt(state, tree, a, b) {
-    const line = state.doc.lineAt(a);
-    if (b > line.to || !line.length) return;
-    let node = tree.resolve(a, a === line.to ? -1 : 1);
-    while (node.parent && !node.parent.type.isTop) node = node.parent;
-    if (node.parent && node.from <= a && node.to >= b) return node;
-  }
-  const old = blockAt(before, oldTree, from, to);
-  if (!old || (old.name !== 'Paragraph' && old.name !== 'Table')) return;
-  const next = blockAt(after, tree, start, end);
-  if (next?.name === old.name && next.from === old.from &&
-      next.to === old.to + after.doc.length - before.doc.length) return next;
 }
 
 function indexTables(state, previous) {

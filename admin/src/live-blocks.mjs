@@ -1,3 +1,4 @@
+import { editedBlock } from './live-edit.mjs';
 import { StateEffect, StateField } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { BlockWrapper, Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
@@ -187,6 +188,27 @@ function index(state, old = [], changes) {
   return result.filter(item => item.to != null);
 }
 
+function updateBlocks(blocks, tr) {
+  const edited = tr.docChanged && editedBlock(tr);
+  if (!edited) return index(tr.state, blocks, tr.changes);
+  const delta = tr.newDoc.length - tr.startState.doc.length;
+  if (!blocks.length || (!delta && edited.name !== 'FencedCode')) return blocks;
+
+  // Each preview is before, after or around the edit. Only an edited code
+  // body needs a new widget. A containing Fold keeps its opening tag and state.
+  return blocks.map(block => {
+    if (block.to < edited.from) return block;
+    const to = block.to + delta;
+    if (block.from > edited.from) {
+      const from = block.from + delta;
+      return block.widget ? { from, to, widget: block.widget }
+        : { ...block, from, to, end: block.end + delta, close: block.close + delta };
+    }
+    if (!block.widget) return { ...block, to, close: block.close + delta };
+    return { ...block, to, widget: new CodePreview(tr.newDoc.sliceString(block.from, to)) };
+  });
+}
+
 function display(blocks, focused, selection) {
   const ranges = [], wrappers = [];
   let hiddenUntil = -1;
@@ -216,7 +238,7 @@ export const blockField = StateField.define({
     const focused = tr.effects.find(e => e.is(focus))?.value ?? value.focused;
     const action = tr.effects.find(e => e.is(toggleFold))?.value;
     let blocks = value.blocks;
-    if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) blocks = index(tr.state, blocks, tr.changes);
+    if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) blocks = updateBlocks(blocks, tr);
     if (action) blocks = blocks.map(b => b.from === action.from ? { ...b, open: action.open } : b);
     if (blocks === value.blocks && focused === value.focused && (!tr.selection || !blocks.length)) return value;
     return display(blocks, focused, tr.newSelection);

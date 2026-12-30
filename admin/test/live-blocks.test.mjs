@@ -60,3 +60,49 @@ test('live renderer preserves frame, lines, highlights and collapse, and never r
   assert.match(result, /<details/);
   assert.doesNotMatch(result, /<script/i);
 });
+
+test('ordinary edits remap nested folds and reuse unchanged preview widgets', () => {
+  const doc = 'start\n<Fold>\n<Fold open>\nhello\n~~~js\nlet n = 1\n~~~\n</Fold>\n</Fold>\n<Fold>\na\n</Fold>';
+  let state = create(doc);
+  state = update(state, { effects: toggleFold.of({ from: doc.indexOf('<Fold>'), open: true }) });
+  const original = field(state).blocks;
+  const at = doc.indexOf('hello');
+  state = update(state, { changes: { from: at, to: at + 5, insert: 'world' } });
+  assert.equal(field(state).blocks, original);
+  state = update(state, { changes: { from: at + 5, insert: ' 추가' } });
+  const [outer, inner, code, later] = field(state).blocks;
+  assert.equal(outer.open, true);
+  assert.equal(inner.end, original[1].end);
+  assert.equal(inner.close, original[1].close + 3);
+  assert.equal(outer.to, original[0].to + 3);
+  assert.equal(code.widget, original[2].widget);
+  assert.equal(code.from, original[2].from + 3);
+  assert.equal(later.end, original[3].end + 3);
+  assert.equal(field(state).wrappers.size, 2);
+  state = update(state, { changes: { from: at + 5, to: at + 8 } });
+  assert.deepEqual(field(state).blocks, original);
+});
+
+test('code and table edits match a fresh index across structural changes', () => {
+  const doc = '<Fold open>\n~~~js\nabc\nxyz\n~~~\n</Fold>\n\n|a|b|\n|---|---|\n|1|2|\n\n~~~md\nend\n~~~';
+  const original = create(doc);
+  const before = field(original).blocks;
+  const at = doc.indexOf('abc');
+  const cell = doc.indexOf('1|2');
+  const close = doc.indexOf('~~~\n');
+  for (const changes of [
+    { from: at, to: at + 3, insert: 'changed' },
+    { from: at, to: at + 3, insert: '~~~' },
+    { from: close, to: close + 3 },
+    { from: cell, insert: 'text' },
+    { from: at, insert: '\n</Fold>\n' },
+    { from: 0, to: 11, insert: '<Fold title="edited">' },
+    [{ from: at, insert: 'a' }, { from: cell, insert: 'b' }],
+  ]) {
+    const state = update(original, { changes });
+    assert.deepEqual(field(state).blocks, field(create(state.doc.toString())).blocks);
+  }
+  const state = update(original, { changes: { from: at + 1, insert: '!' } });
+  assert.match(field(state).blocks[1].widget.source, /a!bc/);
+  assert.equal(field(state).blocks.at(-1).widget, before.at(-1).widget);
+});
