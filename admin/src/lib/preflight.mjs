@@ -1,3 +1,4 @@
+import { privateSections, editionBody } from '../../../src/lib/inline-private.mjs';
 import Slugger from 'github-slugger';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { releasesRoot } from '../../paths.mjs';
@@ -44,11 +45,14 @@ export async function preflight({ title, slug, original, categories, mcategories
     }
   }
   if (image) addImage('cover-name', image, '', true);
-  function link(line, href) {
+  function link(line, href, inlinePrivate) {
     if (!href) return report(line, '비어 있는 링크입니다.');
-    if (typeof href !== 'string' || links.has(href)) return;
+    if (typeof href !== 'string') return;
+    const target = inlinePrivate ? 'private' : edition;
+    const key = target + ':' + href;
+    if (links.has(key)) return;
     const path = href.startsWith('#') ? '/posts/' + slug + '/' : localPath(href, slug);
-    if (path) links.set(href, { line, path });
+    if (path) links.set(key, { href, line, path, target });
   }
   function check(node) {
     const { start, end } = node.position;
@@ -86,7 +90,16 @@ export async function preflight({ title, slug, original, categories, mcategories
   }
   body = body.replace(/^\uFEFF/, '');
   try {
-    inspectBody(parseBody(body, 'draft.mdx'), body, report, link, check);
+    const tree = parseBody(body, 'draft.mdx');
+    let sections;
+    try { sections = privateSections(body, tree); }
+    catch (error) { throw new DraftError(error.message, 422); }
+    if (sections.length) {
+      const projected = editionBody(body, edition === 'private', sections);
+      if (!projected.trim()) stop(1, '공개할 본문이 없습니다. 글 전체를 비공개로 설정하세요.');
+      else parseBody(projected, 'draft.mdx');
+    }
+    inspectBody(tree, body, report, link, check);
   } catch (error) {
     if (!(error instanceof DraftError)) throw error;
     stop(Number(/(\d+)행/.exec(error.message)?.[1]) || 1, error.message);
@@ -98,13 +111,19 @@ export async function preflight({ title, slug, original, categories, mcategories
   const visible = edition === 'public' && publicLinkPolicy({
     posts: Array.from(published, id => ({ id })), galleriesById: allowed(main), minorsById: allowed(minor),
   });
-  for (const [href, { line, path }] of links) {
+  let personalCatalog;
+  for (const { href, line, path, target } of links.values()) {
     if (warnings.length >= 60) break;
-    if (!await exists(path, published, galleries, edition)) {
+    if (target !== edition && !personalCatalog) {
+      const { catalog } = await linkContext(target);
+      personalCatalog = { catalog, ids: new Set(catalog.list.map(p => p.slug).concat(slug)) };
+    }
+    const personal = target === edition ? undefined : personalCatalog;
+    if (!await exists(path, personal?.ids ?? published, galleries, target)) {
       report(line, '연결되지 않는 내부 링크 · ' + href);
       continue;
     }
-    if (visible && !visible(href, 'https://musik.gallery/posts/' + encodeURIComponent(slug) + '/')) {
+    if (target === 'public' && visible && !visible(href, 'https://musik.gallery/posts/' + encodeURIComponent(slug) + '/')) {
       report(line, '공개용에서 제외되는 내부 링크 · ' + href);
       continue;
     }
@@ -117,7 +136,7 @@ export async function preflight({ title, slug, original, categories, mcategories
       if (anchors.has(id)) continue;
     } else {
       if (!releasesRoot || !known.has(post)) continue;
-      if ((await catalog.lookup(post, false)).some(h => h.slug === id)) continue;
+      if ((await (personal?.catalog ?? catalog).lookup(post, false)).some(h => h.slug === id)) continue;
     }
     report(line, '소제목을 확인하세요 · ' + href);
   }

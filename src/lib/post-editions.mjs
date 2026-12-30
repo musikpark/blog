@@ -1,8 +1,15 @@
+import { editionBody } from './inline-private.mjs';
 import { parseDocument, stringify } from 'yaml';
 
 // Only the text and cover can differ. Routing, dates and visibility always
 // come from the outer document, for both builds.
 export function selectPost(input, personal) {
+  const post = selectVersion(input, personal);
+  const body = editionBody(post.body, personal);
+  return body === post.body ? post : { ...post, body };
+}
+
+function selectVersion(input, personal) {
   if (!Object.hasOwn(input.data, 'personal')) return input;
   const { personal: version, ...shared } = input.data;
   if (!version || !personal) return { ...input, data: shared };
@@ -37,7 +44,7 @@ export function editionLoader(loader) {
         });
       }
       return loader.load({ ...context, entryTypes,
-        generateDigest: source => context.generateDigest(edition + '\n' + source),
+        generateDigest: source => context.generateDigest('inline-v2:' + edition + '\n' + source),
       });
     },
   };
@@ -47,10 +54,12 @@ export function editionLoader(loader) {
 // before compilation, including its frontmatter, imports and image references.
 export function editionSource(source, personal) {
   const header = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*\r?$(?:\n)?/m.exec(source);
-  if (!header || header.index || !header[1].includes('personal')) return source;
+  if (!header || header.index) return editionBody(source, personal);
+  const main = () => header[0] + editionBody(source.slice(header[0].length), personal);
+  if (!header[1].includes('personal')) return main();
   const doc = parseDocument(header[1]);
   if (doc.errors.length) throw doc.errors[0];
-  if (!doc.has('personal')) return source;
+  if (!doc.has('personal')) return main();
   const { data, body } = selectPost({
     data: doc.toJS({ maxAliasCount: 0 }), body: source.slice(header[0].length),
   }, personal);

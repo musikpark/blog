@@ -40,3 +40,14 @@ test('preview image access stays within raster image directories', () => {
     assert.equal(imagePath(path), undefined);
   }
 });
+
+test('inline privacy applies to preview headings, body and media together', async () => {
+  const body = '앞<private>비밀</private>뒤\n\n<private>\n\n## 개인 기록\n\n<YouTube id="F1j1Zx0mXME" />\n\n</private>';
+  const shared = JSON.stringify(await renderPreview(body, false));
+  assert.match(shared, /앞뒤/);
+  assert.doesNotMatch(shared, /비밀|개인 기록|F1j1Zx0mXME/);
+  const own = await renderPreview(body, true);
+  assert.equal(own.headings[0].text, '개인 기록');
+  assert.match(JSON.stringify(own), /앞비밀뒤/);
+  assert.equal(own.sections[0].block.kind, 'YouTube');
+});

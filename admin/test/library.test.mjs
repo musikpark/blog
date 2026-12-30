@@ -21,8 +21,8 @@ const empty = () => ({
   title: '', description: '', body: '', categories: [], mcategories: [],
 });
 
-test('drafts keep a private setting until it is explicitly cleared', async () => {
-  const input = { ...empty(), title: 'Only me', categories: ['dev'], private: true };
+test('new drafts default to private until explicitly made public', async () => {
+  const input = { ...empty(), title: 'Only me', categories: ['dev'] };
   const first = await saveDraft(input);
   assert.equal(openDraft(input.id).meta.private, true);
   const second = await saveDraft({ ...input, revision: first.revision, private: undefined, body: 'updated' });

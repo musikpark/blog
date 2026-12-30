@@ -22,6 +22,8 @@ before building. The default development port is `4321`.
 
 ### Static editions
 
+Wrap private text in `<private>…</private>`. For multiple paragraphs, put each tag on its own line. The public build removes these sections before rendering. Code examples stay literal. A separate personal version takes precedence on the personal site.
+
 The default target uses `musik.gallery`. The personal target uses `my.musik.gallery`,
 adds a personal tab title and includes post editing links. Run one build at a time
 because Astro shares intermediate files under `.astro/`. Each edition has its own
@@ -31,7 +33,7 @@ Set `private: true` in a post's frontmatter or in a regular or minor gallery's
 YAML to hide it from the public edition. Use a boolean. Omitting it or setting
 it to `false` allows public display only when **every** gallery the post belongs
 to is public. One private membership hides the whole post, including its URL,
-listings and statistics. Only the personal edition includes private entries. Drafts and unpublished posts stay out of both.
+listings and statistics. Only the personal edition includes private entries. Drafts stay out of both.
 
 To write two versions at one URL, choose **개인용 추가** in the post settings.
 This copies the current title, description, body and thumbnail once. Edit either
@@ -134,6 +136,8 @@ individual gallery, minor-gallery, gallery-groups and quotes directories for
 these edits. Existing gallery IDs stay fixed. Removing a gallery keeps images
 that other entries may share. Rebuild in **사이트 관리** to publish changes.
 
+Quotes marked `private: true` appear only on the personal site. Public quotes appear in both widgets. Rebuild after editing quotes.
+
 **사이트 관리** opens with deployment, backup and storage controls.
 Use **참조 검사**, **중복 이미지** or **미사용 이미지** to run each check on demand.
 Upload images in the post or gallery editor. Review usage before removing files.
@@ -222,15 +226,14 @@ install -m 644 deploy/compose.yaml ../live/compose.yaml
 
 Use **발행** or **수정 발행** after checking the title, slug and gallery.
 The editor builds the selected post and the currently live posts with the
-server's current theme, galleries and source files. Other unpublished posts
-and private drafts stay out. Keep one editor instance and flat kebab-case
+server's current theme, galleries and source files. Other drafts stay out. Keep one editor instance and flat kebab-case
 post filenames. Use literal MDX props and put code examples in fenced blocks.
 The web build rejects JavaScript expressions, imports and exports.
 
 To deploy site changes without changing post visibility, choose **블로그 재빌드**
 in **사이트 관리** and confirm **재빌드 및 배포**. This builds the current
 server files, including uncommitted edits to the site and published originals.
-Private drafts and unpublished articles stay out. The editor checks the output
+Drafts stay out. The editor checks the output
 before switching the live site. No post or date is rewritten. This action
 does not fetch from Git, install dependencies or rebuild the editor itself.
 
@@ -244,16 +247,12 @@ omits unreferenced hashed originals from the new release by inspecting rendered
 pages, styles and scripts. Source images remain untouched. This output check
 is separate from the read-only image report, which also considers private drafts.
 
-Open a published original and choose **발행 취소** in the settings panel to
-remove its page and list entries. Open it under **미발행** and choose **발행**
-to restore it. Both actions keep the original file, URL, dates and drafts intact.
-Use a fresh copy of the original if you have already started editing.
-The personal release determines which posts an admin rebuild includes. Choose
-**미발행 저장** to turn a draft into an unpublished original without rebuilding.
-Unpublished originals (including restored and withdrawn posts) live under
-`src/content/post/_unpublished/`. The collection excludes this folder in
-both development and direct builds. Publishing moves the file back to the
-parent folder. Keep manually added unpublished posts in this folder too.
+New posts in the editor default to **비공개**. Publish privately to show a post
+only on the personal site, or leave it as a draft to exclude it from both.
+To hide a public article, set its visibility to **비공개** and publish the edit.
+Restoring a deleted post rebuilds both sites and always restores it privately.
+Keep post originals directly in `src/content/post/`.
+
 The first save as an original sets `pubDate`. Later publication preserves it.
 Images use the shared asset library. A direct build also omits unreferenced
 hashed originals, but shared images are not private.

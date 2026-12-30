@@ -19,7 +19,7 @@ async function publicationTests() {
   const releases = process.env.MUSIK_RELEASES = join(root, 'releases');
   const content = process.env.MUSIK_CONTENT_DIR = join(root, 'src/content');
   process.env.MUSIK_ADMIN_DATA = join(root, 'data');
-  const { postTrash, publish, saveUnpublished, liveSlugs, rebuildSite, setPublished } = await import('../src/lib/publish.mjs');
+  const { postTrash, publish, liveSlugs, rebuildSite } = await import('../src/lib/publish.mjs');
   const { storeImage } = await import('../src/lib/images.mjs');
   const { archivePost, checkRemoval, changeTrash, draftPath, emptyTrash, listDocuments, listTrash,
     openDraft, openPost, saveDraft, saveMemo, trashRevision } = await import('../src/lib/library.mjs');
@@ -54,8 +54,10 @@ async function publicationTests() {
       await page('');
       await page('g/dev');
       for (const name of names) {
-        if (edition === 'public' && name === 'second') {
-          const source = await readFile(join(dir, 'src/content/post/second.mdx'), 'utf8').catch(() => '');
+        if (edition === 'public') {
+          const base = join(dir, 'src/content/post', name);
+          const source = await readFile(base + '.mdx', 'utf8')
+            .catch(() => readFile(base + '.md', 'utf8')).catch(() => '');
           if (/^private: true$/m.test(source)) continue;
         }
         await page('posts/' + name);
@@ -87,7 +89,7 @@ async function publicationTests() {
   test('publishing checks the effective scope of the staged gallery membership', async () => {
     const path = join(content, 'minor-gallery/dev.yaml');
     await writeFile(path, 'title: 개인\nprivate: true');
-    const post = await draft({ mcategories: ['dev'] });
+    const post = await draft({ private: false, mcategories: ['dev'] });
     await assert.rejects(publish(post.id, post.revision, build, { expectedPrivate: false }), /공개 범위/);
     await writeFile(path, 'title: 공개');
     await assert.rejects(publish(post.id, post.revision, build, { expectedPrivate: true }), /공개 범위/);
@@ -202,7 +204,7 @@ async function publicationTests() {
 
   test('release only removes committed uploads that are unchanged and no longer shared', async () => {
     const bytes = await sharp({ create: { width: 12, height: 9, channels: 3, background: 'navy' } }).png().toBuffer();
-    const names = ['본문 + 1.png', '초안 공유.png', '휴지통.png', '다시 첨부.png', '미발행.png', '무관.png'];
+    const names = ['본문 + 1.png', '초안 공유.png', '휴지통.png', '다시 첨부.png', '다른글.png', '무관.png'];
     const paths = await Promise.all(names.map(name => storeImage(bytes, name)));
     const body = paths.slice(0, 5).map(src => '<Img src="' + src + '" />').join('\n\n');
     const post = await draft({ ...await openPost('second'), body, image: paths[0] });
@@ -221,33 +223,27 @@ async function publicationTests() {
     await writeFile(join(content, 'post/hidden.mdx'), original);
   });
 
-  test('withdrawal and republication keep originals, drafts and dates, including the last post', async t => {
+  test('new private drafts can be made public explicitly without resetting later saves', async () => {
+    const item = await draft({ slug: 'new-choice' });
+    assert.equal(openDraft(item.id).meta.private, true);
+    const changed = await saveDraft({ ...item, private: false });
+    await saveDraft({ ...item, revision: changed.revision, title: 'edited' });
+    assert.equal(openDraft(item.id).meta.private, undefined);
+    await rm(draftPath(item.id));
+  });
+
+  test('a public article can become private and public again without changing dates', async () => {
     const first = await openPost('first');
-    const { originalHash: secondHash } = await openPost('second');
-    const edit = await draft({ ...first, title: '수정 초안' });
-    t.after(() => rm(draftPath(edit.id)));
-    const hide = buildFn => setPublished('first', first.originalHash, false, buildFn);
-    await assert.rejects(setPublished('first', 'stale', false, build), { status: 409 });
-    await assert.rejects(hide(build), { status: 422 });
-    await assert.rejects(hide(async () => { throw new Error('failed build'); }), /failed build/);
-    assert.equal((await liveSlugs()).size, 2);
-    await hide(async dir => {
-      await assert.rejects(readFile(join(dir, 'src/content/post/first.mdx')), { code: 'ENOENT' });
-      await assert.rejects(publish(edit.id, edit.revision, build), { status: 409 });
-      await build(dir, ['second']);
-    });
-    assert.deepEqual(await liveSlugs(), new Set(['second']));
-    await assert.rejects(hide(build), { status: 409 });
-    await assert.rejects(publish(edit.id, edit.revision, build, { wasLive: true }), { status: 409 });
-    await setPublished('second', secondHash, false, dir => build(dir, []));
-    assert.equal((await liveSlugs()).size, 0);
-    assert.deepEqual(await rebuildSite(dir => build(dir, [])), { postCount: 0, publicCount: 0 });
-    assert.equal((await liveSlugs()).size, 0);
-    await setPublished('first', first.originalHash, true, dir => build(dir, ['first']));
-    await setPublished('second', secondHash, true, build);
-    assert.deepEqual(await openPost('first'), first);
-    assert.equal(openDraft(edit.id).revision, edit.revision);
-    assert.equal((await liveSlugs()).size, 2);
+    for (const hidden of [true, false]) {
+      const original = await openPost('first');
+      const edit = await draft({ ...original.meta, ...original, private: hidden });
+      await publish(edit.id, edit.revision, build, { wasLive: true, keepUpdatedDate: true, expectedPrivate: hidden });
+      assert.equal((await liveSlugs('public')).has('first'), !hidden);
+      assert.equal((await liveSlugs()).size, 2);
+      const saved = await openPost('first');
+      assert.equal(saved.meta.pubDate, first.meta.pubDate);
+      assert.equal(saved.meta.updDate, first.meta.updDate);
+    }
   });
 
   test('a change to a different live post cancels the release and keeps the draft', async t => {
@@ -317,77 +313,14 @@ async function publicationTests() {
     assert.equal(await readFile(join(releases, 'html/private/site.txt'), 'utf8'), 'updated');
   });
 
-  test('unpublished saves promote drafts and images without building or exposing the original', async () => {
-    const slug = 'unlisted';
-    const hidden = join(content, 'post/_unpublished/unlisted.mdx');
-    const visible = join(content, 'post/unlisted.mdx');
-    const live = await readlink(join(releases, 'html'));
-    const bytes = await sharp({ create: { width: 9, height: 7, channels: 3, background: 'blue' } }).png().toBuffer();
-    const image = await storeImage(bytes);
-    const post = await draft({ slug, image, memo: 'check', body: '  내용  정리\n\n<Img src="' + image + '" alt="test" />' });
-    await assert.rejects(saveUnpublished(post.id, 'stale'), { status: 409 });
-    assert.equal(openDraft(post.id).revision, post.revision);
-    await saveUnpublished(post.id, post.revision);
-    assert.equal(await readlink(join(releases, 'html')), live);
-    assert.throws(() => openDraft(post.id), { status: 404 });
-    await assert.rejects(readFile(visible), { code: 'ENOENT' });
-    await assert.rejects(readFile(join(root, 'data', image)), { code: 'ENOENT' });
-    assert.deepEqual(await readFile(join(root, 'src/assets/imgs', image.slice(8))), bytes);
-    const saved = await openPost(slug);
-    assert.equal(saved.meta.image, image.slice(8));
-    assert.equal(saved.meta.memo, 'check');
-    assert.match(saved.body, /^내용 정리\n\n<Img src="imgs\//);
-    assert.ok(saved.meta.pubDate && !saved.meta.updDate);
-    assert.ok(!saved.meta._draft);
-    await assert.rejects(draft({ slug }), /슬러그/);
-    const edit = await draft({ ...saved, body: '더 쓰기' });
-    await saveUnpublished(edit.id, edit.revision);
-    const updated = await openPost(slug);
-    assert.equal(updated.meta.pubDate, saved.meta.pubDate);
-    assert.ok(updated.meta.updDate);
-    assert.equal(await readlink(join(releases, 'html')), live);
-    await rebuildSite(async dir => {
-      await assert.rejects(readFile(join(dir, 'src/content/post/unlisted.mdx')), { code: 'ENOENT' });
-      await assert.rejects(readFile(join(dir, 'src/content/post/_unpublished/unlisted.mdx')), { code: 'ENOENT' });
-      await build(dir);
-    });
-    const final = await draft({ ...updated, body: '수정 발행' });
-    await assert.rejects(publish(final.id, final.revision, build), { status: 422 });
-    assert.equal((await openPost(slug)).body, '더 쓰기');
-    assert.equal(openDraft(final.id).revision, final.revision);
-    await publish(final.id, final.revision, async dir => {
-      assert.match(await readFile(join(dir, 'src/content/post/unlisted.mdx'), 'utf8'), /수정 발행/);
-      await build(dir, ['first', 'second', slug]);
-    });
-    await assert.rejects(readFile(hidden), { code: 'ENOENT' });
-    const published = await openPost(slug);
-    assert.equal(published.meta.pubDate, saved.meta.pubDate);
-    const attempt = await draft({ ...published, body: 'keep live' });
-    await assert.rejects(saveUnpublished(attempt.id, attempt.revision), { status: 409 });
-    assert.equal(openDraft(attempt.id).revision, attempt.revision);
-    await rm(draftPath(attempt.id));
-    const before = await readFile(visible);
-    await setPublished(slug, published.originalHash, false, build);
-    assert.deepEqual(await readFile(hidden), before);
-    await assert.rejects(readFile(visible), { code: 'ENOENT' });
-    await rm(hidden);
-  });
-
-  test('a malformed unpublished post is kept as a draft', async () => {
-    const post = await draft({ slug: 'malformed', body: '<Img' });
-    await assert.rejects(saveUnpublished(post.id, post.revision), { status: 422 });
-    assert.equal(openDraft(post.id).revision, post.revision);
-    await assert.rejects(openPost('malformed'), { status: 404 });
-  });
-
-  test('unpublished Markdown skips builds, preserves bytes and rejects competing restores', async () => {
+  test('restoring a local Markdown file preserves BOM and CRLF and rejects conflicting addresses', async () => {
     const slug = 'archive-test'.padEnd(200, 'a');
     const path = join(content, 'post', slug + '.md');
     const bytes = '\uFEFF' + original.replaceAll('\n', '\r\n') + '\r\n';
     await writeFile(path, bytes);
     const { revision } = (await listDocuments()).posts.find(row => row.slug === slug);
     const request = { action: 'removePost', slug, revision, wasLive: false };
-    const neverBuild = () => assert.fail('Unpublished post should not rebuild');
+    const neverBuild = () => assert.fail('Removing a local-only file should not rebuild');
     await assert.rejects(postTrash({ ...request, wasLive: true }, neverBuild), { status: 409 });
     await assert.rejects(postTrash({ ...request, revision: 'stale' }, neverBuild), { status: 409 });
     await postTrash(request, neverBuild);
@@ -400,17 +333,18 @@ async function publicationTests() {
     await assert.rejects(postTrash(restore), { status: 409 });
     assert.equal(await readFile(path + 'x', 'utf8'), original);
     await rm(path + 'x');
-    await postTrash(restore);
-    await assert.rejects(readFile(path), { code: 'ENOENT' });
-    assert.equal(await readFile(join(content, 'post/_unpublished', slug + '.md'), 'utf8'), bytes);
+    await postTrash(restore, dir => build(dir, ['first', 'second', slug]));
+    assert.equal(await readFile(path, 'utf8'), bytes.replace('title:', 'private: true\r\ntitle:'));
+    assert.equal((await liveSlugs('public')).has(slug), false);
     assert.deepEqual(await listTrash(), []);
-    await postTrash(request, neverBuild);
+    const entry = (await listDocuments()).posts.find(row => row.slug === slug);
+    await postTrash({ ...request, wasLive: true, revision: entry.revision }, build);
     const rows = await listTrash();
     await emptyTrash(trashRevision(rows));
     assert.deepEqual(await listTrash(), []);
   });
 
-  test('published deletion preserves post and edit on failure, restores unpublished without overwrites', async () => {
+  test('published deletion preserves post and edit on failure, restores privately without overwrites', async () => {
     const slug = 'first';
     const bytes = await readFile(file, 'utf8');
     const { posts, drafts } = await listDocuments();
@@ -455,16 +389,23 @@ async function publicationTests() {
     const archived = rows.find(row => row.post);
     const restore = { ...rows.find(row => row.id === edit.id), action: 'restore' };
     await assert.rejects(changeTrash(restore), { status: 409 });
-    await postTrash({ ...archived, action: 'restore' });
+    const request = { ...archived, action: 'restore' };
+    await assert.rejects(postTrash(request, async () => { throw Error('failed'); }), /failed/);
+    assert.deepEqual(await listTrash(), rows);
     await assert.rejects(readFile(file), { code: 'ENOENT' });
-    assert.equal(await readFile(join(content, 'post/_unpublished/first.mdx'), 'utf8'), bytes);
-    assert.deepEqual(await liveSlugs(), new Set(['second']));
-    await changeTrash(restore);
+    await postTrash(request, build);
+    assert.equal(await readFile(file, 'utf8'), bytes.replace('title:', 'private: true\ntitle:'));
+    assert.deepEqual(await liveSlugs(), new Set(['second','first']));
+    assert.equal((await liveSlugs('public')).size, 0);
+    const restored = (await listTrash()).find(d => d.id === edit.id);
+    await changeTrash({ ...restored, action: 'restore' });
     assert.equal(openDraft(edit.id).body, 'changed');
+    assert.equal(openDraft(edit.id).meta.private, true);
+    assert.equal(openDraft(edit.id).originalHash, (await openPost(slug)).originalHash);
     assert.deepEqual(await listTrash(), []);
   });
 
-  test('separate text, cover and uploads survive unpublished save, reopening and personal removal', async () => {
+  test('separate text, cover and uploads survive private publication, reopening and personal removal', async () => {
     const bytes = await sharp({ create: { width: 13, height: 7, channels: 3, background: 'green' } }).png().toBuffer();
     const image = await storeImage(bytes, 'personal-only.png');
     const personal = { title: ' 내 버전 ', description: ' 설명 ', image,
@@ -473,7 +414,8 @@ async function publicationTests() {
     assert.equal(openDraft(item.id).meta.personal.title, '내 버전');
     const saved = await saveDraft({ ...item, personal: undefined, title: 'new' });
     assert.equal(openDraft(item.id).meta.personal.body, personal.body);
-    await saveUnpublished(item.id, saved.revision);
+    const buildVersions = dir => build(dir, ['first', 'second', 'versions']);
+    await publish(item.id, saved.revision, buildVersions, { expectedPrivate: true });
     const post = await openPost('versions');
     assert.equal(post.meta.image, undefined);
     assert.equal(post.meta.personal.image, 'personal-only.png');
@@ -484,7 +426,7 @@ async function publicationTests() {
     assert.deepEqual(await readFile(join(root, 'src/assets/imgs/personal-only.png')), bytes);
     await assert.rejects(readFile(join(root, 'data', image)), { code: 'ENOENT' });
     const edit = await draft({ ...post.meta, ...post, personal: null });
-    await saveUnpublished(edit.id, edit.revision);
+    await publish(edit.id, edit.revision, buildVersions);
     const next = await openPost('versions');
     assert.equal(next.meta.personal, undefined);
     assert.equal(next.body, post.body);
@@ -494,13 +436,13 @@ async function publicationTests() {
   test('a personal version cannot hide unsupported public MDX from the publisher', async () => {
     const item = await draft({ slug: 'check-both', personal: { title: 'P', description: '', body: 'Good' },
       body: '<UnknownComponent />' });
-    await assert.rejects(saveUnpublished(item.id, item.revision), /공개용/);
+    await assert.rejects(publish(item.id, item.revision, build), /공개용/);
     assert.equal(openDraft(item.id).revision, item.revision);
   });
 
   test('incomplete personal text never silently falls back to public text', async () => {
     const item = await draft({ slug: 'no-personal-text', personal: { title: 'P', description: '', body: ' ' } });
-    await assert.rejects(saveUnpublished(item.id, item.revision), /개인용/);
+    await assert.rejects(publish(item.id, item.revision, build), /개인용/);
     assert.equal(openDraft(item.id).revision, item.revision);
   });
 }

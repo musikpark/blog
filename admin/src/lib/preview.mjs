@@ -1,3 +1,4 @@
+import { editionBody } from '../../../src/lib/inline-private.mjs';
 import { randomUUID } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -156,8 +157,8 @@ function separateFolds(body) {
 
 // One Markdown pass preserves footnotes, link definitions and heading IDs across media.
 // Only literal blocks parsed by the editor are handed to the real Astro components.
-export async function renderPreview(body) {
-  body = separateFolds(body);
+export async function renderPreview(body, personal = true) {
+  body = separateFolds(editionBody(body, personal));
   const token = randomUUID();
   const media = [];
   const cache = new Map();

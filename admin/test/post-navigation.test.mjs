@@ -74,7 +74,7 @@ test('preflight shares published anchors and a new release invalidates both cach
   await rename(join(releases, 'html'), join(releases, 'previous'));
   await release('hidden');
   assert.deepEqual((await publishedLinks()).list.map(item => item.slug), ['hidden']);
-  assert.match((await switchPosts()).find(p => p.key === 'post=one').hint, /^미발행/);
+  assert.match((await switchPosts()).find(p => p.key === 'post=one').hint, /^게시글/);
   assert.ok((await check()).some(issue => issue.message.includes('내부 링크')));
 });
 
@@ -96,6 +96,12 @@ test('editions separate titles, visibility, heading caches, backlinks and prefli
   assert.deepEqual(await personal.lookup('hidden', true), [{ slug: 'one', title: 'Owner' }]);
   const check = (edition, body) => preflight({ ...draft, edition, body });
   assert.deepEqual(await check('public', '[r](/posts/one/#reader)'), []);
+  assert.deepEqual(await check('public', '본문<private>[p](/posts/one/#owner) [[hidden]] [g](/m/staff/)</private>'), []);
+  assert.equal((await check('public', '본문<private>[[hidden]]</private> [[hidden]]')).length, 1);
+  assert.ok((await check('public', '본문<private>닫기 누락')).some(issue => issue.blocking));
+  assert.ok((await check('public', '~~~md\nexample\n<private>메모</private>'))
+    .some(issue => issue.blocking && issue.target === 1 && issue.message.includes('코드 블록')));
+  assert.ok((await check('public', '<private>전부 비공개</private>')).some(issue => issue.blocking));
   assert.deepEqual(await check('private', '[p](/posts/one/#owner) [[hidden]] [g](/m/staff/)'), []);
   assert.equal((await check('public', '[p](/posts/one/#owner) [[hidden]] [g](/m/staff/)')).length, 3);
   assert.equal((await check('private', '[r](/posts/one/#reader)')).length, 1);

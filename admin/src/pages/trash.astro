@@ -17,7 +17,7 @@ const format = new Intl.DateTimeFormat('ko-KR', {
     </div>
   </div>
   <div class="bar trash-actions">
-    <p class="note">게시글은 미발행 상태로 복원됩니다. 수정 초안은 원본을 먼저 복원하세요.</p>
+    <p class="note">게시글은 비공개로 복원됩니다. 수정 초안은 원본을 먼저 복원하세요.</p>
     <button type="button" id="empty-trash" class="danger" aria-haspopup="dialog"
       disabled={!entries.length} data-revision={trashRevision(entries)} data-count={entries.length}>
       휴지통 비우기 ({entries.length})

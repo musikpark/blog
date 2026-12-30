@@ -75,3 +75,10 @@ test('switching to source locates table cells even after escaped separators', ()
   assert.deepEqual(cellPositions('| 가\\|나 | 나 |'), [{ from: 2, text: '가\\|나' }, { from: 9, text: '나' }]);
   assert.deepEqual(cellPositions('  A | B '), [{ from: 2, text: 'A' }, { from: 6, text: 'B' }]);
 });
+
+test('the live editor keeps private text and reveals the markers at the cursor', () => {
+  const raw = '첫 문장<private>개인용</private> 끝';
+  const { read } = preview(raw);
+  assert.equal(read(), '첫 문장개인용 끝');
+  assert.equal(read(EditorSelection.single(14)), raw);
+});

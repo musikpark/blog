@@ -42,8 +42,9 @@ export function inspectBody(tree, body, warn, link, check) {
   }
   let depth = 1; // The post title is the page h1.
   const reported = new Set();
-  function visit(node) {
+  function visit(node, insidePrivate = false) {
     const { start, end } = node.position;
+    const hidden = insidePrivate || node.name === 'private';
     const line = start.line;
     check?.(node);
     if (node.type === 'heading') {
@@ -62,19 +63,19 @@ export function inspectBody(tree, body, warn, link, check) {
           }
         }
       }
-    } else if (node.type === 'link') link(line, node.url);
-    else if (node.type === 'linkReference') link(line, definitions.get(node.identifier));
-    else if (node.type === 'wikiLink') link(line, node.data.hProperties.href);
+    } else if (node.type === 'link') link(line, node.url, hidden);
+    else if (node.type === 'linkReference') link(line, definitions.get(node.identifier), hidden);
+    else if (node.type === 'wikiLink') link(line, node.data.hProperties.href, hidden);
     else if (node.type === 'html') {
-      for (const match of node.value.matchAll(/<a\s+[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)) link(line, match[1]);
+      for (const match of node.value.matchAll(/<a\s+[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)) link(line, match[1], hidden);
     } else if (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') {
       if (['code', 'pre', 'script', 'style'].includes(node.name)) return;
       if (node.name === 'a') {
         const href = node.attributes.find(attr => attr.name === 'href')?.value;
-        if (typeof href === 'string') link(line, href);
+        if (typeof href === 'string') link(line, href, hidden);
       }
     }
-    for (const child of node.children ?? []) visit(child);
+    for (const child of node.children ?? []) visit(child, hidden);
   }
   if (body.startsWith('\uFEFF')) {
     warn(1, '보이지 않는 문자 · U+FEFF');
@@ -178,9 +179,9 @@ export async function inspect() {
         report(name, address, '본문 검사 생략 · ' + error.message);
         continue;
       }
-      inspectBody(tree, text, warn, (line, href) => {
+      inspectBody(tree, text, warn, (line, href, inlinePrivate) => {
         const path = localPath(href, slug);
-        if (path) links.push({ path, href, slug, line, warn, edition });
+        if (path) links.push({ path, href, slug, line, warn, edition: inlinePrivate ? 'private' : edition });
       });
     }
   }

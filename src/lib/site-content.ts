@@ -26,5 +26,5 @@ export const getSiteContent = oncePerBuild(async () => {
     data.mcategories.every(({ id }) => minorsById.has(id))
   );
   const isPublicLink = includePrivate ? undefined : publicLinkPolicy({ posts, galleriesById, minorsById });
-  return { posts, galleries, minors, galleriesById, minorsById, isPublicLink };
+  return { posts, galleries, minors, galleriesById, minorsById, includePrivate, isPublicLink };
 });

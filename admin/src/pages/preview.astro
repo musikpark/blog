@@ -19,12 +19,12 @@ catch { return new Response('잘못된 미리보기 요청입니다.', { status:
 const date = z.string().datetime().transform(value => new Date(value));
 const snapshot = z.object({
   title: z.string().max(512), description: z.string().max(10000), body: z.string().max(500000),
-  pubDate: date, updDate: date.optional(), theme: z.string(),
+  includePrivate: z.boolean().default(false), pubDate: date, updDate: date.optional(), theme: z.string(),
   categories: z.array(z.object({ title: z.string(), minor: z.boolean() })).max(400),
 }).safeParse(input);
 if (!snapshot.success) return new Response('미리보기 내용을 확인하세요.', { status: 400 });
 const { title, description, pubDate, updDate, categories, body, theme } = snapshot.data;
-const result = await renderPreview(body).catch(() => null);
+const result = await renderPreview(body, snapshot.data.includePrivate).catch(() => null);
 const headings = result?.headings ?? [];
 const hasImages = result?.sections.some(({ block }) => block?.kind?.startsWith('Img'));
 ---

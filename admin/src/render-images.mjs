@@ -46,12 +46,12 @@ export function formatted(text, className) {
         continue;
       }
       const tagName = part.name === 'HTMLTag' && text.slice(part.from, part.to);
-      if (tagName === '<kbd>' || (tagName === '<mark>' && className === 'live-cell')) {
+      if (tagName === '<kbd>' || ((tagName === '<mark>' || tagName === '<private>') && className === 'live-cell')) {
         const name = tagName.slice(1, -1);
         let end = part.nextSibling;
         while (end && end.from < limit && !(end.name === 'HTMLTag' && text.slice(end.from, end.to) === '</' + name + '>')) end = end.nextSibling;
         if (end && end.from < limit) {
-          const wrapper = element(name);
+          const wrapper = name === 'private' ? element('span', 'md-private') : element(name);
           append(wrapper, part, part.to, end.from);
           parent.append(wrapper);
           pos = end.to;

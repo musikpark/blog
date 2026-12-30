@@ -99,3 +99,9 @@
   font-size: var(--text-ui);
   font-weight: 600;
 }
+
+#editor .md-private, .toolbar [data-format=private] span {
+  background-color: color-mix(in srgb, var(--color-highlight) 42%, transparent);
+  text-decoration: underline dashed;
+  text-underline-offset: .22em;
+}

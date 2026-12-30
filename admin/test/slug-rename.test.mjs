@@ -79,15 +79,19 @@ test('post and gallery changes are staged, checked and switched together', { ski
   await mkdir(join(data, 'trash'));
   await writeFile(trash, (await readFile(join(data, 'drafts', id + '.mdx'), 'utf8')).replace(args.revision, 'stale'));
   async function build(dir) {
-    const page = async path => {
+    const page = async (path, hidden = false) => {
       for (const edition of ['public', 'private']) {
+        if (hidden && edition === 'public') continue;
         await mkdir(join(dir, 'dist', edition, path), { recursive: true });
         await writeFile(join(dir, 'dist', edition, path, 'index.html'), path ? 'ok' : '<meta name="musik-edition" content="' + edition + '">');
       }
     };
     await page('');
     for (const [folder, route] of [['post', 'posts'], ['gallery', 'g'], ['minor-gallery', 'm']]) {
-      for (const file of await readdir(join(dir, 'src/content', folder))) await page(route + '/' + file.split('.')[0]);
+      const base = join(dir, 'src/content', folder);
+      for (const file of await readdir(base)) {
+        await page(route + '/' + file.split('.')[0], /^private: true$/m.test(await readFile(join(base, file), 'utf8')));
+      }
     }
   }
   const review = async a => ({ ...a, token: (await renameSlug(a)).token });
@@ -132,9 +136,9 @@ test('post and gallery changes are staged, checked and switched together', { ski
   assert.deepEqual(openDraft(id).meta.categories, ['new-2']);
   assert.deepEqual(openDraft(id).meta.mcategories, ['minor']);
   assert.equal(openDraft(id).originalHash, (await openPost('new')).originalHash);
-  const unpublished = { ...input, from: 'hidden', to: 'still-hidden', revision: (await openPost('hidden')).originalHash };
+  const restoredPost = { ...input, from: 'hidden', to: 'still-hidden', revision: (await openPost('hidden')).originalHash };
   const hiddenEdit = { ...draft, id: randomUUID(), original: 'hidden', slug: 'hidden',
-    originalHash: unpublished.revision, title: 'edit', categories: ['new-2'], mcategories: ['minor'] };
+    originalHash: restoredPost.revision, title: 'edit', categories: ['new-2'], mcategories: ['minor'] };
   const hiddenSaved = await saveDraft(hiddenEdit);
   await postTrash({ action: 'removePost', slug: 'hidden', wasLive: false,
     revision: hash(await readFile(hidden)), edit: { id: hiddenEdit.id, revision: hiddenSaved.revision } });
@@ -148,12 +152,13 @@ test('post and gallery changes are staged, checked and switched together', { ski
   await renameSlug(await review(replacement), build);
   const removed = await listTrash();
   assert.equal(removed.find(d => d.id === hiddenEdit.id).meta._draft.original, 'hidden');
-  await postTrash({ ...removed.find(d => d.post), action: 'restore' });
-  await changeTrash({ ...removed.find(d => d.id === hiddenEdit.id), action: 'restore' });
+  await postTrash({ ...removed.find(d => d.post), action: 'restore' }, build);
+  await changeTrash({ ...(await listTrash()).find(d => d.id === hiddenEdit.id), action: 'restore' });
   assert.deepEqual(openDraft(hiddenEdit.id).meta.categories, ['latest']);
-  unpublished.revision = (await openPost('hidden')).originalHash;
-  assert.equal(openDraft(hiddenEdit.id).originalHash, unpublished.revision);
-  await renameSlug(await review(unpublished), build);
-  assert.deepEqual(await liveSlugs(), new Set(['new']));
-  assert.equal((await openPost('still-hidden')).originalHash, unpublished.revision);
+  restoredPost.revision = (await openPost('hidden')).originalHash;
+  assert.equal(openDraft(hiddenEdit.id).originalHash, restoredPost.revision);
+  await renameSlug(await review(restoredPost), build);
+  assert.deepEqual(await liveSlugs(), new Set(['new', 'still-hidden']));
+  assert.deepEqual(await liveSlugs('public'), new Set(['new']));
+  assert.equal((await openPost('still-hidden')).originalHash, restoredPost.revision);
 });

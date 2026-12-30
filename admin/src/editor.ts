@@ -36,9 +36,7 @@ const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
 const renameButton = document.querySelector<HTMLButtonElement>('#rename-slug');
 const publishButton = document.querySelector<HTMLButtonElement>('#publish');
-const unpublishedButton = document.querySelector<HTMLButtonElement>('#save-unpublished');
 const keepDateButton = document.querySelector<HTMLButtonElement>('#publish-keep-date');
-const unpublishButton = document.querySelector<HTMLButtonElement>('#unpublish');
 const status = document.getElementById('status')!;
 const error = document.getElementById('error')!;
 const count = document.getElementById('count')!;
@@ -66,16 +64,11 @@ function updateButtons() {
   const memoOnly = !pendingContent && !!(form.dataset.original || form.dataset.revision);
   saveButton.textContent = memoOnly && generation !== clean ? '메모 저장' : '초안 저장';
   saveButton.disabled = !!saving || (generation === clean && !needsFormat);
-  if (unpublishButton) {
-    unpublishButton.hidden = pendingContent || !!form.dataset.revision;
-    unpublishButton.disabled = uploadingCover || !!saving || generation !== clean;
-  }
   if (publishButton) {
     const busy = uploadingCover || !!saving || publishing;
     const unchanged = !form.dataset.revision && !pendingContent;
     if (renameButton) renameButton.disabled = busy;
-    publishButton.disabled = busy || (publishButton.dataset.live === 'yes' && unchanged);
-    if (unpublishedButton) unpublishedButton.disabled = busy || unchanged;
+    publishButton.disabled = busy || unchanged;
     if (keepDateButton) keepDateButton.disabled = busy || unchanged;
   }
 }
@@ -399,7 +392,9 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-format]')) 
   button.onclick = () => {
     if (!block) {
       if (formatActiveCell(editor, key)) return;
-      formatBody(editor, key);
+      if (formatBody(editor, key) === false) {
+        status.textContent = '비공개로 감쌀 문단이나 코드 블록 전체를 선택하세요.';
+      }
     } else {
       const [prefix, sample] = block;
       const { from, to } = editor.state.selection.main;
@@ -563,52 +558,40 @@ if (publishButton) {
   const description = state.textContent;
   const wasLive = publishButton.dataset.live === 'yes';
   updateButtons();
-  type Action = 'publish' | 'keepDate' | 'withdraw' | 'unpublished';
+  type Action = 'publish' | 'keepDate';
   let action: Action;
   const check = setupPreflight(editor, dialog, confirm, switchEdition);
   function ask(next: Action, only = false) {
     action = next;
-    const withdraw = action === 'withdraw';
-    const hidden = action === 'unpublished';
     const scope = document.getElementById('publish-visibility')!;
     const isHidden = updateVisibility();
-    scope.hidden = withdraw;
     scope.classList.toggle('privacy-notice', isHidden);
-    scope.textContent = (hidden ? '추후 발행 시 ' : '') + (isHidden
+    scope.textContent = isHidden
       ? (visibility.value === 'private' ? '비공개 · 개인용에만 표시' : '비공개 갤러리 소속 · 개인용에만 표시')
       : other ? '공개 · 두 사이트에 각 버전을 함께 배포합니다.'
-        : '공개 · 공개용과 개인용에 표시');
-    const slug = withdraw ? form.dataset.original : value('slug').trim();
+        : '공개 · 공개용과 개인용에 표시';
+    const slug = value('slug').trim();
     const snapshot = versions();
-    document.getElementById('publish-name')!.textContent = withdraw ? unpublishButton!.dataset.title!
-      : snapshot.personal ? '공개용 · ' + snapshot.title + ' / 개인용 · ' + snapshot.personal.title : snapshot.title;
+    document.getElementById('publish-name')!.textContent = snapshot.personal ? '공개용 · ' + snapshot.title + ' / 개인용 · ' + snapshot.personal.title : snapshot.title;
     const path = '/posts/' + slug + '/';
     document.getElementById('publish-address')!.textContent =
       (isHidden ? '' : 'https://musik.gallery' + path + ' · ') + 'https://my.musik.gallery' + path;
-    title.textContent = hidden ? '미발행 글로 저장할까요?' : withdraw ? '이 글의 발행을 취소할까요?'
-      : action === 'keepDate' ? '수정일을 변경하지 않고 발행할까요?' : publishTitle;
-    state.textContent = hidden
-      ? '초안을 게시글 원본으로 저장하고 초안 목록에서 제거합니다. 블로그에는 공개되지 않으며 나중에 미발행 탭에서 발행할 수 있습니다.'
-      : withdraw
-      ? '블로그 목록과 본문이 사라지고 기존 주소로도 열 수 없습니다. 원본과 초안은 남아 있어 같은 주소로 다시 발행할 수 있습니다.'
-      : description;
-    cancel.textContent = withdraw ? '돌아가기' : '취소';
-    confirm.textContent = hidden ? '미발행 저장' : withdraw ? '발행 취소하기' : '발행하기';
+    title.textContent = action === 'keepDate' ? '수정일을 변경하지 않고 발행할까요?' : publishTitle;
+    state.textContent = description;
+    cancel.textContent = only ? '닫기' : '취소';
+    confirm.textContent = isHidden ? '비공개 발행' : '공개 발행';
     if (only) title.textContent = '발행 전 검사';
     state.hidden = confirm.hidden = only;
-    document.getElementById('publish-address')!.hidden = only || hidden;
-    if (only) cancel.textContent = '닫기';
+    document.getElementById('publish-address')!.hidden = only;
     dialog.showModal();
     const fields = { slug, original: form.dataset.original,
       categories: selected.get('categories'), mcategories: selected.get('mcategories') };
     const input = ({ title, image, body }: Version, edition: 'private' | 'public') =>
       ({ ...fields, title, image, body, edition });
     const primary = isHidden && !snapshot.personal ? 'private' : 'public';
-    void check(withdraw ? null : [input(snapshot, primary),
-      ...(snapshot.personal ? [input(snapshot.personal, 'private')] : [])], hidden);
+    void check([input(snapshot, primary),
+      ...(snapshot.personal ? [input(snapshot.personal, 'private')] : [])]);
   }
-  if (unpublishedButton) unpublishedButton.onclick = () => ask('unpublished');
-  if (unpublishButton) unpublishButton.onclick = () => ask('withdraw');
   publishButton.onclick = () => ask('publish');
   if (keepDateButton) keepDateButton.onclick = () => ask('keepDate');
   document.getElementById('check-post')!.onclick = () => ask('publish', true);
@@ -616,8 +599,6 @@ if (publishButton) {
   cancel.onclick = () => dialog.close();
   confirm.onclick = async () => {
     if (publishing || confirm.disabled || confirm.hidden) return;
-    const withdrawing = action === 'withdraw';
-    const hidden = action === 'unpublished';
     publishing = cancel.disabled = confirm.disabled = true;
     updateButtons();
     error.hidden = true;
@@ -626,27 +607,23 @@ if (publishButton) {
         state.textContent = '변경 사항을 저장하고 있습니다…';
         if (!await flushChanges() || !error.hidden) throw new Error(error.textContent || '먼저 저장하세요.');
       }
-      const useOriginal = !!form.dataset.original && !form.dataset.revision;
-      if (withdrawing && !useOriginal) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');
-      if ((hidden || !useOriginal) && !form.dataset.revision) throw new Error('초안을 먼저 저장하세요.');
-      state.textContent = status.textContent = hidden ? '미발행 글을 저장하고 있습니다…' : '블로그를 빌드하고 있습니다…';
-      const { id, revision, original, originalHash } = form.dataset;
+      const { id, revision } = form.dataset;
+      if (!revision) throw new Error('초안을 먼저 저장하세요.');
+      state.textContent = status.textContent = '블로그를 빌드하고 있습니다…';
       const expectedPrivate = updateVisibility();
       const response = await fetch('/api/publish/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(hidden ? { action: 'unpublished', id, revision } : useOriginal
-          ? { slug: original, originalHash, visible: !withdrawing, expectedPrivate }
-          : { id, revision, wasLive, expectedPrivate, keepUpdatedDate: action === 'keepDate' }),
+        body: JSON.stringify({ id, revision, wasLive, expectedPrivate, keepUpdatedDate: action === 'keepDate' }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || (hidden ? '미발행 글을 저장하지 못했습니다.' : '발행하지 못했습니다.'));
+      if (!response.ok) throw new Error(result.error || '발행하지 못했습니다.');
       publishing = false;
-      location.replace((hidden ? '/?savedUnpublished=' : withdrawing ? '/?unpublished=' : '/?published=') + encodeURIComponent(result.slug));
+      location.replace('/?published=' + encodeURIComponent(result.slug));
     } catch (reason) {
       error.textContent = reason instanceof Error && !(reason instanceof SyntaxError) && !(reason instanceof TypeError)
         ? reason.message : '연결이 끊겼습니다. 다시 시도하기 전에 새 탭에서 게시글 목록을 확인하세요.';
       error.hidden = false;
-      status.textContent = hidden ? '미발행 저장 실패' : withdrawing ? '발행 취소 실패' : '발행 실패';
+      status.textContent = '발행 실패';
       publishing = cancel.disabled = confirm.disabled = false;
       updateButtons();
       dialog.close();
@@ -666,8 +643,15 @@ for (const button of sizes) {
     area.classList.toggle('mobile', button.dataset.width === 'mobile');
   };
 }
+const includePrivate = document.querySelector<HTMLInputElement>('#preview-private')!;
+includePrivate.onchange = showPreview;
 function togglePreview() {
   if (preview.open) return preview.close();
+  includePrivate.checked = editingPersonal || (!other && updateVisibility());
+  includePrivate.parentElement!.hidden = !!other || includePrivate.checked || !editor.state.doc.toString().includes('<private>');
+  showPreview();
+}
+function showPreview() {
   const heading = previewHeading(editor.state);
   const categories = [];
   for (const [group, ids] of selected) {
@@ -678,6 +662,7 @@ function togglePreview() {
   }
   const snapshot = previewForm.querySelector('input')!;
   snapshot.value = JSON.stringify({
+    includePrivate: includePrivate.checked,
     title: value('title'), description: value('description'), categories, body: editor.state.doc.toString(),
     pubDate: preview.dataset.published || new Date().toISOString(), updDate: preview.dataset.updated || undefined,
     theme: document.documentElement.dataset.theme || 'light',
@@ -706,7 +691,7 @@ function togglePreview() {
       if (event.key === 'Escape' && !doc.querySelector('dialog[open], .toc-panel[open]')) preview.close();
     }, true);
   };
-  preview.showModal();
+  if (!preview.open) preview.showModal();
   area.append(frame);
   previewForm.submit();
   snapshot.value = '';

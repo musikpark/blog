@@ -24,30 +24,30 @@
     const row = button.closest<HTMLElement>('[data-id]')!;
     const { id, revision, deletedAt, kind, edit, editRevision, slug, entity } = row.dataset;
     const action = button.dataset.action;
-    const title = '「' + row.querySelector('strong')!.textContent + '」';
+    const title = '「' + (row.querySelector('[data-post-title]') ?? row.querySelector('strong'))!.textContent + '」';
     const restore = action === 'restore';
     const purge = action === 'purge';
-    const post = kind === 'post' || kind === 'unpublished' || entity === 'post';
+    const post = kind === 'post' || entity === 'post';
     const item = post ? '게시글을' : '초안을';
     heading.textContent = item + (restore ? ' 복원할까요?' : purge ? ' 영구 삭제할까요?' : ' 휴지통으로 옮길까요?');
     submit.textContent = restore ? '복원' : purge ? '영구 삭제' : '휴지통으로 이동';
     submit.className = purge ? 'danger' : 'primary';
     if (post && action === 'trash') {
-      const wasLive = kind === 'post';
+      const wasLive = row.dataset.live === 'yes';
       info.textContent = title + (edit ? ' 원본과 수정 초안을 함께 휴지통으로 옮깁니다.' : ' 원본을 휴지통으로 옮깁니다.')
         + (wasLive ? ' 블로그를 다시 빌드하면 기존 주소와 목록에서 글이 사라집니다.' : '')
-        + ' 첨부 이미지는 유지되며, 복원하면 미발행 상태가 됩니다.';
+        + ' 첨부 이미지는 유지되며, 복원하면 개인용 사이트에만 표시됩니다.';
       confirmAction({ action: 'removePost', slug: id, revision, wasLive,
         edit: edit ? { id: edit, revision: editRevision } : undefined }, '/?trashed=post', wasLive);
       return;
     }
-    info.textContent = title + (restore ? (post ? ' 게시글을 미발행 상태로 복원합니다.' : ' 초안을 게시글 목록으로 되돌립니다.')
+    info.textContent = title + (restore ? (post ? ' 게시글을 비공개로 복원하고 블로그를 다시 빌드합니다.' : ' 초안을 게시글 목록으로 되돌립니다.')
       : purge ? ' ' + item + ' 영구 삭제하면 복원할 수 없습니다. '
         + (post ? '이 글의 수정 초안도 원본 없이는 복원할 수 없습니다. ' : '') + '첨부 이미지는 유지됩니다.'
       : ' 초안만 휴지통으로 옮깁니다. 게시글 원본과 첨부 이미지는 유지됩니다.');
     const dest = post ? '/?recovered=' + encodeURIComponent(slug ?? '') : '/?restored=' + id;
     confirmAction({ action, id, revision, deletedAt: deletedAt ? Number(deletedAt) : undefined },
-      restore ? dest : purge ? '/trash/' : '/?trashed=1');
+      restore ? dest : purge ? '/trash/' : '/?trashed=1', restore && post);
   });
 
   const empty = document.querySelector<HTMLButtonElement>('#empty-trash');

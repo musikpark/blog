@@ -9,7 +9,7 @@ const inline = new Map([
   ['StrongEmphasis', 'bold'], ['Emphasis', 'italic'], ['Strikethrough', 'strike'], ['InlineCode', 'code-inline'],
 ]);
 const html = new Map(Object.entries({
-  mark: 'highlight', kbd: 'key', strong: 'bold', b: 'bold', em: 'italic', i: 'italic',
+  private: 'private', mark: 'highlight', kbd: 'key', strong: 'bold', b: 'bold', em: 'italic', i: 'italic',
   del: 'strike', s: 'strike', u: 'underline', sup: 'sup', sub: 'sub', code: 'code-inline',
 }));
 const labels = new Map();
@@ -101,7 +101,7 @@ export function visibleMarkdown(state, visibleRanges) {
   }
 
   function tag(node) {
-    if (node.to - node.from > 8) return;
+    if (node.to - node.from > 9) return;
     const name = text(node).slice(1, -1);
     if (!html.has(name)) return;
     for (let end = node.nextSibling; end; end = end.nextSibling) {

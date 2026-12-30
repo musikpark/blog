@@ -141,3 +141,24 @@ test('redo selects the new footnote placeholder, including when launched from a 
     assert.equal(view.state.doc.toString(), result.replace('각주 내용', '풀이'));
   }
 });
+
+test('private toolbar wraps and unwraps prose and multiple blocks', () => {
+  for (const body of ['메모', '첫 문단\n\n둘째 문단']) {
+    const view = editor(body, 0, body.length);
+    formatBody(view, 'private');
+    const gap = body.includes('\n') ? '\n' : '';
+    assert.equal(view.state.doc.toString(), '<private>' + gap + body + gap + '</private>');
+    formatBody(view, 'private');
+    assert.equal(view.state.doc.toString(), body);
+  }
+});
+
+test('private markers must not be inserted as literal code examples', () => {
+  const src = '~~~\nsecret\n~~~';
+  const view = editor(src, 4, 10);
+  assert.equal(formatBody(view, 'private'), false);
+  assert.equal(view.state.doc.toString(), src);
+  const block = editor(src, 0, src.length);
+  formatBody(block, 'private');
+  assert.equal(block.state.doc.toString(), '<private>\n' + src + '\n</private>');
+});

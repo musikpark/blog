@@ -19,14 +19,11 @@ export const quoteSchema = z.object({
   private: z.boolean().default(false),
 });
 
-/** Validate on the build side and explicitly allow only public display fields. */
-export function parsePublicQuotes(source) {
+// Default to public even when no link policy is supplied. Both editions
+// use only widget fields, never editorial notes or unused translations.
+export function createQuoteData(source, { includePrivate = false, isPublicLink } = {}) {
   const entries = z.array(quoteSchema).parse(parse(source) ?? []);
-  return entries.filter((entry) => !entry.private).map(formatQuote);
-}
-
-export function createQuoteData(source, isPublicLink) {
-  const quotes = parsePublicQuotes(source);
+  const quotes = entries.filter(entry => !entry.private || includePrivate === true).map(formatQuote);
   if (isPublicLink) {
     for (const quote of quotes) {
       if (quote.source?.url && !isPublicLink(quote.source.url)) delete quote.source;

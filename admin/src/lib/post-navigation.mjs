@@ -1,8 +1,8 @@
 import { lstat, readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { releasesRoot } from '../../paths.mjs';
 import { liveSlugs } from './publish.mjs';
-import { draftTitles, draftTitleVersion, postListVersion, mapFiles, originals, splitDocument, postPath, galleries } from './library.mjs';
+import { draftTitles, draftTitleVersion, postListVersion, mapFiles, originals, splitDocument, galleries } from './library.mjs';
 import { linkCatalog } from './article-links.mjs';
 
 // A deployment replaces the html symlink even when a previous slot is reused.
@@ -42,7 +42,7 @@ async function buildPosts(cache) {
           mcategories: meta.mcategories ?? [], date: String(meta.updDate ?? meta.pubDate ?? '') };
       }
       next.set(path, item);
-      const published = live ? live.has(slug) : path === postPath(slug, extname(path), true);
+      const published = !live || live.has(slug);
       // Exclude pending privacy changes immediately, even before the next build.
       const isPublic = published && (!visible || visible.has(slug)) && !item.hidden &&
         item.categories.every(id => g.has(id)) && item.mcategories.every(id => m.has(id));
@@ -58,9 +58,9 @@ async function buildPosts(cache) {
     public: linkCatalog(entries.filter(p => p.isPublic), cache.public, 'public'),
     private: linkCatalog(entries.filter(p => p.visible).map(p => ({ ...p, title: p.personal ?? p.title })),
       cache.private, 'private'),
-    choices: entries.map(({ title, slug, visible }) => ({
+    choices: entries.map(({ title, slug, isPublic, visible }) => ({
       key: 'post=' + encodeURIComponent(slug), title: title || slug,
-      hint: (visible ? '발행됨' : '미발행') + ' · ' + slug,
+      hint: (!visible ? '게시글' : isPublic ? '공개' : '비공개') + ' · ' + slug,
     })),
   };
 }

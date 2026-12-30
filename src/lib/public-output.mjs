@@ -76,6 +76,7 @@ export async function cleanPublicOutput(output) {
       }
     }
     function visit(node) {
+      if (node.tagName === 'private') problems.add(path + ' (처리되지 않은 비공개 구간)');
       if (node.tagName === 'style') css(node.childNodes.map(child => child.value).join(''));
       for (const { name, value } of node.attrs ?? []) {
         if (single.has(name) || (node.tagName === 'object' && name === 'data')) inspect(value);

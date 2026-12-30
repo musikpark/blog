@@ -18,7 +18,7 @@ export function setupPreflight(editor, dialog, confirm, switchEdition) {
     field?.focus();
   }
 
-  return async (input, unpublished = false) => {
+  return async input => {
     pending?.abort();
     report.hidden = !input;
     confirm.disabled = !!input;
@@ -41,7 +41,7 @@ export function setupPreflight(editor, dialog, confirm, switchEdition) {
       }
       const blocked = issues.some(i => i.blocking);
       report.textContent = !issues.length ? '검사한 항목에서 문제가 발견되지 않았습니다.'
-        : (blocked ? '오류를 수정한 뒤 다시 검사하세요.' : '주의 사항이 있지만 ' + (unpublished ? '미발행으로 저장할 수 있습니다.' : '발행할 수 있습니다.'))
+        : (blocked ? '오류를 수정한 뒤 다시 검사하세요.' : '주의 사항이 있지만 발행할 수 있습니다.')
           + (issues.length >= 60 ? ' 버전마다 최대 60개까지 표시합니다.' : '');
       for (const { target, message, blocking, personal } of issues) {
         const button = document.createElement('button');

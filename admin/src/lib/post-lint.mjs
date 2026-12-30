@@ -182,7 +182,7 @@ export function lintChanges(body, path) {
       prose(node, topLevel, task ? start.offset : undefined);
       const tail = node.children.at(-1)?.position.end.offset ?? end.offset;
       if (/^[ \t]+$/.test(body.slice(tail, end.offset))) replace(tail, end.offset, '');
-    } else if (node.type === 'mdxJsxFlowElement' && node.name === 'Fold') {
+    } else if (node.type === 'mdxJsxFlowElement' && ['Fold', 'private'].includes(node.name)) {
       blocks(node.children, topLevel);
     } else if (node.type === 'list') {
       // A following top-level paragraph loses its leading spaces in this same pass.
@@ -208,7 +208,7 @@ export function lintChanges(body, path) {
         replace(previous, offset, doubleNewline);
       } else if (previous !== undefined && previous < start) {
         const gap = body.slice(previous, start);
-        // Only normalize block boundaries in the document or a top-level Fold.
+        // Only normalize block boundaries in the document or a top-level wrapper.
         // A blank line inside a list or quote can change how Markdown renders it.
         if (separate && /^[ \t]*(?:\r?\n[ \t]*)+$/.test(gap)) {
           const firstBreak = gap.indexOf('\n');

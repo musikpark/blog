@@ -35,7 +35,7 @@ test('strip private link metadata, heading aliases and hidden downloads only on 
   assert.deepEqual([...result.originals], ['ok.jpg']);
   assert.equal(filterArticle(raw, headings, undefined, 'ok').html, raw);
   const source = '- original: test\n  source: { title: secret, url: https://musik.gallery/posts/hidden/ }';
-  const pub = createQuoteData(source, visible);
+  const pub = createQuoteData(source, { isPublicLink: visible });
   assert.doesNotMatch(pub.json, /secret|hidden/);
   assert.notEqual(pub.version, createQuoteData(source).version);
 });
@@ -59,4 +59,6 @@ test('public output retains referenced originals, srcsets, templates and CSS by 
   for (const file of drop) await assert.rejects(readFile(join(dir, '_astro', file)), { code: 'ENOENT' });
   await save('index.html', '<template><a href="/posts/hidden/">hidden</a></template>');
   await assert.rejects(cleanPublicOutput(dir), /내부 주소/);
+  await save('index.html', '<private>unprocessed</private>');
+  await assert.rejects(cleanPublicOutput(dir), /비공개 구간/);
 });

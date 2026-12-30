@@ -39,7 +39,7 @@ const groups = [
   { key: 'categories', name: '갤러리', options: await galleries('gallery') },
   { key: 'mcategories', name: '마이너 갤러리', options: await galleries('minor-gallery') },
 ];
-const meta = doc?.meta ?? {};
+const meta = doc?.meta ?? { private: true };
 const published = !!doc?.original && (await liveSlugs())?.has(doc.original);
 const publicPost = published && !draft && (await liveSlugs('public'))?.has(doc.original);
 const postDate = (value?: string) => value && new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+09:00').toJSON();
@@ -60,8 +60,6 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       <div class="tools">
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
         <button class:list={{ primary: !releasesRoot }} type="submit" title="본문 공백 정리 후 저장 (Ctrl+S)" disabled>초안 저장</button>
-        {releasesRoot && !published && <button type="button" id="save-unpublished" aria-haspopup="dialog"
-          title="블로그에 공개하지 않고 게시글 원본으로 저장합니다." disabled={!draft}>미발행 저장</button>}
         {releasesRoot && doc?.original && <button type="button" id="publish-keep-date" aria-haspopup="dialog" disabled={!draft}>
           수정일 유지
         </button>}
@@ -95,6 +93,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
             ['bold', 'B', '굵게', 'B'], ['italic', 'I', '기울임', 'I'], ['strike', '취소선', '취소선', 'Shift+X'],
             ['mark', '형광펜', '형광펜', 'M'], ['kbd', '키', '키 표시', 'Alt+B'], ['code-block', '<>', '코드 블록 삽입 · 수정'],
             ['link', '링크', '링크', 'K'], ['wiki', '내부 링크', '내부 링크', 'Alt+K'], ['footnote', '각주', '각주', 'Alt+F'],
+            ['private', '비공개', '선택한 본문을 개인용에만 표시 · 다시 누르면 해제'],
           ].map(([id, text, name, shortcut]) => (
             id === 'code-block' ?
               <button type="button" id="insert-code-block" aria-haspopup="dialog" title={name} aria-label={name}><span>{text}</span></button> :
@@ -196,7 +195,6 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         {published && !draft && <div class="post-actions">
           {publicPost && <a href={'https://musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">공개용 ↗</a>}
           <a href={'https://my.musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">개인용 ↗</a>
-          <button type="button" id="unpublish" aria-haspopup="dialog" data-title={meta.title}>발행 취소</button>
         </div>}
       </aside>
     </div>
@@ -259,6 +257,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     <div class="bar">
       <h2 id="preview-heading">발행 화면 미리보기</h2>
       <div class="tools">
+        <label hidden><input type="checkbox" id="preview-private" autocomplete="off" /> 비공개 부분 포함</label>
         <div role="group" aria-label="화면 너비">
           <button type="button" aria-pressed="true" data-width="auto">기본</button>
           <button type="button" aria-pressed="false" data-width="mobile">모바일</button>

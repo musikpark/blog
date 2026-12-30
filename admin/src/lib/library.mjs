@@ -1,3 +1,4 @@
+import { privateSections } from '../../../src/lib/inline-private.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
@@ -17,20 +18,15 @@ export class DraftError extends Error {
 }
 
 const folder = join(contentRoot, 'post');
-const privateFolder = join(folder, '_unpublished');
 
 export function postSlug(path) {
-  return relative(folder, path).split(sep).join('/').replace(/^_unpublished\//, '').replace(/\.mdx?$/, '');
+  return relative(folder, path).split(sep).join('/').replace(/\.mdx?$/, '');
 }
 
-export function postPath(slug, extension, visible) {
-  return join(visible ? folder : privateFolder, slug + extension);
+export function postPath(slug, extension) {
+  return join(folder, slug + extension);
 }
 
-export function ensurePrivateFolder() {
-  mkdirSync(privateFolder, { recursive: true, mode: 0o700 });
-  if (!lstatSync(privateFolder).isDirectory()) throw new DraftError('미발행 폴더를 확인하세요.', 409);
-}
 // A delete scans several folders asynchronously. Detect moves and autosaves
 // during that scan, and invalidate in-flight gallery checks after a delete.
 let documentVersion = 0;
@@ -87,10 +83,9 @@ export async function galleries(group) {
 }
 
 export async function originals() {
-  const paths = await files(folder, /^[^_].*\.mdx?$/);
-  return paths.map(path => ({
-    path, slug: postSlug(path),
-  }));
+  const entries = await readdir(folder, { withFileTypes: true });
+  return entries.filter(e => e.isFile() && /^[^_].*\.mdx?$/.test(e.name))
+    .map(e => ({ path: join(folder, e.name), slug: e.name.replace(/\.mdx?$/, '') }));
 }
 
 // Only the memo's YAML span is mutable here. Keep all other bytes (including
@@ -173,6 +168,13 @@ const postId = /^post\.([a-z0-9]+(?:-[a-z0-9]+)*)\.(mdx?)$/;
 const archivedPost = /^post\.([a-z0-9]+(?:-[a-z0-9]+)*)\.(\d{13})\.(mdx?)$/;
 export const archivedSlug = name => archivedPost.exec(name)?.[1];
 
+function hasPrivateSection(source) {
+  if (!source.includes('<private>')) return false;
+  // Drafts can be incomplete while the author is typing.
+  try { return privateSections(source.slice(frontmatter(source)[0].length)).length > 0; }
+  catch { return false; }
+}
+
 async function listPrivateDocuments(dir, titlesOnly = false) {
   const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') return [];
@@ -195,7 +197,8 @@ async function listPrivateDocuments(dir, titlesOnly = false) {
     if (post) return { id, slug: post[1], meta, post: true, revision: hash(source), deletedAt: Number(timestamp) };
     const { slug, savedAt } = meta._draft;
     if (titlesOnly) return { id, slug, original: meta._draft.original, savedAt, title: meta.title };
-    return { id, slug, savedAt, meta, revision: hash(source), deletedAt: Number(timestamp ?? 0) };
+    return { id, slug, savedAt, meta, inlinePrivate: dir === draftsRoot && hasPrivateSection(source),
+      revision: hash(source), deletedAt: Number(timestamp ?? 0) };
   });
   return items.filter(item => item !== undefined);
 }
@@ -256,12 +259,82 @@ function installCopy(path, contents) {
   }
 }
 
+// Only restore through the normal two-edition release. Keep the archived
+// bytes untouched until both builds and all conflict checks have succeeded.
+export function restoredPost({ id, deletedAt, revision }) {
+  const match = postId.exec(id);
+  if (!match || !/^\d{13}$/.test(String(deletedAt))) throw new DraftError('휴지통 항목을 확인하세요.');
+  const [, slug, extension] = match;
+  const archive = trashPath(id, deletedAt);
+  if (!lstatSync(archive, { throwIfNoEntry: false })?.isFile() || ['.md', '.mdx'].some(ext =>
+    lstatSync(postPath(slug, ext), { throwIfNoEntry: false }))) {
+    throw new DraftError('휴지통 항목이 변경됐거나 같은 주소의 글이 있습니다.', 409);
+  }
+  const raw = readFileSync(archive, 'utf8');
+  if (hash(raw) !== revision) throw new DraftError('휴지통 항목이 변경됐습니다.', 409);
+  const { meta } = splitDocument(raw, true);
+  let source = raw;
+  if (meta.private !== true) {
+    const [, opening, yaml] = frontmatter(raw);
+    const value = parseDocument(yaml).get('private', true);
+    if (value === undefined) {
+      source = opening + 'private: true' + (opening.endsWith('\r\n') ? '\r\n' : '\n') + raw.slice(opening.length);
+    } else if (isScalar(value) && value.range) {
+      source = raw.slice(0, opening.length + value.range[0]) + 'true' + raw.slice(opening.length + value.range[1]);
+    }
+    if (!isDeepStrictEqual(splitDocument(source, true).meta, { ...meta, private: true })) {
+      throw new DraftError('비공개로 복원할 수 없습니다. YAML 형식을 확인하세요.', 422);
+    }
+  }
+  return { slug, path: postPath(slug, '.' + extension), archive, source, previous: postVersion(raw, meta),
+    next: postVersion(source, meta) };
+}
+
+export async function restorePost(request, activate) {
+  const entries = await listPrivateDocuments(trashRoot);
+  const { slug, path, archive, source, previous, next } = restoredPost(request);
+  const edits = [];
+  // Only rebase edits of this exact original. A different article may have
+  // reused the slug while this one was in the trash.
+  for (const item of entries) {
+    const draft = item.meta._draft;
+    if (item.post || draft?.original !== slug || draft.originalHash !== previous ||
+        (previous === next && item.meta.private === true)) continue;
+    const file = trashPath(item.id, item.deletedAt);
+    const raw = readFileSync(file, 'utf8');
+    if (hash(raw) !== item.revision) throw new DraftError('수정 초안이 변경됐습니다.', 409);
+    const { meta, body } = splitDocument(raw);
+    meta.private = true;
+    meta._draft.originalHash = next;
+    const text = serializePost(meta, body);
+    if (!isDeepStrictEqual(splitDocument(text), { meta, body })) {
+      throw new DraftError('수정 초안을 안전하게 복원할 수 없습니다.', 409);
+    }
+    edits.push({ file, raw, text });
+  }
+  const changed = [];
+  installCopy(path, source);
+  try {
+    for (const edit of edits) {
+      writeDocument(edit.file, edit.text);
+      changed.push(edit);
+    }
+    activate();
+  } catch (error) {
+    rmSync(path);
+    for (const edit of changed) writeDocument(edit.file, edit.raw);
+    throw error;
+  }
+  renamedDocuments();
+  try { rmSync(archive); } catch (error) { console.error('Archive cleanup failed', error); }
+}
+
 // The timestamp identifies a particular deletion, not just a draft ID.
 export async function changeTrash({ action, id, revision, deletedAt }) {
   const post = postId.exec(id);
-  const active = post ? postPath(post[1], '.' + post[2], false) : draftPath(id);
+  if (post && action !== 'purge') throw new DraftError('게시글 복원은 재빌드가 필요합니다.');
+  const active = post ? null : draftPath(id);
   const moving = action === 'trash';
-  if (moving && post) throw new DraftError('잘못된 휴지통 요청입니다.');
   if (moving) deletedAt = Date.now();
   if ((!moving && action !== 'restore' && action !== 'purge') ||
       !Number.isSafeInteger(deletedAt) || !/^\d{13}$/.test(String(deletedAt))) {
@@ -280,19 +353,6 @@ export async function changeTrash({ action, id, revision, deletedAt }) {
   if (action === 'purge') {
     rmSync(source);
     documentVersion++;
-    return;
-  }
-  if (post) {
-    ensurePrivateFolder();
-    if ([folder, privateFolder].some(dir => ['md', 'mdx'].some(ext =>
-      lstatSync(join(dir, post[1] + '.' + ext), { throwIfNoEntry: false })))) {
-      throw new DraftError('같은 주소의 게시글이 있습니다. 기존 글을 덮어쓸 수 없습니다.', 409);
-    }
-    // The private trash and the source are separate Docker mounts.
-    installCopy(active, contents);
-    try { rmSync(source); }
-    catch (error) { rmSync(active); throw error; }
-    renamedDocuments();
     return;
   }
   if (action === 'restore') {
@@ -332,7 +392,7 @@ export async function listDocuments() {
   const posts = await mapFiles(await originals(), async ({ path, slug }) => {
     const source = await readFile(path, 'utf8');
     const { meta } = splitDocument(source, true);
-    return { slug, meta, revision: hash(source) };
+    return { slug, meta, inlinePrivate: hasPrivateSection(source), revision: hash(source) };
   });
   // An edit draft shares the original's current memo, even after restoration.
   const memos = new Map(posts.map(post => [post.slug, post.meta.memo]));
@@ -481,8 +541,8 @@ export async function saveDraft(input) {
     meta.personal = { title: title.trim(), description: description.trim(), body };
     setImage(meta.personal, image);
   }
-  // Older editor tabs omit this field. Preserve the original setting in that case.
-  if (input.private === true) meta.private = true;
+  // A missing field preserves an existing choice, but new drafts start private.
+  if (input.private === true || (!source && input.private === undefined)) meta.private = true;
   else if (input.private === false) delete meta.private;
   if (original) delete meta.memo;
   else if (input.memo !== undefined) {

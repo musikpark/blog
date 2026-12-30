@@ -6,6 +6,7 @@ import { syntaxTree } from '@codemirror/language';
 const formats = {
   bold:   ['**', '**'],
   italic: ['*', '*'],
+  private: ['<private>', '</private>'],
   mark:   ['<mark>', '</mark>'],
   kbd:    ['<kbd>', '</kbd>'],
   strike: ['~~', '~~'],
@@ -66,9 +67,10 @@ export function pastedLink(clipboard, text) {
 
 // Only parse a cell after confirming a single URL was pasted over text.
 // For body edits CodeMirror already maintains the Markdown syntax tree.
-function insideMarkup(tree, from, to) {
+function insideMarkup(tree, from, to, allowWhole = false) {
   for (const [pos, side] of [[from, 1], [to, -1]]) {
     for (let node = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (allowWhole && from <= node.from && to >= node.to) continue;
       if (['Link', 'Image', 'InlineCode', 'FencedCode', 'CodeBlock', 'HTMLTag', 'Autolink'].includes(node.name)) return true;
     }
   }
@@ -135,7 +137,13 @@ export function inlineEdit(name, from, to, slice, url) {
   }
   const content = slice(from, to);
   if (name === 'link' || name === 'wiki') return linkEdit(name, from, to, content, url);
-  const [open, close] = formats[name];
+  let [open, close] = formats[name];
+  if (name === 'private' && (content.includes('\n') ||
+      (/^(?:#{1,6} |<[A-Z]|[-+*] |> |\d+[.)] )/.test(content) &&
+       (!from || slice(from - 1, from) === '\n') && !slice(to, to + 1).trim()))) {
+    open += '\n';
+    close = '\n' + close;
+  }
   const before = slice(Math.max(0, from - Math.max(3, open.length)), from);
   const after = slice(to, to + Math.max(3, close.length));
   const wrapped = (a, b) => {
@@ -172,6 +180,14 @@ export function formatBody(view, name, url = '') {
   if (state.readOnly || view.composing || state.selection.ranges.length !== 1) return;
   if (name === 'footnote') return insertFootnote(view);
   const { from, to } = state.selection.main;
+  if (name === 'private') {
+    // A marker inside code would be a visible example. Allow wrapping
+    // the entire code block or link, never just its contents.
+    if (insideMarkup(syntaxTree(state), from, to, true)) return false;
+    const first = state.doc.lineAt(from), last = state.doc.lineAt(to);
+    if (first.number !== last.number && (state.doc.sliceString(first.from, from).trim() ||
+        (to !== last.from && state.doc.sliceString(to, last.to).trim()))) return false;
+  }
   const edit = inlineEdit(name, from, to, (a, b) =>
     state.doc.sliceString(a, Math.min(b, state.doc.length)), url);
   if (name === 'wiki') edit.insert = wikiInBody(state, edit.from, edit.insert);
@@ -184,6 +200,8 @@ export function formatBody(view, name, url = '') {
 }
 
 export function formatCell(input, name, url = '') {
+  if (name === 'private' && insideMarkup(markdownLanguage.parser.parse(input.value),
+      input.selectionStart, input.selectionEnd, true)) return false;
   const edit = inlineEdit(name, input.selectionStart, input.selectionEnd, (a, b) => input.value.slice(a, b), url);
   if (edit.insert !== undefined) {
     input.setRangeText(edit.insert, edit.from, edit.to, 'end');

@@ -29,7 +29,7 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
 </div>
 {assets ? <p class="note">src/assets/imgs/에서 블로그 소스와 게시글, 저장된 초안, 휴지통에 참조가 없는 파일을 찾습니다.
   코드로 만든 경로는 놓칠 수 있어 미사용 후보만 표시합니다. 이 화면에서는 원본을 삭제할 수 없습니다.</p>
-  : <p class="note">저장된 초안과 휴지통, 발행·미발행 글에서 사용하지 않는 비공개 업로드를 찾습니다.
+  : <p class="note">저장된 초안과 휴지통, 게시글에서 사용하지 않는 비공개 업로드를 찾습니다.
   최근 24시간 안에 올린 사진은 보호합니다. 블로그에 복사한 이미지는 그대로 유지됩니다.</p>}
 {!result && <p role="alert">모든 파일을 확인하지 못해 검사를 중단했습니다. 저장 경로와 파일 권한을 확인하세요.</p>}
 {result && 'total' in result && <p class="asset-count">원본 {String(result.total)}개 중 미사용 후보 {unused.length}개 · {sizeLabel(bytes)}</p>}

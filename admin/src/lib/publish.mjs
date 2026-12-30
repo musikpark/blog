@@ -1,3 +1,4 @@
+import { privateSections } from '../../../src/lib/inline-private.mjs';
 import { execFile } from 'node:child_process';
 import { parse } from 'yaml';
 import { randomUUID, createHash } from 'node:crypto';
@@ -11,8 +12,8 @@ import remarkPublish from '../../../src/lib/remark-publish.mjs';
 import { lintBody, parseBody } from './post-lint.mjs';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
 import {
-  archivePost, checkRemoval, changeTrash, galleryFiles, draftPath, DraftError, ensurePrivateFolder, openDraft,
-  originals, postPath, postVersion, renamedDocuments, serializePost, splitDocument, validateChoices,
+  archivePost, checkRemoval, restoredPost, restorePost, galleryFiles, draftPath, DraftError, openDraft,
+  originals, postPath, postVersion, renamedDocuments, serializePost, splitDocument,
 } from './library.mjs';
 import { copyUploads, publishImages } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
@@ -120,21 +121,6 @@ function switchSite(slot) {
   }
 }
 
-// Both directories share the post mount. Never replace another original.
-function switchPost(path, target, slot) {
-  if (path === target) {
-    if (slot) switchSite(slot);
-    return;
-  }
-  linkSync(path, target);
-  try { rmSync(path); }
-  catch (error) { rmSync(target); throw error; }
-  if (slot) {
-    try { switchSite(slot); }
-    catch (error) { renameSync(target, path); throw error; }
-  }
-}
-
 async function prepareVersion(meta, body, path, destination) {
   const coverUpload = meta.image?.startsWith('uploads/') ? meta.image.slice(8) : undefined;
   const prepared = await publishImages(body, destination, coverUpload);
@@ -143,13 +129,16 @@ async function prepareVersion(meta, body, path, destination) {
   if (name && !lstatSync(join(destination, name), { throwIfNoEntry: false })?.isFile()) {
     throw new DraftError('섬네일 파일을 찾을 수 없습니다. ' + name);
   }
-  return { body: lintBody(prepared.body, path), uploads: prepared.uploads };
+  const formatted = lintBody(prepared.body, path);
+  try { privateSections(formatted); }
+  catch (error) { throw new DraftError(error.message, 422); }
+  return { body: formatted, uploads: prepared.uploads };
 }
 
 async function preparePost(draft, path, destination, keepUpdatedDate) {
   const { meta, original } = draft;
   if (meta.personal) {
-    // An unpublished save skips the build. Still validate both versions.
+    // Validate both versions even if only the personal one will be rendered.
     const tree = parseBody(draft.body, path);
     if (path.endsWith('.mdx')) remarkPublish()(tree, {
       fail(message) { throw new DraftError('공개용 본문 · ' + message, 422); },
@@ -162,7 +151,7 @@ async function preparePost(draft, path, destination, keepUpdatedDate) {
     meta.personal.body = personal.body;
     for (const [name, version] of personal.uploads) uploads.set(name, version);
   }
-  // First save as an article (published or not) records the wall-clock date in Japan time.
+  // First publication records the wall-clock date in Japan time.
   if (!original || !keepUpdatedDate) {
     meta[original ? 'updDate' : 'pubDate'] = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
   }
@@ -171,7 +160,7 @@ async function preparePost(draft, path, destination, keepUpdatedDate) {
 
 // Only the final replacements run synchronously, so no other editor save can
 // interleave the revision check, source update and atomic nginx root switch.
-function activate(draft, path, source, target, slot) {
+function activate(draft, path, source, slot) {
   checkedDraft(draft.id, draft.revision);
   const memo = verifySource(draft, path);
   if (draft.original && (memo || '') !== (draft.meta.memo || '')) {
@@ -191,7 +180,7 @@ function activate(draft, path, source, target, slot) {
     if (draft.original) renameSync(temp, path);
     else linkSync(temp, path);
     replaced = true;
-    switchPost(path, target, slot);
+    switchSite(slot);
     renamedDocuments();
   } catch (error) {
     if (moved) renameSync(retired, draftFile);
@@ -215,28 +204,12 @@ export function publish(id, revision, build = buildSite, { wasLive, keepUpdatedD
   return release({ id, revision, wasLive, keepUpdatedDate, expectedPrivate }, build);
 }
 
-export function saveUnpublished(id, revision) {
-  return release({ id, revision, wasLive: false, action: 'unpublished' });
-}
-
-// A visibility change moves the saved original without rewriting it or touching drafts.
-export function setPublished(slug, originalHash, visible, build = buildSite, expectedPrivate) {
-  return release({ slug, original: slug, originalHash, wasLive: !visible, visible, expectedPrivate }, build);
-}
-
 export async function postTrash(input, build = buildSite) {
-  if (!releasesRoot) throw new DraftError('서버에서만 게시글을 삭제하거나 복원할 수 있습니다.', 403);
   if (input.action === 'removePost') {
-    await release({ ...input, original: input.slug, visible: false }, build);
-    return;
-  }
-  if (running) throw new DraftError('빌드 중입니다. 잠시 후 다시 시도하세요.', 409);
-  running = true;
-  try {
-    const slug = input.id.split('.')[1];
-    if ((await liveSlugs()).has(slug)) throw new DraftError('같은 주소에 발행된 글이 있습니다.', 409);
-    await changeTrash(input);
-  } finally { running = false; }
+    await release({ ...input, original: input.slug }, build);
+  } else if (input.action === 'restore') {
+    await release({ restore: input, expectedPrivate: true }, build);
+  } else throw new DraftError('잘못된 휴지통 요청입니다.');
 }
 
 export function rebuildSite(build = buildSite) {
@@ -305,7 +278,8 @@ async function release(request, build) {
   let stagedBuild = false;
   try {
     const draft = request.id ? checkedDraft(request.id, request.revision) : null;
-    const { slug, original } = draft ?? request;
+    const restored = request.restore && restoredPost(request.restore);
+    const { slug, original } = draft ?? restored ?? request;
     const active = await readlink(join(releasesRoot, 'html'));
     if (!['blue', 'green'].includes(active)) throw new Error('Unexpected release root');
     const slot = active === 'blue' ? 'green' : 'blue';
@@ -316,16 +290,11 @@ async function release(request, build) {
     for (const name of live) {
       const path = known.get(name);
       if (!path) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
-      if (path !== postPath(name, extname(path), true)) {
-        throw new DraftError('발행 중인 글이 미발행 폴더에 있습니다. ' + name, 409);
-      }
     }
 
     const removing = request.action === 'removePost';
     const plan = request.rename && await planRename(request.rename, live);
-    // A full rebuild uses exactly the live set, even when it is empty.
-    const savingHidden = request.action === 'unpublished';
-    let path, target;
+    let path;
     if (!request.rebuild) {
       if (!slugPattern.test(slug)) throw new DraftError('슬러그를 확인하세요.');
       if (request.wasLive !== undefined && request.wasLive !== live.has(slug)) {
@@ -334,31 +303,17 @@ async function release(request, build) {
       if (original ? !known.has(slug) : known.has(slug) || live.has(slug)) {
         throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
       }
-      path = known.get(slug) ?? postPath(slug, '.mdx', !savingHidden);
+      path = restored?.path ?? known.get(slug) ?? postPath(slug, '.mdx');
       if (removing) {
         const version = await checkRemoval(request, path);
         if (!live.has(slug)) return archivePost(request, path, version, () => {});
       }
-      const memo = removing ? undefined : verifySource(draft ?? request, path);
-      if (draft?.original) {
+      if (draft) {
+        const memo = verifySource(draft, path);
         if (memo) draft.meta.memo = memo;
-        else delete draft.meta.memo;
+        else if (draft.original) delete draft.meta.memo;
       }
-      if (savingHidden || request.visible === false || path === postPath(slug, extname(path), false)) ensurePrivateFolder();
-      target = postPath(slug, extname(path), !savingHidden && request.visible !== false);
-      if (savingHidden) {
-        // A private save never builds a site or activates a release. Validate even
-        // when the client skips preflight and the linter finds no whitespace to fix.
-        if (!draft.meta.personal) parseBody(draft.body, path);
-        await validateChoices('gallery', draft.meta.categories);
-        if (draft.meta.mcategories?.length) await validateChoices('minor-gallery', draft.meta.mcategories);
-        const { source, uploads } = await preparePost(draft, path, imagesRoot, false);
-        if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('발행 상태가 변경됐습니다.', 409);
-        activate(draft, path, source, target, null);
-        cleanCopiedUploads(uploads, imagesRoot);
-        return { slug };
-      }
-      if (request.visible === false) live.delete(slug);
+      if (removing) live.delete(slug);
       else live.add(slug);
     }
     await mkdir(join(work, 'node_modules'), { recursive: true });
@@ -376,19 +331,21 @@ async function release(request, build) {
       if (!live.has(post.slug) || post.slug === draft?.slug) continue;
       const bytes = await readFile(post.path);
       snapshot.set(post.path, createHash('sha256').update(bytes).digest('hex'));
-      await writeFile(staged(post.slug === slug ? target : post.path), bytes);
+      await writeFile(staged(post.path), bytes);
     }
     let source, uploads;
     if (draft) {
       ({ source, uploads } = await preparePost(draft, path, staged(imagesRoot), request.keepUpdatedDate));
-      await writeFile(staged(target), source);
+      await writeFile(staged(path), source);
+    } else if (restored) {
+      await writeFile(staged(path), restored.source);
     }
     if (plan) await stageRename(plan, staged, live);
     const routes = await expectedRoutes(staged(contentRoot));
     if (routes.private.posts.size !== live.size || [...live].some(id => !routes.private.posts.has(id))) {
       throw new DraftError('빌드할 원본이 발행 목록과 달라 배포를 중지했습니다.', 422);
     }
-    if (request.expectedPrivate !== undefined && request.visible !== false &&
+    if (request.expectedPrivate !== undefined &&
         request.expectedPrivate !== !routes.public.posts.has(slug)) {
       throw new DraftError('공개 범위가 변경됐습니다. 편집기를 새로 열고 확인하세요.', 409);
     }
@@ -430,14 +387,14 @@ async function release(request, build) {
       if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
       archivePost(request, path, version, () => switchSite(slot));
     } else if (draft) {
-      activate(draft, path, source, target, slot);
+      activate(draft, path, source, slot);
       cleanCopiedUploads(uploads, imagesRoot);
-    } else if (request.rebuild) switchSite(slot);
-    else {
-      verifySource(request, path);
-      switchPost(path, target, slot);
-      renamedDocuments();
-    }
+    } else if (restored) {
+      await restorePost(request.restore, () => {
+        if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
+        switchSite(slot);
+      });
+    } else switchSite(slot);
     return request.rebuild ? { postCount: live.size, publicCount: routes.public.posts.size } : { slug };
   } finally {
     if (stagedBuild) await clearSnapshot().catch(error => console.error('Build cleanup failed:', error));

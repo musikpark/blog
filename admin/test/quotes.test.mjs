@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse } from 'yaml';
-import { parsePublicQuotes } from '../../src/lib/quotes.mjs';
+import { createQuoteData } from '../../src/lib/quotes.mjs';
 
 test('quote edits retain other YAML fields and never expose private data', async t => {
   const root = await mkdtemp(join(tmpdir(), 'musik-quotes-'));
@@ -25,7 +25,7 @@ test('quote edits retain other YAML fields and never expose private data', async
   assert.equal(parse(edited)[0].custom, 'keep');
   assert.equal(parse(edited)[0].translations.fr, 'bonjour');
   assert.equal(listQuotes().entries[0].original, quote.original);
-  assert.deepEqual(parsePublicQuotes(edited), [{ text: 'Korean', source: { title: '『Book』' } }]);
+  assert.deepEqual(createQuoteData(edited).quotes, [{ text: 'Korean', source: { title: '『Book』' } }]);
   const add = { action: 'save', index: null, quote };
   assert.throws(() => run(add), { status: 409 });
   assert.throws(() => run({ action: 'delete', index: 0 }, first.revision), { status: 409 });
@@ -35,12 +35,30 @@ test('quote edits retain other YAML fields and never expose private data', async
   assert.equal(await read(), edited);
   run({ ...add, quote: { original: 'secret', private: true } });
   assert.equal(listQuotes().entries.length, 2);
-  assert.equal(parsePublicQuotes(await read()).length, 1);
+  assert.equal(createQuoteData(await read()).quotes.length, 1);
   run({ action: 'delete', index: 0 });
-  assert.deepEqual(parsePublicQuotes(await read()), []);
+  assert.deepEqual(createQuoteData(await read()).quotes, []);
   run({ action: 'delete', index: 0 });
   assert.deepEqual(listQuotes().entries, []);
   assert.match(await read(), /# Instructions/);
   run({ ...add, quote: { original: 'first again' } });
-  assert.deepEqual(parsePublicQuotes(await read()), [{ text: 'first again' }]);
+  assert.deepEqual(createQuoteData(await read()).quotes, [{ text: 'first again' }]);
+});
+
+test('private quotes affect only the personal widget and its cache key', () => {
+  const shared = '- original: Shared\n';
+  const source = shared + [
+    '- original: Secret', '  private: true', '  translations: { ko: 개인용, ja: other }',
+    '  notes: editor-only', '  tags: [hidden]', '  speaker: Writer',
+    '  source: { title: Diary, url: https://my.musik.gallery/ }',
+  ].join('\n');
+  const pub = createQuoteData(source);
+  assert.deepEqual(pub, createQuoteData(shared));
+  assert.deepEqual(pub.quotes, [{ text: 'Shared' }]);
+  const personal = createQuoteData(source, { includePrivate: true });
+  assert.notEqual(personal.version, pub.version);
+  assert.deepEqual(JSON.parse(personal.json), [{ text: 'Shared' }, {
+    text: '개인용', speaker: 'Writer', source: { title: 'Diary', url: 'https://my.musik.gallery/' },
+  }]);
+  assert.equal(createQuoteData(shared, { includePrivate: true }).version, pub.version);
 });

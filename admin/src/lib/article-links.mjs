@@ -44,7 +44,7 @@ async function readArticle({ slug, path }, edition) {
   }
   const { renderPreview } = await import('./preview.mjs');
   const { body, meta } = splitDocument(await readFile(path, 'utf8'));
-  const { sections } = await renderPreview(edition === 'private' ? meta.personal?.body ?? body : body);
+  const { sections } = await renderPreview(edition === 'private' ? meta.personal?.body ?? body : body, edition === 'private');
   return articleLinks('<div class="post-content">' + sections.map(s => s.html).join('') + '</div>', slug);
 }
 

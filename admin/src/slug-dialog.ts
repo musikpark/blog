@@ -52,7 +52,7 @@ export function openSlugDialog(target: Target, done: (slug: string) => void) {
       state.textContent = '새 주소  ' + prefix + to + '/\n' +
         '게시글 ' + posts + '건 · 초안 ' + drafts + '건 · 휴지통 ' + trash + '건\n' +
         '갤러리 ' + galleries + '건 · 내부 링크 ' + links + '개' +
-        (result.published ? '' : '\n이 글은 미발행 상태로 유지됩니다.');
+        (result.published ? '' : '\n이 글은 아직 배포되지 않았습니다.');
       submit.textContent = '변경 및 재빌드';
     } catch (reason) {
       reset();

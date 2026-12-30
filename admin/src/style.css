@@ -149,15 +149,15 @@ p[role=alert] { color: var(--color-danger); }
 .entry small, .entry time { font-size: 13px; color: var(--color-muted); }
 .kind { font-size: 13px; color: var(--color-secondary); }
 .entry[data-kind=draft] .kind { color: var(--color-warning); }
-.entry[data-kind=unpublished] .kind { color: var(--color-danger); }
-.entry:is([data-kind=draft], [data-kind=unpublished]) .kind {
+.kind.private-post { color: var(--color-danger); }
+.entry[data-kind=draft] .kind, .kind.private-post {
   justify-self: start;
   padding: 3px 7px;
   border-radius: 3px;
   background: color-mix(in srgb, currentColor 9%, var(--color-surface));
   font-weight: 700;
 }
-:root[data-theme=ink] .entry[data-kind=unpublished] .kind {
+:root[data-theme=ink] .kind.private-post {
   background: transparent;
   box-shadow: inset 0 0 0 1px currentColor;
 }
@@ -178,7 +178,6 @@ aside .tags:not(:empty) { margin-top: 8px; }
 aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: anywhere; }
 .post-actions { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--color-border); padding-top: 12px; }
 .post-actions a { color: var(--color-link); font-size: 14px; }
-#unpublish { border: 0; color: var(--color-danger); }
 .edition-badge { color: var(--color-link); }
 #edition-bar {
   padding: 9px 12px;

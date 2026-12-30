@@ -61,7 +61,7 @@ const minorGallery = defineCollection({
 
 const post = defineCollection({
   loader: editionLoader(glob({
-    pattern: ['**/[^_]*.{md,mdx}', '!_unpublished/**'],
+    pattern: '[^_]*.{md,mdx}',
     base: './src/content/post',
   })),
   schema: ({ image }) => z.object({
