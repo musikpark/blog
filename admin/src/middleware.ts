@@ -44,8 +44,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   response.headers.set('Cache-Control', preview ? 'private, no-cache' : 'no-store');
   response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   response.headers.set('Referrer-Policy', 'same-origin');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (access) response.headers.set('Strict-Transport-Security', 'max-age=604800');
   response.headers.set('Content-Security-Policy', url.pathname === '/preview/'
     ? "frame-ancestors 'self'; base-uri 'none'; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src https://www.youtube-nocookie.com; form-action 'none'"
-    : "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    : "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
   return response;
 });

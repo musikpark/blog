@@ -7,6 +7,11 @@ services:
     working_dir: /workspace/admin
     command: ["node", "dist/server/entry.mjs"]
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     init: true
     read_only: true
     cap_drop: [ALL]

@@ -205,6 +205,14 @@ deploying. Stop the editor before replacing its dependencies or build output.
 The editor publishes to `../live/releases` on the same server. Nginx reads
 the active release through `releases/html`. It uses the official image and
 mounts both the releases and configuration directories read-only.
+Use Nginx 1.30 or newer for header inheritance. To install security updates
+within the pinned stable series, run `docker compose pull web` in `../live/`
+before the update command below. Reload Nginx after configuration-only changes
+with `docker compose exec web nginx -t && docker compose exec web nginx -s reload`.
+
+The web and editor services rotate JSON logs at 10 MB per file and retain
+three files each. Keep the same logging options in the separate Portainer
+tunnel stack. Do not store the tunnel token in this repository.
 
 When restoring a backup, keep the entire `live/` directory, including the
 relative `releases/html` symlink. From that directory, run
