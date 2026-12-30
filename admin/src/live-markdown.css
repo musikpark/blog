@@ -1,5 +1,6 @@
 #editor .is-live .cm-scroller { line-height: var(--leading-body); }
 #editor .is-live .cm-content { color: var(--color-text); }
+#editor .cm-content ruby, .live-cell ruby { ruby-position: over; }
 #editor .md-bold { font-weight: 700; }
 #editor .md-italic { font-style: italic; }
 #editor .md-strike { text-decoration: line-through; }

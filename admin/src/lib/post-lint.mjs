@@ -24,7 +24,7 @@ export function parseBody(body, path) {
 export function lintChanges(body, path) {
   const bom = /^\uFEFF*/.exec(body)[0].length;
   body = body.slice(bom);
-  if (!/^[ \t]|[ \t]$|  |\||^(?:#{1,6}(?:\s|$)|`{3}|~{3}|<[A-Z]|[=-]+$)/m.test(body) && !/^\r?\n|\n\r?\n$/.test(body)) return [];
+  if (!/^[ \t]|[ \t]$|  |\||^(?:#{1,6}(?:\s|$)|`{3}|~{3}|<[A-Z]|[=-]+$)/m.test(body) && !/^\r?\n|[\r\n]$/.test(body)) return [];
   const tree = parseBody(body, path);
   const edits = [];
   // Only remove a list's share of the indentation on a literal blank line.
@@ -229,10 +229,9 @@ export function lintChanges(body, path) {
   replace(0, first.offset - first.column + 1);
   blocks(tree.children, true);
   for (const [line, count] of blankIndents) replace(line, line + count);
-  // Keep a single existing line ending, without forcing one onto a file without it.
-  const tail = body.slice(last);
-  const newline = /\r?\n/.exec(tail);
-  if (newline) replace(last + newline.index + newline[0].length, body.length, '');
+  // Trim only after the final Markdown block, never inside literal content.
+  const newline = body.slice(last).search(/[\r\n]/);
+  if (newline >= 0) replace(last + newline, body.length);
   return edits.sort((a, b) => a.from - b.from);
 }
 

@@ -1,3 +1,4 @@
+import { rubyElement } from './ruby.mjs';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin, WidgetType, keymap } from '@codemirror/view';
 import { callouts, calloutColor } from './callouts.mjs';
@@ -27,6 +28,22 @@ class Label extends WidgetType {
     return el;
   }
   ignoreEvent() { return false; }
+}
+
+class Ruby extends WidgetType {
+  constructor(raw) { super(); this.raw = raw; }
+  eq(other) { return this.raw === other.raw; }
+  toDOM(view) {
+    const node = rubyElement(this.raw);
+    node.onmousedown = event => {
+      if (event.button !== 0 || event.shiftKey) return;
+      event.preventDefault();
+      const anchor = view.posAtDOM(node) + '<ruby>'.length;
+      view.dispatch({ selection: { anchor } });
+      view.focus();
+    };
+    return node;
+  }
 }
 
 const hidden = Decoration.replace({});
@@ -94,9 +111,6 @@ export function visibleMarkdown(state, visibleRanges) {
       const inner = slice(from + 1, end.from);
       const match = /^(?:[a-z0-9-]+|(?=#))(?:#[^|\]\n]*)?(?:\|([^\]\n]+))?$/.exec(inner);
       if (match) pair(from - 1, to + 1, match[1] ? end.from - match[1].length : from + 1, end.from, 'link');
-    } else if (/^\[\^[^\]\n]+\]$/.test(text(node))) {
-      style(from, to, 'note');
-      conceal(from + 1, from + 2, from, to);
     }
   }
 
@@ -189,7 +203,14 @@ export function visibleMarkdown(state, visibleRanges) {
         if (name === 'InlineCode') return false;
       } else if (name === 'HTMLTag') tag(node);
       else if (name === 'HTMLBlock') { htmlBlock(node); return false; }
-      else if (name === 'Link' || name === 'Autolink') link(node);
+      else if (name === 'Ruby') {
+        const range = Decoration.replace({ widget: new Ruby(text(node)) }).range(a, b);
+        // Show the result as soon as the caret leaves the markup.
+        parts.push({ start: a + 1, end: b - 1, range });
+      } else if (name === 'FootnoteRef') {
+        style(a, b, 'note');
+        conceal(a + 1, a + 2, a, b);
+      } else if (name === 'Link' || name === 'Autolink') link(node);
       else if (name === 'URL' && node.parent.name === 'Paragraph') style(a, b, 'link');
       else if (name === 'Escape') conceal(a, a + 1, a, b);
       else if (name.startsWith('ATXHeading')) {
@@ -268,6 +289,24 @@ function edge(view, end, extend) {
   return true;
 }
 
-export const liveMarkdown = [preview, keymap.of(['Home', 'End'].map(key => ({
+// A single deletion at the edge of a hidden ruby would break its HTML.
+// Select the rendered annotation first, leaving a second press to delete it.
+export function selectRubyEdge(view, ranges, backward) {
+  const { selection, readOnly } = view.state;
+  if (!ranges || readOnly || view.compositionStarted || selection.ranges.length !== 1 || !selection.main.empty) return false;
+  const { head } = selection.main;
+  let edge;
+  ranges.between(head, head, (from, to, value) => {
+    if (value.spec.widget instanceof Ruby && head === (backward ? to : from)) edge = backward ? from : to;
+  });
+  if (edge === undefined) return false;
+  view.dispatch({ selection: { anchor: head, head: edge }, userEvent: 'select', scrollIntoView: true });
+  return true;
+}
+
+export const liveMarkdown = [preview, keymap.of([
+  { key: 'Backspace', run: view => selectRubyEdge(view, view.plugin(preview)?.decorations, true) },
+  { key: 'Delete', run: view => selectRubyEdge(view, view.plugin(preview)?.decorations, false) },
+]), keymap.of(['Home', 'End'].map(key => ({
   key, run: view => edge(view, key === 'End', false), shift: view => edge(view, key === 'End', true),
 })))];

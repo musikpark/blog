@@ -15,7 +15,7 @@ test('publishing cleans prose without rewriting markdown, line breaks or literal
   const cases = [
     ['  한글   文  😀   \n\n  문단  둘\t', '한글 文 😀\n\n문단 둘'],
     ['\uFEFF  첫  글  \r\n\r\n\ta  b  ', '\uFEFF첫 글\r\n\r\na b'],
-    ['  첫 줄  \n   다음 줄 \n   이어서   \n', '첫 줄  \n다음 줄\n이어서\n'],
+    ['  첫 줄  \n   다음 줄 \n   이어서   \n', '첫 줄  \n다음 줄\n이어서'],
     ['첫 줄\\\n  다음   줄', '첫 줄\\\n다음 줄'],
     ['  **두  칸**  뒤   `a  b`  끝  ', '**두 칸** 뒤 `a  b` 끝'],
     ['  [글  이름](<a  b> "몇  칸")  [[a  b|c  d]]  끝  ', '[글  이름](<a  b> "몇  칸") [[a  b|c  d]] 끝'],
@@ -30,25 +30,37 @@ test('publishing cleans prose without rewriting markdown, line breaks or literal
     assert.equal(lintBody(expected, 'test.mdx'), expected);
   }
   for (const source of [
-    '```js\n  const  s = "a  b";  \n```\n',
+    '```js\n  const  s = "a  b";  \n```',
     '<ImgCollage images={[{ src: "imgs/a  b.avif", caption: "a  b" }]} />',
     '<pre>  a  b   </pre>', '<YouTube id="abc" caption="a  b" />',
   ]) assert.equal(lintBody(source, 'test.mdx'), source);
-  assert.equal(lintBody('    code   block   \n', 'test.md'), '    code   block   \n');
+  assert.equal(lintBody('    code   block   \n', 'test.md'), '    code   block   ');
   assert.throws(() => lintBody('  글  <Img src="a"', 'test.mdx'), { status: 422 });
+});
+
+test('remove even a single final line ending and leave other whitespace intact', () => {
+  for (const path of ['post.md', 'post.mdx']) {
+    for (const ending of ['\n', '\r\n', '\r', '\n \t\n\n', '\r\n\t']) {
+      const edits = lintChanges('본문' + ending, path);
+      assert.deepEqual(edits, [{ from: 2, to: 2 + ending.length, insert: '' }]);
+    }
+    for (const text of ['본문', '첫째\n둘째', '본문\n\u3000', '본문\n\u00a0', '~~~\n미완성\n\n']) {
+      assert.deepEqual(lintChanges(text, path), []);
+    }
+  }
 });
 
 test('trim outer blank lines, clean blank lines and preserve literal blocks and spacing', () => {
   for (const [input, expected] of [
-    ['\n\n문단\n\n\n', '문단\n'],
-    ['   \n\t\n  첫  글\n  \n \t\n   다음  글\n   \n ', '첫 글\n\n\n다음 글\n'],
-    ['\r\n   \r\n첫째\r\n \t\r\n둘째\r\n\r\n', '첫째\r\n\r\n둘째\r\n'],
+    ['\n\n문단\n\n\n', '문단'],
+    ['   \n\t\n  첫  글\n  \n \t\n   다음  글\n   \n ', '첫 글\n\n\n다음 글'],
+    ['\r\n   \r\n첫째\r\n \t\r\n둘째\r\n\r\n', '첫째\r\n\r\n둘째'],
     ['\n  첫째  \n둘째\n  \n  셋째', '첫째  \n둘째\n\n셋째'],
-    ['\n- 첫째\n  \n- 둘째\n\n', '- 첫째\n\n- 둘째\n'],
+    ['\n- 첫째\n  \n- 둘째\n\n', '- 첫째\n\n- 둘째'],
     [' \n\n    \t', ''],
-    ['\n  ```js\n  \n  code  \n  ```\n\n', '  ```js\n  \n  code  \n  ```\n'],
-    ['\n<pre>\n   \n  raw  \n</pre>\n\n', '<pre>\n   \n  raw  \n</pre>\n'],
-    ['\uFEFF\n \n  제목\n  \n', '\uFEFF제목\n'],
+    ['\n  ```js\n  \n  code  \n  ```\n\n', '  ```js\n  \n  code  \n  ```'],
+    ['\n<pre>\n   \n  raw  \n</pre>\n\n', '<pre>\n   \n  raw  \n</pre>'],
+    ['\uFEFF\n \n  제목\n  \n', '\uFEFF제목'],
   ]) {
     const clean = lintBody(input, 'sample.mdx');
     assert.equal(clean, expected);
@@ -140,7 +152,7 @@ test('separate headings, code and standalone components once without changing pr
   const compact = '<Fold>한 줄</Fold>';
   for (const [before, expected] of [
     ['첫 줄\n둘째 줄\n## 제목\n다음 줄\n마지막', '첫 줄\n둘째 줄\n\n## 제목\n\n다음 줄\n마지막'],
-    ['# 제목\n## 둘\n\n \t\n\n### 셋\n', '# 제목\n\n## 둘\n\n### 셋\n'],
+    ['# 제목\n## 둘\n\n \t\n\n### 셋\n', '# 제목\n\n## 둘\n\n### 셋'],
     ['제목\n===\n글', '제목\n===\n\n글'],
     ['앞\n~~~\na\n~~~\n뒤', '앞\n\n~~~\na\n~~~\n\n뒤'],
     ['앞\n'+code+'\n'+image+'\n'+collage+'\n'+video+'\n뒤', ['앞',code,image,collage,video,'뒤'].join('\n\n')],
@@ -151,7 +163,7 @@ test('separate headings, code and standalone components once without changing pr
     ['<Img/> <Img/>', '<Img/>\n\n<Img/>'],
     ['앞\n'+compact+'\n'+compact+'\n뒤', ['앞',compact,compact,'뒤'].join('\n\n')],
     ['\uFEFF앞\r\n##   제목  \r\n  글\r\n<Img/>\r\n끝', '\uFEFF앞\r\n\r\n## 제목\r\n\r\n글\r\n\r\n<Img/>\r\n\r\n끝'],
-    ['\n\n## 제목\n\n\n\n글\n<Img />\n\n', '## 제목\n\n글\n\n<Img />\n'],
+    ['\n\n## 제목\n\n\n\n글\n<Img />\n\n', '## 제목\n\n글\n\n<Img />'],
     ['- 하나\n- 둘\n## 제목\n> 인용', '- 하나\n- 둘\n\n## 제목\n\n> 인용'],
     ['글\n\n\n다음\n<Img/>\n끝', '글\n\n\n다음\n\n<Img/>\n\n끝'],
   ]) {

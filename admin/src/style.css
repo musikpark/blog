@@ -33,6 +33,14 @@ header { background: var(--color-surface); }
   .admin-nav a { padding-inline: 0; font-size: 14px; }
 }
 header .bar { min-height: 72px; }
+header .back { white-space: nowrap; }
+@media (max-width: 700px) {
+  header .link-detail { display: none; }
+}
+@media (max-width: 360px) {
+  header .back { padding-inline: 2px; font-size: 14px; }
+  header #theme { padding-inline: 4px; }
+}
 .brand svg { width: 178px; height: auto; }
 .brand span { border-left: 1px solid var(--color-border); padding-left: 12px; color: var(--color-link); font-weight: 650; }
 a, a:visited, button, input, select, textarea { color: inherit; text-decoration: none; }
@@ -173,6 +181,10 @@ aside input, aside select, #memo { display: block; margin-top: 8px; width: 100%;
 #memo + .note { display: block; font-weight: 400; margin-top: 5px; }
 .entry .post-memo { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; color: var(--color-warning); font-weight: 500; line-height: 1.5; white-space: pre-wrap; }
 .post-memo span { flex: none; padding: 0 5px; border-radius: 3px; color: var(--color-page); background: var(--color-warning); font-size: 12px; font-weight: 600; }
+.post-dates { display: grid; min-width: 0; gap: 6px; }
+.post-dates .bar { margin-top: 6px; }
+.post-dates input { margin: 0; min-height: 36px; font-size: 14px; padding: 6px; }
+#clear-updated { font-size: 13px; color: var(--color-secondary); padding: 0 4px; }
 aside label, .picker > span { font-weight: 600; font-size: 14px; }
 aside .tags:not(:empty) { margin-top: 8px; }
 aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -215,7 +227,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   .toolbar button { min-width: 34px; min-height: 36px; }
 }
 #media-tip { margin: 8px 16px; }
-#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
+#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
   width: min(460px, calc(100% - 28px));
   max-height: 90dvh;
   margin: auto;
@@ -227,13 +239,22 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   border-radius: 4px;
   overscroll-behavior: contain;
 }
-:is(#media-dialog, #callout-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
-:is(#media-dialog, #callout-dialog, #code-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#ruby-dialog .ruby-preview {
+  padding: 18px 12px;
+  font-size: 24px;
+  line-height: 1.8;
+  background: var(--color-surface-muted);
+  text-align: center;
+  overflow: auto;
+}
+#ruby-dialog [data-remove] { margin-right: auto; }
 #media-dialog .note { margin: -10px 0 0; font-size: 13px; }
-:is(#media-dialog, #callout-dialog, #code-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-:is(#media-dialog, #callout-dialog, #code-dialog) :is(input, select) { width: 100%; font-weight: 400; }
-:is(#media-dialog, #callout-dialog, #code-dialog) .tools { justify-content: flex-end; gap: 8px; }
-:is(#media-dialog, #callout-dialog, #code-dialog) .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) :is(input, select) { width: 100%; font-weight: 400; }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .tools { justify-content: flex-end; gap: 8px; }
+:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 :is(#media-dialog, #code-dialog) details > :not(summary) { margin-top: 12px; }
 :is(#media-dialog, #code-dialog) summary { cursor: pointer; font-size: 14px; color: var(--color-link); }
 :is(#media-dialog, #code-dialog) .check { display: flex; align-items: center; align-self: end; min-height: 38px; }

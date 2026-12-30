@@ -202,6 +202,37 @@ async function publicationTests() {
     assert.equal(last.meta.updDate, date);
   });
 
+  test('edited dates survive draft saves and respect the chosen publish action', async () => {
+    const post = await openPost('second');
+    const pubDate = '2024-02-29T00:01';
+    const updDate = '2025-12-31T23:59:46';
+    const edit = await draft({ ...post, pubDate, updDate });
+    assert.equal(openDraft(edit.id).meta.pubDate, pubDate + ':00');
+    assert.equal(openDraft(edit.id).meta.updDate, updDate);
+    assert.deepEqual(await openPost('second'), post);
+    for (const bad of [{ pubDate: '' }, { pubDate: '2025-02-29T01:23' },
+      { updDate: '2026-01-01T24:00' }, { updDate: '2026-03-14T02:00:12Z' }]) {
+      await assert.rejects(saveDraft({ ...edit, ...bad }), { status: 422 });
+    }
+    const resaved = await saveDraft({ ...edit, pubDate: undefined, updDate: undefined });
+    await publish(edit.id, resaved.revision, build, { keepUpdatedDate: true });
+    const kept = await openPost('second');
+    assert.equal(kept.meta.pubDate, pubDate + ':00');
+    assert.equal(kept.meta.updDate, updDate);
+
+    const clear = await draft({ ...kept, updDate: '' });
+    await publish(clear.id, clear.revision, build, { keepUpdatedDate: true });
+    const cleared = await openPost('second');
+    assert.equal(cleared.meta.pubDate, pubDate + ':00');
+    assert.ok(!Object.hasOwn(cleared.meta, 'updDate'));
+
+    const normal = await draft({ ...cleared, pubDate: post.meta.pubDate, updDate });
+    await publish(normal.id, normal.revision, build);
+    const refreshed = await openPost('second');
+    assert.equal(refreshed.meta.pubDate, post.meta.pubDate);
+    assert.ok(refreshed.meta.updDate && refreshed.meta.updDate !== updDate);
+  });
+
   test('release only removes committed uploads that are unchanged and no longer shared', async () => {
     const bytes = await sharp({ create: { width: 12, height: 9, channels: 3, background: 'navy' } }).png().toBuffer();
     const names = ['본문 + 1.png', '초안 공유.png', '휴지통.png', '다시 첨부.png', '다른글.png', '무관.png'];

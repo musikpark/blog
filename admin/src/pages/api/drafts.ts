@@ -12,6 +12,7 @@ const schema = z.strictObject({
   editingPersonal: z.boolean().optional(),
   format: z.enum(['save', 'check']).optional(),
   id: z.uuid(), revision: field, original: field, originalHash: field,
+  pubDate: field.optional(), updDate: field.optional(),
   slug: field, title: field, description: z.string().max(10000),
   private: z.boolean().optional(), image: field.optional(), memo: z.string().max(10000).optional(),
   categories: choices, mcategories: choices, body: z.string().max(500000),

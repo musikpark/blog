@@ -1,3 +1,4 @@
+import { rubyParts } from './ruby.mjs';
 import { decodeNamedCharacterReference } from 'decode-named-character-reference';
 import Slugger from 'github-slugger';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
@@ -15,6 +16,10 @@ function headingText(doc, heading) {
     if (/^(HeaderMark|EmphasisMark|StrikethroughMark|CodeMark|HTMLTag|LinkMark|URL|LinkTitle|LinkLabel|Image)$/.test(node.name)) {
       replace(node);
       return false;
+    }
+    if (node.name === 'Ruby') {
+      const { base, reading } = rubyParts(doc.sliceString(node.from, node.to));
+      replace(node, base + reading);
     }
     if (node.name === 'Escape') replace(node, doc.sliceString(node.from + 1, node.to));
     if (node.name === 'Entity') {

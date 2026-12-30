@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { deleteBracketPair, insertBracket } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { foldable } from '@codemirror/language';
 import { postMarkdownLanguage } from '../src/post-markdown.mjs';
 import { documentHeadings, moveSection } from '../src/outline.mjs';
-import { noteAt, wrap, writingTools } from '../src/writing-tools.mjs';
+import { completeJapanesePair, noteAt, wrap, writingTools } from '../src/writing-tools.mjs';
 import { articleLinks } from '../src/lib/article-links.mjs';
 import { renderPreview } from '../src/lib/preview.mjs';
 
@@ -57,6 +58,42 @@ test('footnote navigation ignores code, supports multiple references and multili
   assert.equal(note.preview, 'note\ncontinued');
   assert.equal(noteAt(s, note.definition).isDefinition, true);
   assert.equal(noteAt(s, doc.indexOf('[^other]')).refs.length, 0);
+});
+
+test('Japanese IME commits pair like direct typing and backspace removes both characters', () => {
+  for (const [open, close] of ['「」', '『』', '【】', '（）', '［］', '｛｝', '〈〉', '《》', '〔〕', '〖〗']) {
+    const before = state('');
+    const direct = insertBracket(before, open).state;
+    const typed = before.update(before.replaceSelection(open)).state;
+    const paired = typed.update(completeJapanesePair(before, typed, open)).state;
+    assert.equal(paired.doc.toString(), open + close);
+    assert.equal(paired.selection.main.head, 1);
+    assert.ok(paired.doc.eq(direct.doc) && paired.selection.eq(direct.selection));
+    assert.equal(wrap('本文', open, false), open + '本文' + close);
+    let deleted;
+    assert.ok(deleteBracketPair({ state: paired, dispatch: tr => { deleted = tr.state; } }));
+    assert.equal(deleted.doc.length, 0);
+    const closed = paired.update(paired.replaceSelection(close)).state;
+    const skipped = closed.update(completeJapanesePair(paired, closed, close)).state;
+    assert.equal(skipped.doc.toString(), open + close);
+    assert.equal(skipped.selection.main.head, 2);
+  }
+});
+
+test('IME pairing restores the selected text and leaves ordinary or already paired commits alone', () => {
+  const before = state('a本文b').update({ selection: { anchor: 1, head: 3 } }).state;
+  const typed = before.update(before.replaceSelection('【')).state;
+  const paired = typed.update(completeJapanesePair(before, typed, '【')).state;
+  assert.equal(paired.doc.toString(), 'a【本文】b');
+  assert.equal(paired.sliceDoc(2, 4), '本文');
+  assert.equal(paired.selection.main.from, 2);
+  assert.equal(paired.selection.main.to, 4);
+  for (const input of ['', 'かっこ', '【】', '（例）', '한', '」', '(']) {
+    const committed = before.update(before.replaceSelection(input)).state;
+    assert.equal(completeJapanesePair(before, committed, input), undefined);
+  }
+  assert.equal(completeJapanesePair(before, paired, '【'), undefined);
+  assert.equal(completeJapanesePair(before, typed.update({ selection: { anchor: 0 } }).state, '【'), undefined);
 });
 
 test('wrap uses smart quotes only when enabled', () => {

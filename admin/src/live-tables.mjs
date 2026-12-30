@@ -1,6 +1,6 @@
 import { editedBlock } from './live-edit.mjs';
 import { cleanPastedUrl } from './editor-inserts.mjs';
-import { wrap } from './writing-tools.mjs';
+import { wrap, japanesePairs, japaneseClosers, pairBefore } from './writing-tools.mjs';
 import { updateCompletion, completionKey } from './wiki-completion.mjs';
 import { formatCell, formatShortcut, pastedCellLink, insertFootnote } from './inline-format.mjs';
 import { tableSpans } from '../../src/lib/table-spans.mjs';
@@ -254,12 +254,12 @@ class TableWidget extends WidgetType {
       input.rows = 1;
       input.value = cellInput(rows[r][c] ?? '');
       input.spellcheck = false;
-      input.sourcePosition = () => {
+      input.sourcePosition = (offset = input.selectionStart) => {
         const doc = view.state.doc;
         const line = doc.line(doc.lineAt(start()).number + r + (r ? 1 : 0));
         const cell = cellPositions(line.text)[c];
         if (!cell) return line.to;
-        const before = encodeCell(input.value.slice(0, input.selectionStart)).trimStart();
+        const before = encodeCell(input.value.slice(0, offset)).trimStart();
         return line.from + cell.from + Math.min(before.length, cell.text.length);
       };
       const cellWidth = cell.offsetWidth;
@@ -284,11 +284,52 @@ class TableWidget extends WidgetType {
         renderCell(cell, rows[r][c] ?? '');
         view.requestMeasure();
       };
+      let composition;
+      function completePair(key, from, to, selected) {
+        const close = japanesePairs[key];
+        const next = input.value[to];
+        if (!close) {
+          if (selected || next !== key || !japaneseClosers.includes(key)) return false;
+          // Skip an existing matching closer without adding a second one.
+          if (from !== to) {
+            input.setRangeText('', from, to, 'start');
+            syncCell('after');
+          }
+          input.setSelectionRange(from + 1, from + 1);
+          return true;
+        }
+        if (!selected && next && !/\s/.test(next) && !pairBefore.includes(next)) return false;
+        input.setRangeText(key + selected + close, from, to, 'end');
+        input.setSelectionRange(from + 1, from + 1 + selected.length);
+        syncCell('after');
+        return true;
+      }
+      input.addEventListener('compositionstart', () => {
+        const from = input.selectionStart, to = input.selectionEnd;
+        composition = { from, selected: input.value.slice(from, to), length: input.value.length - (to - from) };
+      });
+      input.addEventListener('compositionend', ({ data }) => {
+        const before = composition;
+        composition = null;
+        if (!before || data?.length !== 1 || !(japanesePairs[data] || japaneseClosers.includes(data))) return;
+        setTimeout(() => {
+          const { from, selected, length } = before;
+          if (!composition && input === document.activeElement && input.value.length === length + 1 &&
+              input.value[from] === data && input.selectionStart === from + 1 && input.selectionEnd === from + 1) {
+            completePair(data, from, from + 1, selected);
+          }
+        }, 0);
+      });
       // Some on-screen keyboards emit only a beforeinput event for Enter.
       input.onbeforeinput = event => {
         if (event.inputType === 'insertText' && event.cancelable && !event.isComposing &&
-            input.selectionStart !== input.selectionEnd && event.data?.length === 1) {
+            !composition && event.data?.length === 1) {
           const a = input.selectionStart, b = input.selectionEnd;
+          if (a === b) {
+            if ((japanesePairs[event.data] || japaneseClosers.includes(event.data)) &&
+                completePair(event.data, a, b, '')) event.preventDefault();
+            return;
+          }
           const text = wrap(input.value.slice(a, b), event.data, document.getElementById('smart-typography').checked);
           if (text) {
             event.preventDefault();
@@ -331,6 +372,16 @@ class TableWidget extends WidgetType {
       input.onkeydown = event => {
         softBreak = event.shiftKey;
         if (event.isComposing || event.keyCode === 229) return;
+        const caret = input.selectionStart;
+        if (event.key === 'Backspace' && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            caret === input.selectionEnd && caret < input.value.length &&
+            japanesePairs[input.value[caret - 1]] === input.value[caret]) {
+          event.preventDefault();
+          event.stopPropagation();
+          input.setRangeText('', caret - 1, caret + 1, 'end');
+          syncCell('full');
+          return;
+        }
         if (completionKey(event)) {
           event.stopPropagation();
           return;

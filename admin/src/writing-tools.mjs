@@ -1,4 +1,4 @@
-import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { closeBrackets, closeBracketsKeymap, insertBracket } from '@codemirror/autocomplete';
 import { EditorView, hoverTooltip, keymap } from '@codemirror/view';
 import { EditorState, Prec } from '@codemirror/state';
 import { foldAll, unfoldAll, foldedRanges, unfoldEffect, foldService, foldGutter, foldKeymap, syntaxTree, ensureSyntaxTree } from '@codemirror/language';
@@ -6,7 +6,14 @@ import { isolateHistory } from '@codemirror/commands';
 import { search, searchKeymap, openSearchPanel, closeSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { jump } from './outline.mjs';
 
-const pairs = { '(': ')', '[': ']', '{': '}', '「': '」', '『': '』', '“': '”', '‘': '’',
+export const japanesePairs = {
+  '「': '」', '『': '』', '【': '】', '（': '）', '［': '］', '｛': '｝',
+  '〈': '〉', '《': '》', '〔': '〕', '〖': '〗',
+};
+export const japaneseClosers = Object.values(japanesePairs).join('');
+export const pairBefore = ')]}:;>' + japaneseClosers + '、。！？：；，．';
+const bracketConfig = { brackets: ['(', '[', '{', ...Object.keys(japanesePairs)], before: pairBefore };
+const pairs = { '(': ')', '[': ']', '{': '}', ...japanesePairs, '“': '”', '‘': '’',
   '"': '"', "'": "'", '*': '*', '_': '_', '`': '`', '~': '~' };
 
 export function wrap(text, key, smart) {
@@ -34,6 +41,50 @@ const wrapSelection = enabled => EditorView.inputHandler.of((view, from, to, key
     annotations: isolateHistory.of('full'), userEvent: 'input.wrap', scrollIntoView: true });
   return true;
 });
+
+// Use the pre-composition selection: the IME has already replaced it by
+// the time it commits. Reuse CodeMirror's pairing decision and closer tracking.
+export function completeJapanesePair(before, state, key) {
+  if (key?.length !== 1 || !(japanesePairs[key] || japaneseClosers.includes(key)) ||
+      !before || before.readOnly || state.readOnly || before.selection.ranges.length !== 1 ||
+      state.selection.ranges.length !== 1 || !state.selection.main.empty) return;
+  const { from, to } = before.selection.main;
+  if (state.doc.length !== before.doc.length - (to - from) + 1 ||
+      state.selection.main.head !== from + 1 || state.sliceDoc(from, from + 1) !== key) return;
+  const pair = insertBracket(before, key);
+  if (!pair) return;
+  const open = Object.hasOwn(japanesePairs, key);
+  // The opening character is already in the document. For an explicitly
+  // typed closer, consume the tracked one directly after the caret.
+  const pos = from + 1;
+  if (!open && state.sliceDoc(pos, pos + 1) !== key) return;
+  return {
+    changes: open ? { from: pos, insert: before.sliceDoc(from, to) + japanesePairs[key] }
+      : { from: pos, to: pos + 1 },
+    selection: pair.newSelection, effects: pair.effects,
+    userEvent: 'input.type.compose',
+  };
+}
+
+function japaneseComposition() {
+  let start;
+  return EditorView.domEventObservers({
+    compositionstart(_, view) {
+      start = view.state;
+    },
+    compositionend({ data }, view) {
+      const before = start;
+      start = null;
+      if (!before || data?.length !== 1 || !(japanesePairs[data] || japaneseClosers.includes(data))) return;
+      // Wait for CodeMirror to flush the final DOM mutation (browser-dependent).
+      setTimeout(() => {
+        if (start || view.destroyed || view.compositionStarted || !view.hasFocus) return;
+        const spec = completeJapanesePair(before, view.state, data);
+        if (spec) view.dispatch(spec);
+      }, 0);
+    },
+  });
+}
 
 export function insertFold(view, command) {
   const { state } = view;
@@ -142,7 +193,8 @@ function footnoteClicks() {
 export function writingTools(enabled) {
   return [
     wrapSelection(enabled),
-    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '「', '『'] } }]),
+    japaneseComposition(),
+    EditorState.languageData.of(() => [{ closeBrackets: bracketConfig }]),
     closeBrackets(), Prec.high(keymap.of(closeBracketsKeymap)),
     noteTips, Prec.high(footnoteClicks()),
     foldService.of(sectionFold), foldGutter({ openText: '▾', closedText: '▸' }),

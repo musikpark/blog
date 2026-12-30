@@ -483,6 +483,16 @@ function setImage(meta, value) {
   }
 }
 
+// datetime-local omits zero seconds. Front matter always uses wall time at UTC+9.
+function postDate(value, label) {
+  const full = value.length === 16 ? value + ':00' : value;
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(full) || full.startsWith('0000') ||
+      new Date(full + 'Z').toJSON() !== full + '.000Z') {
+    throw new DraftError(label + '을 확인하세요.', 422);
+  }
+  return full;
+}
+
 export async function saveDraft(input) {
   const checkedVersion = galleryVersion;
   const { id, revision, original, slug, title, description, body, categories, mcategories } = input;
@@ -534,6 +544,11 @@ export async function saveDraft(input) {
     ...source?.meta, title, description, categories, mcategories,
     _draft: { slug, original, originalHash: source?.originalHash ?? '', savedAt },
   };
+  if (original) {
+    if (input.pubDate !== undefined) meta.pubDate = postDate(input.pubDate, '작성일');
+    if (input.updDate === '') delete meta.updDate;
+    else if (input.updDate !== undefined) meta.updDate = postDate(input.updDate, '수정일');
+  }
   setImage(meta, input.image);
   if (input.personal === null) delete meta.personal;
   else if (input.personal) {

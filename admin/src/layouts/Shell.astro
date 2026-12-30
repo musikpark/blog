@@ -42,7 +42,16 @@ const active = sections.find(({ href }) => href !== '/' && path.startsWith(href)
           <select id="theme" aria-label="표시 테마">
             {themes.map(theme => <option value={theme.id}>{theme.label}</option>)}
           </select>
-          {!login && <a class="back" href="https://musik.gallery/" target="_blank" rel="noopener noreferrer">블로그 보기 ↗</a>}
+          {!login && (
+            <>
+              <a class="back" href="https://musik.gallery/" target="_blank" rel="noopener noreferrer" aria-label="블로그 보기">
+                <span>블로그<span class="link-detail"> 보기</span> ↗</span>
+              </a>
+              <a class="back" href="https://my.musik.gallery/" target="_blank" rel="noopener noreferrer" aria-label="개인용 블로그 보기">
+                <span>개인용<span class="link-detail"> 블로그 보기</span> ↗</span>
+              </a>
+            </>
+          )}
         </div>
       </div>
       {!login && (

@@ -42,7 +42,6 @@ const groups = [
 const meta = doc?.meta ?? { private: true };
 const published = !!doc?.original && (await liveSlugs())?.has(doc.original);
 const publicPost = published && !draft && (await liveSlugs('public'))?.has(doc.original);
-const postDate = (value?: string) => value && new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+09:00').toJSON();
 const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 쓰기';
 ---
 <Shell title={heading}>
@@ -99,6 +98,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
               <button type="button" id="insert-code-block" aria-haspopup="dialog" title={name} aria-label={name}><span>{text}</span></button> :
               <button type="button" data-format={id} aria-keyshortcuts={shortcut && 'Control+' + shortcut} title={shortcut ? name + ' (Ctrl+' + shortcut + ')' : id === 'list' ? '목록 · Shift+Enter 줄바꿈 · Tab / Shift+Tab 단계 변경 · Ctrl+↑ / ↓ 항목 이동' : name} aria-label={name}><span>{text}</span></button>
           ))}
+          <button type="button" id="insert-ruby" aria-haspopup="dialog" title="루비(후리가나) 삽입 · 수정">루비</button>
           <button type="button" id="insert-callout" aria-haspopup="dialog" title="콜아웃 삽입 · 선택한 내용을 콜아웃으로 감싸기">콜아웃</button>
           <button type="button" id="insert-fold" title="독자용 접는 글 삽입 · 처음부터 펼치려면 open 추가">접는 글</button>
           <button type="button" id="insert-table" title="2열 표 삽입">표</button>
@@ -175,6 +175,16 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           </div>
         ))}
         <PostThumbnail image={meta.image} />
+        {doc?.original && <div class="post-dates">
+          <label for="post-published">작성일</label>
+          <input id="post-published" type="datetime-local" step="1" max="9999-12-31T23:59:59" required value={meta.pubDate} />
+          <div class="bar">
+            <label for="post-updated">수정일</label>
+            <button id="clear-updated" type="button" aria-label="수정일 지우기" disabled={!meta.updDate}>지우기</button>
+          </div>
+          <input id="post-updated" type="datetime-local" step="1" max="9999-12-31T23:59:59" value={meta.updDate} aria-describedby="date-hint" />
+          <p class="note" id="date-hint">입력한 수정일을 그대로 쓰려면 <strong>수정일 유지</strong>로 발행하세요.</p>
+        </div>}
         <label>관리자 메모
           <textarea id="memo" rows="3" maxlength="10000" placeholder="다음에 수정할 내용 등">{meta.memo ?? ''}</textarea>
           <span class="note">관리자 목록에서만 표시됩니다. 메모만 바꾸면 재빌드 없이 저장됩니다.</span>
@@ -188,7 +198,6 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <div></div>
         </details>
         {releasesRoot && <button type="button" id="check-post" aria-haspopup="dialog">발행 전 검사</button>}
-        <p class="note">자동 저장은 원문을 유지합니다. Ctrl+S로 본문을 정리하고 저장할 수 있습니다.</p>
         {draft && doc?.original && <div class="post-actions">
           <a href={'/write/?post=' + encodeURIComponent(doc.original) + '&original'}>원본 열기</a>
         </div>}
@@ -214,6 +223,23 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
   {releasesRoot && doc?.original && <SlugDialog />}
   <MediaDialog />
   <CodeDialog />
+  <dialog id="ruby-dialog" aria-labelledby="ruby-heading">
+    <form method="dialog" autocomplete="off">
+      <h2 id="ruby-heading">루비 삽입</h2>
+      <div class="ruby-preview" aria-label="루비 미리보기">
+        <ruby><span data-base>漢字</span><rt>かんじ</rt></ruby>
+      </div>
+      <div class="pair">
+        <label>본문 글자<input name="base" placeholder="漢字" required /></label>
+        <label>읽는 법<input name="reading" placeholder="かんじ" required /></label>
+      </div>
+      <div class="tools">
+        <button type="button" class="danger" data-remove hidden>루비 해제</button>
+        <button type="button" data-cancel>취소</button>
+        <button class="primary" type="submit">삽입</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="callout-dialog" aria-labelledby="callout-heading">
     <form method="dialog">
       <h2 id="callout-heading">콜아웃 삽입</h2>
@@ -245,6 +271,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
     <strong id="publish-name"></strong>
     <p id="publish-visibility" class="note"></p>
     <p class="note" id="publish-address"></p>
+    <p class="note" id="publish-dates" hidden></p>
     <div id="publish-report" role="status" hidden></div>
     <p id="publish-state" role="status">블로그를 다시 빌드합니다. 빌드에 실패하면 초안과 기존 블로그가 유지됩니다.</p>
     <div class="tools">
@@ -252,8 +279,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       <button type="button" class="primary" id="publish-confirm">발행하기</button>
     </div>
   </dialog>}
-  <dialog id="preview" aria-labelledby="preview-heading" aria-keyshortcuts="Control+Alt+V"
-    data-published={postDate(meta.pubDate)} data-updated={postDate(meta.updDate)}>
+  <dialog id="preview" aria-labelledby="preview-heading" aria-keyshortcuts="Control+Alt+V">
     <div class="bar">
       <h2 id="preview-heading">발행 화면 미리보기</h2>
       <div class="tools">

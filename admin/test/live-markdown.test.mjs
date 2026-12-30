@@ -82,3 +82,19 @@ test('the live editor keeps private text and reveals the markers at the cursor',
   assert.equal(read(), '첫 문장개인용 끝');
   assert.equal(read(EditorSelection.single(14)), raw);
 });
+
+test('adjacent footnotes keep separate superscripts and reveal just the edited marker', () => {
+  const raw = '본문[^1][^2][^ref].';
+  const { read, render } = preview(raw);
+  assert.equal(read(), '본문[1][2][ref].');
+  assert.equal(read(EditorSelection.single(4)), '본문[^1][2][ref].');
+  assert.equal(read(EditorSelection.single(8)), '본문[1][^2][ref].');
+  const notes = [];
+  for (const it = render().iter(); it.value; it.next()) {
+    if (it.value.spec.class === 'md-note') notes.push(raw.slice(it.from, it.to));
+  }
+  assert.deepEqual(notes, ['[^1]', '[^2]', '[^ref]']);
+  assert.equal(preview('가[^1]와[^2][링크](/about/)').read(), '가[1]와[2]링크');
+  assert.equal(preview('[^1]: 첫 각주\n\n[^ref]: 비고').read(), '[^1]: 첫 각주\n\n[^ref]: 비고');
+  assert.equal(preview('\x60[^1][^2]\x60 [^tip](/about/)').read(), '[^1][^2] ^tip');
+});

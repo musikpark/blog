@@ -16,6 +16,7 @@ import { markdownKeymap } from '@codemirror/lang-markdown';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 import { formatBody, formatShortcut, pasteBodyLink } from './inline-format.mjs';
 import { listKeymap, listNumbering } from './list-keys.mjs';
+import { setupRuby } from './ruby-editor.mjs';
 import { setupCodeBlocks } from './code-blocks.mjs';
 import { calloutEdit } from './callouts.mjs';
 import { liveBlocks } from './live-blocks.mjs';
@@ -215,6 +216,7 @@ calloutForm.onsubmit = event => {
   callout.close();
   editor.dispatch({ ...edit, annotations: isolateHistory.of('full'), scrollIntoView: true });
 };
+setupRuby(editor);
 updateCodeBlock = setupCodeBlocks(editor);
 const refreshAttachments = setupMedia(editor);
 document.addEventListener('pointerdown', event => {
@@ -228,6 +230,30 @@ const { read: getThumbnail, show: showThumbnail } = setupThumbnail(editor, chang
 });
 count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
 memo.oninput = changed;
+const publishedAt = document.querySelector<HTMLInputElement>('#post-published');
+const updatedAt = document.querySelector<HTMLInputElement>('#post-updated');
+const clearUpdated = document.querySelector<HTMLButtonElement>('#clear-updated');
+if (publishedAt && updatedAt && clearUpdated) {
+  publishedAt.oninput = changed;
+  updatedAt.oninput = () => {
+    clearUpdated.disabled = !updatedAt.value && !updatedAt.validity.badInput;
+    changed();
+  };
+  clearUpdated.onclick = () => {
+    updatedAt.value = '';
+    clearUpdated.disabled = true;
+    changed();
+  };
+}
+
+function validDates() {
+  return (!publishedAt || publishedAt.reportValidity()) && (!updatedAt || updatedAt.reportValidity());
+}
+
+function previewDate(input: HTMLInputElement | null) {
+  return input?.value ? new Date(input.value + '+09:00').toISOString() : undefined;
+}
+
 for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.oninput = changed;
 
 type Version = { title: string; description: string; image: string; body: string };
@@ -479,11 +505,14 @@ async function saveVersion(version: number, manual: boolean) {
     }
     const doc = editor.state.doc;
     const snapshot = versions();
+    if (publishedAt && !publishedAt.validity.valid) throw new Error('작성일을 확인하세요.');
+    if (updatedAt && !updatedAt.validity.valid) throw new Error('수정일을 확인하거나 지워 주세요.');
     const response = await fetch('/api/drafts/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form.dataset, format: manual ? (check ? 'check' : 'save') : undefined,
         ...snapshot, private: visibility.value === 'private',
+        pubDate: publishedAt?.value, updDate: updatedAt?.value,
         slug: value('slug').trim(), memo: existing ? undefined : text,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
@@ -562,6 +591,7 @@ if (publishButton) {
   let action: Action;
   const check = setupPreflight(editor, dialog, confirm, switchEdition);
   function ask(next: Action, only = false) {
+    if (!validDates()) return;
     action = next;
     const scope = document.getElementById('publish-visibility')!;
     const isHidden = updateVisibility();
@@ -580,6 +610,12 @@ if (publishButton) {
     state.textContent = description;
     cancel.textContent = only ? '닫기' : '취소';
     confirm.textContent = isHidden ? '비공개 발행' : '공개 발행';
+    const dates = document.getElementById('publish-dates')!;
+    dates.hidden = !publishedAt || only;
+    if (publishedAt && updatedAt) {
+      const updated = action === 'keepDate' ? updatedAt.value.replace('T', ' ') || '없음' : '발행 시각으로 갱신';
+      dates.textContent = '작성일 ' + publishedAt.value.replace('T', ' ') + ' · 수정일 ' + updated;
+    }
     if (only) title.textContent = '발행 전 검사';
     state.hidden = confirm.hidden = only;
     document.getElementById('publish-address')!.hidden = only;
@@ -652,6 +688,7 @@ function togglePreview() {
   showPreview();
 }
 function showPreview() {
+  if (!validDates()) return;
   const heading = previewHeading(editor.state);
   const categories = [];
   for (const [group, ids] of selected) {
@@ -664,7 +701,7 @@ function showPreview() {
   snapshot.value = JSON.stringify({
     includePrivate: includePrivate.checked,
     title: value('title'), description: value('description'), categories, body: editor.state.doc.toString(),
-    pubDate: preview.dataset.published || new Date().toISOString(), updDate: preview.dataset.updated || undefined,
+    pubDate: previewDate(publishedAt) ?? new Date().toISOString(), updDate: previewDate(updatedAt),
     theme: document.documentElement.dataset.theme || 'light',
   });
   notice.textContent = '미리보기를 불러오는 중…';

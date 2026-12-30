@@ -13,6 +13,7 @@ const commands = [
   ['유튜브', 'youtube', 'yt video 동영상 영상', 'insert-video'],
   ['내부 링크', 'wiki', '위키 내부링크 wikilink', 'wiki'],
   ['링크', 'link', '외부링크 url', 'link'],
+  ['루비', 'ruby', '후리가나 루비문자 읽는법 발음 furigana', 'insert-ruby'],
   ['각주', 'footnote', '주석 비고 fn', 'footnote'],
   ['참고 문헌', 'cite', '인용출처 출처 서지 citation', 'insert-citation'],
   ['인용문', 'quote', '인용 blockquote', '> '],

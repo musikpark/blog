@@ -1,3 +1,4 @@
+import { rubyElement } from './ruby.mjs';
 import { postMarkdownLanguage } from './post-markdown.mjs';
 
 function element(tag, className) {
@@ -37,6 +38,16 @@ export function formatted(text, className) {
       pos = part.to;
       if (/^(EmphasisMark|CodeMark|StrikethroughMark|LinkMark|LinkTitle)$/.test(part.name)) continue;
       if (part.name === 'URL' && node.name === 'Link') continue;
+      if (part.name === 'Ruby') {
+        parent.append(rubyElement(text.slice(part.from, part.to)));
+        continue;
+      }
+      if (part.name === 'FootnoteRef' && className === 'live-cell') {
+        const note = element('span', 'md-note');
+        note.textContent = '[' + text.slice(part.from + 2, part.to);
+        parent.append(note);
+        continue;
+      }
       if (part.name === 'Escape') {
         parent.append(text.slice(part.from + 1, part.to));
         continue;
