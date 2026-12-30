@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
-import { getEntries, type CollectionEntry } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import { getSiteContent } from '../lib/site-content';
 import { fixedThumbnail, getGalleryHref, getGalleryPostHref, getPostListPageHref, type GalleryEntry, type PostListView } from '../lib/gallery';
 
 import missingPostImage from '../assets/imgs/missing-image-mustbechange.avif';
@@ -23,14 +24,7 @@ const {
   view = 'images',
 } = Astro.props;
 
-const minorTitles = new Map<string, string>();
-if (view === 'images') {
-  const references = new Map(posts.flatMap((post) => post.data.mcategories)
-    .map((category) => [category.id, category]));
-  for (const entry of await getEntries([...references.values()])) {
-    minorTitles.set(entry.id, entry.data.title);
-  }
-}
+const minorsById = view === 'images' ? (await getSiteContent()).minorsById : undefined;
 
 const postDateFormatter = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric',
@@ -79,7 +73,7 @@ const pageGroups = [5, 7, 10].map((groupSize) => {
               </div>
               <div class="post-list-details">
                 {view === 'images' && <div class="post-list-tags">
-                  {post.data.mcategories.map((mcategory) => <span data-post-tag>{minorTitles.get(mcategory.id) ?? mcategory.id}</span>)}
+                  {post.data.mcategories.map((mcategory) => <span data-post-tag>{minorsById?.get(mcategory.id)?.data.title}</span>)}
                 </div>}
                 <time datetime={post.data.pubDate.toISOString()}>{postDateFormatter.format(post.data.pubDate)}</time>
               </div>

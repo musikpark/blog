@@ -13,9 +13,57 @@ before building. The default development port is `4321`.
 | `npm run astro -- dev status` | Check the background development server status |
 | `npm run astro -- dev logs` | View development server logs |
 | `npm run astro -- dev stop` | Stop the development server |
-| `npm run build` | Build the static site into `dist/` |
-| `npm run preview` | Preview the production build locally |
+| `npm run build` or `npm run build:public` | Build the public edition in `dist/public/` |
+| `npm run build:private` | Build the personal edition in `dist/private/` |
+| `npm run build:both` | Build both editions sequentially |
+| `npm run preview` | Preview the public build locally |
+| `npm run preview:private` | Preview the personal build locally |
 | `npm --prefix admin test` | Run the editor tests after installing its dependencies |
+
+### Static editions
+
+The default target uses `musik.gallery`. The personal target uses `my.musik.gallery`,
+adds a personal tab title and includes post editing links. Run one build at a time
+because Astro shares intermediate files under `.astro/`. Each edition has its own
+output and content cache. Keep preview servers on loopback.
+
+Set `private: true` in a post's frontmatter or in a regular or minor gallery's
+YAML to hide it from the public edition. Use a boolean. Omitting it or setting
+it to `false` allows public display only when **every** gallery the post belongs
+to is public. One private membership hides the whole post, including its URL,
+listings and statistics. Only the personal edition includes private entries. Drafts and unpublished posts stay out of both.
+
+To write two versions at one URL, choose **개인용 추가** in the post settings.
+This copies the current title, description, body and thumbnail once. Edit either
+version using the buttons above the title. The slug, galleries, visibility,
+dates and memo are shared. Both versions are saved and published together.
+
+The default MDX text and metadata are the public version. The optional
+`personal` frontmatter mapping holds a separate `title`, `description`, `body`
+and optional `image` for the personal build.
+Without it, both builds use the same text. Deleting the alternate version
+keeps the default version. Visibility rules still apply to the whole post.
+Never serve raw source files or include them in a public repository.
+
+Rebuild after changing visibility. Public articles replace links to hidden or
+missing posts and galleries with `비공개`, including the link label. Links to
+the personal and admin hosts are also hidden. Related sites and quote sources
+are filtered before display. Check plain text, code samples and custom scripts
+manually. The filter does not infer whether arbitrary text is sensitive.
+
+The public build keeps referenced image files, including responsive variants,
+lightbox originals, gallery previews and shared images. It removes unreferenced
+images from the generated output only. Using an image in a public article makes
+it public, even with `download={false}`. Store article images under `src/assets/`
+and keep secrets out of `public/`. Avoid constructing image paths in browser
+scripts. Only static image references can be checked at build time.
+
+Keep Access enabled on both sites during migration. Review the public output
+and purge previous edge caches before opening the public hostname. Never serve
+the parent `dist/`, the working directory or a build in progress. The editor
+builds both editions sequentially from one snapshot. It validates edition
+markers, post and gallery routes, then switches the pair together. A local
+build does not deploy either edition or purge caches.
 
 ## Local editor
 
@@ -115,7 +163,7 @@ and check the SSH host in the status bar before editing.
    If the clean branch is behind, run `git pull --ff-only`.
 2. Run `npm run dev` or choose **Start Astro in the background** in Run and Debug.
    Forward port 4321 in the VS Code Ports view and open the local address it shows.
-   Keep the development server on loopback. It includes unpublished posts.
+   Keep the development server on loopback. Project files and shared images can be accessible there.
 3. Stop the preview with **Stop Astro** or `npm run astro -- dev stop`.
    Run `npm --prefix admin test` for editor changes and `npm run build` for a
    local static build. Neither command deploys the site.
@@ -154,12 +202,12 @@ The editor publishes to `../live/releases` on the same server. Nginx reads
 the active release through `releases/html`. It uses the official image and
 mounts both the releases and configuration directories read-only.
 
-When restoring a backup, keep the entire `live/` directory, including `.env`
-and the relative `releases/html` symlink. From that directory, run
+When restoring a backup, keep the entire `live/` directory, including the
+relative `releases/html` symlink. From that directory, run
 `docker compose config -q && docker compose up -d web`.
 
-For a new installation, set `WEB_BIND_PORT` in `../live/.env` to the host port
-used by your proxy. Create `../live/releases/blue/` with a placeholder `index.html`
+For a new installation, create `../live/releases/blue/public/` and
+`../live/releases/blue/private/`, each with a nonempty placeholder `index.html`,
 and link `../live/releases/html` to `blue`. The editor starts with no published
 posts. Publish individual articles from the editor.
 
@@ -169,7 +217,7 @@ To install or update the web server configuration from the server checkout, run
 mkdir -p ../data/build/node_modules/.astro ../live/nginx
 install -m 644 deploy/nginx/default.conf ../live/nginx/default.conf
 install -m 644 deploy/compose.yaml ../live/compose.yaml
-(cd ../live && test -s releases/html/index.html && docker compose config -q && docker compose up -d web)
+(cd ../live && test -s releases/html/public/index.html && test -s releases/html/private/index.html && docker compose config -q && docker compose up -d web)
 ```
 
 Use **발행** or **수정 발행** after checking the title, slug and gallery.
@@ -186,7 +234,7 @@ Private drafts and unpublished articles stay out. The editor checks the output
 before switching the live site. No post or date is rewritten. This action
 does not fetch from Git, install dependencies or rebuild the editor itself.
 
-The two release folders alternate behind the `html` symlink. A failed build
+Each slot has a public/ and a private/ directory. The two slots alternate behind the `html` symlink. A failed build
 keeps the old site and draft. A successful publish saves the source, switches
 nginx to the new site and removes the submitted draft. It does not commit to Git.
 Dates use Japan time. Edits preserve the original publication date and URL.
@@ -200,8 +248,15 @@ Open a published original and choose **발행 취소** in the settings panel to
 remove its page and list entries. Open it under **미발행** and choose **발행**
 to restore it. Both actions keep the original file, URL, dates and drafts intact.
 Use a fresh copy of the original if you have already started editing.
-The live release determines which posts the editor includes. An ordinary
-`npm run build` includes all matching source posts, even unpublished ones.
+The personal release determines which posts an admin rebuild includes. Choose
+**미발행 저장** to turn a draft into an unpublished original without rebuilding.
+Unpublished originals (including restored and withdrawn posts) live under
+`src/content/post/_unpublished/`. The collection excludes this folder in
+both development and direct builds. Publishing moves the file back to the
+parent folder. Keep manually added unpublished posts in this folder too.
+The first save as an original sets `pubDate`. Later publication preserves it.
+Images use the shared asset library. A direct build also omits unreferenced
+hashed originals, but shared images are not private.
 The collection ignores filenames starting with `_`. The editor also ignores
 these files. Keep work in progress in private drafts.
 
@@ -243,6 +298,20 @@ audience and owner email. Once healthy, route the hostname through the existing
 Cloudflare Tunnel to `http://musik-editor:4382` on `cloudflare-tunnel_default`.
 Preserve the original Host and HTTPS forwarded protocol. Bypass caching on this
 hostname. Verify signed-out visitors cannot reach the editor or its APIs.
+The web service also joins `cloudflare-tunnel_default`. Route `musik.gallery` to
+`http://musik-web:80` for `html/public/`. Both ports are Docker-only. Route `my.musik.gallery` through the
+tunnel to `http://musik-web:8081`, preserving Host. Require the same owner-only
+Access application and audience as the web editor. Never publish port 8081 on
+the host. Nginx serves `html/private/` only after the editor verifies the
+Access assertion for each request. If the editor is offline, the personal site
+is unavailable. The public site remains independent. Leave eager cookie
+redirects off when sharing an Access application with a redirect-only hostname.
+
+Public images and quote lists require browser revalidation and are excluded
+from shared caching. Keep Cloudflare cache rules aligned with the origin.
+Purge old cached assets on the public hostname when migrating from immutable
+image caching. Existing browser copies cannot be revoked remotely.
+
 To revert, remove the tunnel route and run `docker compose up -d --wait editor`.
 
 ## Project structure

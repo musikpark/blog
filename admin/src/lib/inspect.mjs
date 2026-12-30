@@ -7,6 +7,7 @@ import { parseBody } from './post-lint.mjs';
 import { catalog } from './galleries.mjs';
 import { documents, imageFiles, dirs } from './inventory.mjs';
 import { liveSlugs } from './publish.mjs';
+import { publicLinkPolicy } from '../../../src/lib/public-links.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 
 function mediaReferences(body, meta) {
@@ -87,21 +88,21 @@ export function localPath(href, slug) {
   try {
     const base = 'https://musik.gallery/posts/' + encodeURIComponent(slug || '_') + '/';
     const url = new URL(href, base);
-    if (!['http:', 'https:'].includes(url.protocol) || !['musik.gallery', 'www.musik.gallery'].includes(url.hostname)) return;
+    if (!['http:', 'https:'].includes(url.protocol) || !['musik.gallery', 'www.musik.gallery', 'my.musik.gallery'].includes(url.hostname)) return;
     const path = decodeURIComponent(url.pathname);
     if (path === '/' || /[\\\0]|(?:^|\/)\.{1,2}(?:\/|$)/.test(path)) return;
     return path;
   } catch { /* Ignore malformed or dynamic paths. */ }
 }
 
-export async function exists(path, posts, galleries) {
+export async function exists(path, posts, galleries, edition = 'private') {
   const match = /^\/(posts|g|m)\/([^/]+)\/?$/.exec(path);
   if (match) {
     const [, kind, id] = match;
     return kind === 'posts' ? posts.has(id) : galleries.has((kind === 'g' ? 'gallery/' : 'minor-gallery/') + id);
   }
   if (!releasesRoot) return true;
-  const file = join(releasesRoot, 'html', path);
+  const file = join(releasesRoot, 'html', edition, path);
   try {
     const info = await lstat(file);
     return info.isDirectory() ? (await lstat(join(file, 'index.html'))).isFile() : info.isFile();
@@ -136,7 +137,10 @@ export async function inspect() {
     }
     if ((g.image || g.kind === 'gallery') && !files.has(g.image)) report(label, '/galleries/', '썸네일 확인 · ' + (g.thumbnail || '미지정'));
   }
-  const live = await liveSlugs();
+  const [live, visible] = await Promise.all([liveSlugs(), liveSlugs('public')]);
+  const publicIds = kind => new Set(galleries.filter(g => g.kind === kind && !g.private).map(g => g.id));
+  const main = publicIds('gallery'), minor = publicIds('minor-gallery');
+  const publicPosts = new Set();
   const posts = new Set();
   const links = [];
   let count = 0;
@@ -151,30 +155,46 @@ export async function inspect() {
       if (!Array.isArray(list)) { report(label, url, kind + ' 목록 형식 확인'); continue; }
       for (const id of list) if (!ids.has(kind + '/' + id)) report(label, url, '없는 갤러리 · ' + kind + '/' + id);
     }
-    for (const key of mediaReferences(body, meta)) {
-      if (!files.has(key)) report(label, url, '없는 이미지 · ' + key);
+    const hidden = meta.private || (Array.isArray(meta.categories) && meta.categories.some(id => !main.has(id))) ||
+      (Array.isArray(meta.mcategories) && meta.mcategories.some(id => !minor.has(id)));
+    if (!hidden && slug && url.startsWith('/write/?post=') && (!visible || visible.has(slug))) publicPosts.add(slug);
+    for (const variant of meta.personal ? [meta, meta.personal] : [meta]) {
+      const edition = variant !== meta || (hidden && !meta.personal) ? 'private' : 'public';
+      const text = variant === meta ? body : variant.body;
+      const name = variant === meta ? label : label + ' · 개인용';
+      const address = variant !== meta && url.startsWith('/write/') ? url + '&edition=personal' : url;
+      for (const key of mediaReferences(text, variant)) {
+        if (!files.has(key)) report(name, address, '없는 이미지 · ' + key);
+      }
+      const warn = (line, message) => {
+        const target = address.startsWith('/write/') ? address + '&line=' + line : address;
+        report(name, target, '본문 ' + line + '행 · ' + message);
+      };
+      let tree;
+      try {
+        tree = parseBody(text, label);
+      } catch (error) {
+        // A half-written component in a draft must not interrupt the remaining checks.
+        report(name, address, '본문 검사 생략 · ' + error.message);
+        continue;
+      }
+      inspectBody(tree, text, warn, (line, href) => {
+        const path = localPath(href, slug);
+        if (path) links.push({ path, href, slug, line, warn, edition });
+      });
     }
-    const warn = (line, message) => {
-      const target = url.startsWith('/write/') ? url + '&line=' + line : url;
-      report(label, target, '본문 ' + line + '행 · ' + message);
-    };
-    let tree;
-    try {
-      tree = parseBody(body, label);
-    } catch (error) {
-      // A half-written component in a draft must not interrupt the remaining checks.
-      report(label, url, '본문 검사 생략 · ' + error.message);
-      continue;
-    }
-    inspectBody(tree, body, warn, (line, href) => {
-      const path = localPath(href, slug);
-      if (path) links.push({ path, line, warn });
-    });
   }
+  const allowed = publicLinkPolicy({
+    posts: Array.from(publicPosts, id => ({ id })), galleriesById: main, minorsById: minor,
+  });
   const checked = new Map();
-  for (const { path, line, warn } of links) {
-    if (!checked.has(path)) checked.set(path, await exists(path, live ?? posts, ids));
-    if (!checked.get(path)) warn(line, '내부 링크 확인 · ' + path);
+  for (const { path, href, slug, line, warn, edition } of links) {
+    const key = edition + ':' + path;
+    if (!checked.has(key)) checked.set(key, await exists(path, live ?? posts, ids, edition));
+    if (!checked.get(key)) warn(line, '내부 링크 확인 · ' + path);
+    else if (edition === 'public' && !allowed(href, 'https://musik.gallery/posts/' + encodeURIComponent(slug || '_') + '/')) {
+      warn(line, '공개용에서 제외되는 내부 링크 · ' + href);
+    }
   }
   for (const slug of live ?? []) if (!posts.has(slug)) report(slug, '', '발행된 글의 원본 없음');
   return { imageCount: files.size, issues, count };

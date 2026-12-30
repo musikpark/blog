@@ -1,10 +1,11 @@
 ---
 import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
+import { getSiteContent } from '../../lib/site-content';
 import { getImage } from 'astro:assets';
 import { fixedThumbnail, getGalleryHref } from '../../lib/gallery';
-const [groups, galleries, posts] = await Promise.all([
-  getCollection('minorGroup'), getCollection('minorGallery'), getCollection('post'),
+const [groups, { minors: galleries, posts }] = await Promise.all([
+  getCollection('minorGroup'), getSiteContent(),
 ]);
 const counts = new Map<string, number>();
 for (const post of posts) for (const category of post.data.mcategories) {
@@ -34,6 +35,7 @@ groups.sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
     <div class="minor-groups">
       {groups.map((group) => {
         const entries = grouped.get(group.id)!;
+        if (!entries.length) return null;
         return (
           <section class="minor-group" aria-labelledby={`minor-group-${group.id}`}>
             <h2 id={`minor-group-${group.id}`}>{group.data.title}<small>({entries.length})</small></h2>

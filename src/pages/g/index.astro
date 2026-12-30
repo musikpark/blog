@@ -1,16 +1,13 @@
 ---
 import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import type { CollectionEntry } from 'astro:content';
-import { getCollection } from 'astro:content';
+import { getSiteContent } from '../../lib/site-content';
 import { Image } from 'astro:assets';
 import { thumbnailOptions } from '../../lib/gallery';
 
-const [galleryEntries, posts] = await Promise.all([
-  getCollection('gallery'),
-  getCollection('post'),
-]);
+const { galleries: galleryEntries, posts } = await getSiteContent();
 
-const galleries = galleryEntries.sort((a, b) => {
+const galleries = [...galleryEntries].sort((a, b) => {
   const yomiA = a.data.yomi || a.data.title;
   const yomiB = b.data.yomi || b.data.title;
 

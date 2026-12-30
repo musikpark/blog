@@ -24,7 +24,7 @@ export function articleLinks(html, slug) {
         try {
           const url = new URL(attr(node, 'href') || '', 'https://musik.gallery/posts/' + slug + '/');
           const post = /^\/posts\/([^/]+)\/?$/.exec(url.pathname);
-          if (post && ['musik.gallery', 'www.musik.gallery'].includes(url.hostname)) {
+          if (post && ['musik.gallery', 'www.musik.gallery', 'my.musik.gallery'].includes(url.hostname)) {
             const target = decodeURIComponent(post[1]);
             if (target !== slug) links.add(target);
           }
@@ -37,22 +37,22 @@ export function articleLinks(html, slug) {
   return { headings, links };
 }
 
-async function readArticle({ slug, path }) {
+async function readArticle({ slug, path }, edition) {
   if (releasesRoot) {
-    const html = await readFile(join(releasesRoot, 'html', 'posts', slug, 'index.html'), 'utf8');
+    const html = await readFile(join(releasesRoot, 'html', edition, 'posts', slug, 'index.html'), 'utf8');
     return articleLinks(html, slug);
   }
   const { renderPreview } = await import('./preview.mjs');
-  const { body } = splitDocument(await readFile(path, 'utf8'));
-  const { sections } = await renderPreview(body);
+  const { body, meta } = splitDocument(await readFile(path, 'utf8'));
+  const { sections } = await renderPreview(edition === 'private' ? meta.personal?.body ?? body : body);
   return articleLinks('<div class="post-content">' + sections.map(s => s.html).join('') + '</div>', slug);
 }
 
 // Only build the reverse index on first request, sharing work with heading lookups.
-export function linkCatalog(posts, articles = new Map()) {
+export function linkCatalog(posts, articles = new Map(), edition = 'public') {
   const bySlug = new Map(posts.map(p => [p.slug, p]));
   function article(post) {
-    if (!articles.has(post.slug)) articles.set(post.slug, readArticle(post).catch(error => {
+    if (!articles.has(post.slug)) articles.set(post.slug, readArticle(post, edition).catch(error => {
       articles.delete(post.slug);
       throw error;
     }));

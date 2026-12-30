@@ -7,7 +7,7 @@ export const routes = { post: 'posts', gallery: 'g', 'minor-gallery': 'm' };
 // Match a whole path segment or gallery parameter on this site. Leave query
 // ordering, escaping, anchors and the visible label exactly as authored.
 export function renameUrl(url, { kind, from, to }) {
-  const parts = /^((?:https?:)?\/\/(?:www\.)?musik\.gallery(?=\/|[?#]|$))?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(url);
+  const parts = /^((?:https?:)?\/\/(?:(?:www|my)\.)?musik\.gallery(?=\/|[?#]|$))?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(url);
   if (!parts) return url;
   const [, origin = '', path, query = '', hash = ''] = parts;
   if (!origin && /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(path)) return url;

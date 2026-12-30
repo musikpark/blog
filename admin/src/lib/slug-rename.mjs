@@ -1,13 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { linkSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, extname, join, relative } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { isScalar, parse, parseDocument } from 'yaml';
-import { contentRoot } from '../../paths.mjs';
 import { orderedCategories } from '../post-categories.mjs';
 import { documents, kinds } from './inventory.mjs';
 import {
-  DraftError, documentRevision, frontmatter, galleryFiles, postVersion, renamedDocuments, splitDocument,
+  DraftError, documentRevision, frontmatter, galleryFiles, postSlug, postVersion, renamedDocuments, splitDocument,
 } from './library.mjs';
 import { renameLinks, renameUrl, routes } from './slug-links.mjs';
 
@@ -24,6 +23,10 @@ function editYaml(yaml, replacements) {
     const node = doc.getIn(keys, true);
     if (!isScalar(node) || !node.range || doc.errors.length) throw new DraftError('YAML 형식을 확인하세요.', 422);
     const [start, end] = node.range;
+    if (keys[0] === 'personal' && keys[1] === 'body') {
+      // A block value owns the final newline. Keep the following YAML key separate.
+      return { start, end, text: JSON.stringify(value) + (yaml[end - 1] === '\n' ? '\n' : '') };
+    }
     if (node.type?.startsWith('BLOCK_')) throw new DraftError('슬러그나 URL을 YAML 한 줄로 작성하세요.', 422);
     let text = JSON.stringify(value);
     if (node.type === 'QUOTE_SINGLE') text = "'" + value.replaceAll("'", "''") + "'";
@@ -69,7 +72,7 @@ export async function planRename(input, live) {
   for await (const { label, scope, path, source, meta, archived } of documents(true)) {
     if (!meta) throw new DraftError(label + '의 YAML을 확인하세요.', 422);
     const original = scope === '게시글';
-    const id = original ? relative(join(contentRoot, 'post'), path).replace(/\.mdx?$/, '') : '';
+    const id = original ? postSlug(path) : '';
     const draft = !original && meta._draft;
     if (post && (id === to || archived === to || draft?.slug === to || draft?.original === to)) throw duplicate();
     // An address can be reused while its previous owner and edit are still in the trash.
@@ -97,8 +100,14 @@ export async function planRename(input, live) {
     }
     const [header, opening, yaml] = frontmatter(source);
     let result;
-    try { result = renameLinks(source.slice(header.length), path, input); }
-    catch (error) {
+    try {
+      result = renameLinks(source.slice(header.length), path, input);
+      if (meta.personal) {
+        const personal = renameLinks(meta.personal.body, path, input);
+        if (personal.links) fields.push([['personal', 'body'], personal.body]);
+        result.links += personal.links;
+      }
+    } catch (error) {
       if (error instanceof DraftError) throw new DraftError(label + ' · ' + error.message, 422);
       throw error;
     }

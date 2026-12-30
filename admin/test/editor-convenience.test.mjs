@@ -75,9 +75,12 @@ process.env.MUSIK_ADMIN_DATA = join(root, 'data');
 for (const dir of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, dir), { recursive: true });
 await writeFile(join(content, 'gallery/dev.yaml'), 'title: 개발');
 await writeFile(join(content, 'post/other.mdx'), '---\ntitle: Other\n---\n## Target');
-await mkdir(join(live, 'html/posts/other'), { recursive: true });
-await writeFile(join(live, 'html/index.html'), '');
-await writeFile(join(live, 'html/posts/other/index.html'), '<div class="post-content"><h2 id="target">Target</h2></div>');
+await mkdir(join(live, 'html/private/posts/other'), { recursive: true });
+await writeFile(join(live, 'html/private/index.html'), '');
+await writeFile(join(live, 'html/private/posts/other/index.html'), '<div class="post-content"><h2 id="personal">Private</h2></div>');
+await mkdir(join(live, 'html/public/posts/other'), { recursive: true });
+await writeFile(join(live, 'html/public/index.html'), '');
+await writeFile(join(live, 'html/public/posts/other/index.html'), '<div class="post-content"><h2 id="target">Target</h2></div>');
 const { preflight } = await import('../src/lib/preflight.mjs');
 const inspect = (body, categories = ['dev']) => preflight({
   title: 'Test', slug: 'example-test', categories, mcategories: [], body,

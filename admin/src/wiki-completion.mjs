@@ -50,16 +50,32 @@ export function wikiLink(post, alias) {
   return '[[' + post.slug + (label ? '|' + label : '') + ']]';
 }
 
-let index;
+// Each edit tab has its own short-lived title and heading cache.
+let edition = 'public';
+const indexes = new Map();
+export function setLinkEdition(next) {
+  if (edition === next) return;
+  close();
+  edition = next;
+}
+
 function loadIndex() {
-  if (!index) {
-    index = fetch('/api/link-posts/').then(res => {
+  const key = edition;
+  let entry = indexes.get(key);
+  if (!entry || entry.until <= Date.now()) {
+    const url = '/api/link-posts/?edition=' + key;
+    const list = fetch(url).then(res => {
       if (!res.ok) throw new Error('link posts');
       return res.json();
     }).then(posts => indexLinks(posts, document.getElementById('writer').dataset.original))
-      .catch(() => { index = undefined; return null; });
+      .catch(() => {
+        if (indexes.get(key) === entry) indexes.delete(key);
+        return null;
+      });
+    entry = { url, list, headings: new Map(), until: Date.now() + 30000 };
+    indexes.set(key, entry);
   }
-  return index;
+  return entry;
 }
 
 function targetAt(view, input) {
@@ -83,24 +99,24 @@ function targetAt(view, input) {
   return { ...match, from: offset, to: start + match.to };
 }
 
-const remote = new Map();
 async function suggestions(session) {
   const { query } = session.target;
   const separator = query.indexOf('#');
-  if (separator < 0) return loadIndex();
+  if (separator < 0) return loadIndex().list;
   let post = query.slice(0, separator).trim();
   session.filter = query.slice(separator + 1);
   let headings;
   if (!post || post === document.getElementById('writer').dataset.original) {
     headings = documentHeadings(session.view.state);
   } else {
-    const posts = await loadIndex();
+    const { list, headings: remote, url } = loadIndex();
+    const posts = await list;
     if (!posts) return null;
     const found = posts.find(p => p.slug === post) ?? searchLinks(posts, post)[0];
     if (!found) return [];
     post = found.slug;
     if (!remote.has(post)) {
-      remote.set(post, fetch('/api/link-posts/?headings=' + encodeURIComponent(post))
+      remote.set(post, fetch(url + '&headings=' + encodeURIComponent(post))
         .then(r => r.ok ? r.json() : Promise.reject())
         .catch(() => { remote.delete(post); return null; }));
     }

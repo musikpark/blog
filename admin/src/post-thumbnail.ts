@@ -120,5 +120,5 @@ export function setupThumbnail(editor: EditorView, changed: () => void, busy: (s
       busy(false);
     }
   };
-  return () => src;
+  return { read: () => src, show };
 }

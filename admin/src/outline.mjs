@@ -181,6 +181,7 @@ export function setupOutline(view) {
   draw();
   return update => {
     if (!wide.matches) return;
+    if (!update) return draw();
     if (update.docChanged || syntaxTree(update.state) !== syntaxTree(update.startState)) {
       clearTimeout(timer);
       timer = setTimeout(draw, 180);
@@ -192,27 +193,40 @@ export function setupBacklinks() {
   const panel = document.getElementById('backlinks');
   if (!panel) return;
   const content = panel.querySelector('div');
-  let loaded = false;
-  panel.ontoggle = async () => {
-    if (!panel.open || loaded) return;
-    loaded = true;
+  let edition;
+  let pending;
+  async function load() {
+    if (!panel.open || !edition) return;
+    pending?.abort();
+    const { signal } = pending = new AbortController();
+    const current = edition;
     content.textContent = '불러오는 중…';
     try {
-      const res = await fetch('/api/link-posts/?backlinks=' + encodeURIComponent(panel.dataset.slug));
+      const res = await fetch('/api/link-posts/?edition=' + current +
+        '&backlinks=' + encodeURIComponent(panel.dataset.slug), { signal });
       if (!res.ok) throw Error();
       const posts = await res.json();
+      if (signal.aborted) return;
       content.textContent = posts.length ? '' : '이 글을 참조하는 글이 없습니다.';
       for (const post of posts) {
         const link = document.createElement('a');
         link.textContent = post.title;
-        link.href = '/write/?post=' + encodeURIComponent(post.slug);
+        link.href = '/write/?post=' + encodeURIComponent(post.slug) +
+          (current === 'private' ? '&edition=personal' : '');
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         content.append(link);
       }
     } catch {
-      loaded = false;
-      content.textContent = '목록을 불러오지 못했습니다. 다시 펼쳐 주세요.';
+      if (!signal.aborted) content.textContent = '목록을 불러오지 못했습니다. 다시 펼쳐 주세요.';
     }
+  }
+  panel.ontoggle = load;
+  return next => {
+    if (edition === next) return;
+    edition = next;
+    pending?.abort();
+    content.replaceChildren();
+    void load();
   };
 }

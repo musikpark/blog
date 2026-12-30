@@ -21,6 +21,28 @@ const empty = () => ({
   title: '', description: '', body: '', categories: [], mcategories: [],
 });
 
+test('drafts keep a private setting until it is explicitly cleared', async () => {
+  const input = { ...empty(), title: 'Only me', categories: ['dev'], private: true };
+  const first = await saveDraft(input);
+  assert.equal(openDraft(input.id).meta.private, true);
+  const second = await saveDraft({ ...input, revision: first.revision, private: undefined, body: 'updated' });
+  assert.equal(openDraft(input.id).meta.private, true);
+  await saveDraft({ ...input, revision: second.revision, private: false });
+  assert.ok(!('private' in openDraft(input.id).meta));
+  await rm(draftPath(input.id));
+});
+
+test('posts are ordered by publication time even when an older post was updated later', async () => {
+  const path = join(root, 'post', 'older.mdx');
+  await writeFile(path, original.replace('2026-12-18T12:00:00', '2026-12-18T11:59:59\r\nupdDate: 2026-12-22T18:00:00'));
+  try {
+    const { posts } = await listDocuments();
+    assert.deepEqual(posts.map(post => post.slug), ['first', 'older']);
+  } finally {
+    await rm(path);
+  }
+});
+
 test('memo-only saves preserve the exact MDX, timestamps and revision of the article', async () => {
   const path = join(root, 'post', 'memo.mdx');
   const before = '\uFEFF' + original.replace('title: 글', 'title: 글 # keep\r\nupdDate: 2026-12-21T12:34:56');

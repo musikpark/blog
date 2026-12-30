@@ -5,6 +5,7 @@ import { preflight } from '../../lib/preflight.mjs';
 const field = z.string().max(512);
 const choices = z.array(field).max(200);
 const schema = z.strictObject({
+  edition: z.enum(['public', 'private']).default('public'),
   title: field, slug: field, original: field.optional(), image: field.optional(),
   categories: choices, mcategories: choices, body: z.string().max(500000),
 });

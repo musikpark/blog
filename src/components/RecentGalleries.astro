@@ -24,7 +24,8 @@
 
 <script>
   interface RecentGallery { kind: 'g' | 'm'; id: string; title: string }
-  const storageKey = 'musik.recent-galleries';
+  // Local previews can share an origin with a different edition.
+  const storageKey = 'musik.recent-galleries.' + import.meta.env.MUSIK_EDITION;
   const visibilityKey = 'musik.recent-galleries-hidden';
   const limit = 30;
   const keyOf = (entry: RecentGallery) => `${entry.kind}:${entry.id}`;

@@ -2,19 +2,14 @@
 import PostLayout from '../../components/layouts/PostLayout.astro';
 import type { GetStaticPaths } from 'astro';
 import type { CollectionEntry } from 'astro:content';
-import  { getCollection, render } from 'astro:content';
+import { render } from 'astro:content';
+import { getSiteContent } from '../../lib/site-content';
 import { getPostGalleryContexts, groupPostsByGallery } from '../../lib/gallery';
 import type { GalleryPostContext } from '../../lib/gallery';
 
 export const getStaticPaths = (async () => {
-  const [posts, galleries, minors] = await Promise.all([
-    getCollection('post'),
-    getCollection('gallery'),
-    getCollection('minorGallery'),
-  ]);
-  const galleriesById = new Map(galleries.map((gallery) => [gallery.id, gallery]));
+  const { posts, galleriesById, minorsById } = await getSiteContent();
   const postsByGallery = groupPostsByGallery(posts);
-  const minorsById = new Map(minors.map((gallery) => [gallery.id, gallery]));
   const postsByMinor = groupPostsByGallery(posts, 'm');
 
   return posts.map((post) => ({

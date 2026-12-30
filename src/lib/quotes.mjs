@@ -25,15 +25,14 @@ export function parsePublicQuotes(source) {
   return entries.filter((entry) => !entry.private).map(formatQuote);
 }
 
-let cachedSource;
-let cachedData;
-
-export function createQuoteData(source) {
-  if (cachedData && cachedSource === source) return cachedData;
+export function createQuoteData(source, isPublicLink) {
   const quotes = parsePublicQuotes(source);
+  if (isPublicLink) {
+    for (const quote of quotes) {
+      if (quote.source?.url && !isPublicLink(quote.source.url)) delete quote.source;
+    }
+  }
   const json = JSON.stringify(quotes);
   const version = createHash('sha256').update(json).digest('hex').slice(0, 16);
-  cachedSource = source;
-  cachedData = { quotes, json, version };
-  return cachedData;
+  return { quotes, json, version };
 }

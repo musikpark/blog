@@ -20,7 +20,8 @@ try {
     resume = await editDraftId(post);
     // Inspection links point to a line of the original, not the draft.
     if (resume && !params.has('original') && !params.has('line')) {
-      return Astro.redirect('/write/?draft=' + resume + (params.has('renamed') ? '&renamed' : ''));
+      return Astro.redirect('/write/?draft=' + resume + (params.has('renamed') ? '&renamed' : '') +
+        (params.get('edition') === 'personal' ? '&edition=personal' : ''));
     }
   }
   doc = draft ? openDraft(draft) : post ? await openPost(post) : null;
@@ -40,6 +41,7 @@ const groups = [
 ];
 const meta = doc?.meta ?? {};
 const published = !!doc?.original && (await liveSlugs())?.has(doc.original);
+const publicPost = published && !draft && (await liveSlugs('public'))?.has(doc.original);
 const postDate = (value?: string) => value && new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value + '+09:00').toJSON();
 const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 쓰기';
 ---
@@ -58,6 +60,8 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
       <div class="tools">
         <span role="status" id="status">{draft ? '저장됨' : ''}</span>
         <button class:list={{ primary: !releasesRoot }} type="submit" title="본문 공백 정리 후 저장 (Ctrl+S)" disabled>초안 저장</button>
+        {releasesRoot && !published && <button type="button" id="save-unpublished" aria-haspopup="dialog"
+          title="블로그에 공개하지 않고 게시글 원본으로 저장합니다." disabled={!draft}>미발행 저장</button>}
         {releasesRoot && doc?.original && <button type="button" id="publish-keep-date" aria-haspopup="dialog" disabled={!draft}>
           수정일 유지
         </button>}
@@ -77,6 +81,12 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
         <button type="button" title="맨 위로 · 같은 단계의 소제목은 드래그해서 이동">목차</button>
       </nav>
       <section class="paper" aria-label="글 작성">
+        <div id="edition-bar" class="tools" role="group" aria-label="편집할 버전" hidden={!meta.personal}
+          data-personal={meta.personal ? JSON.stringify(meta.personal) : undefined}>
+          <button type="button" id="edition-public" aria-pressed="true">공개용</button>
+          <button type="button" id="edition-personal" aria-pressed="false">개인용</button>
+          <span class="note">제목·설명·본문·섬네일을 따로 편집합니다.</span>
+        </div>
         <input id="title" aria-label="제목" placeholder="제목을 입력하세요" value={meta.title} maxlength="512" />
         <textarea id="description" aria-label="설명" placeholder="글을 소개하는 짧은 설명" rows="1" maxlength="10000">{meta.description ?? ''}</textarea>
         <div class="toolbar" role="group" aria-label="본문 편집">
@@ -141,13 +151,27 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           {releasesRoot && doc?.original && <button type="button" id="rename-slug" aria-haspopup="dialog" aria-label="슬러그 변경">변경</button>}
           <input id="slug" value={doc?.original || doc?.slug} readonly={!!doc?.original} placeholder="my-first-post" maxlength="200" spellcheck="false" />
         </div>
+        <div class="visibility-field">
+          <label>공개 범위
+            <select id="post-visibility" aria-describedby="post-visibility-note">
+              <option value="public" selected={!meta.private}>공개 (갤러리 설정 따름)</option>
+              <option value="private" selected={!!meta.private}>비공개</option>
+            </select>
+          </label>
+          <p class="note" id="post-visibility-note" aria-live="polite"></p>
+          <button type="button" id="edition-action">{meta.personal ? '개인용 삭제' : '개인용 추가'}</button>
+          <p class="note" id="edition-note">{meta.personal
+            ? '슬러그·갤러리·날짜·메모는 공유하며 두 버전을 함께 저장합니다.'
+            : '현재 글을 복사해 개인용 버전을 만듭니다.'}</p>
+        </div>
         {groups.map(({ key, name, options }) => (
           <div class="picker">
             <span>{name}</span>
             <div class="tags" id={key} data-selected={JSON.stringify(meta[key] ?? [])}></div>
             <select aria-label={name + ' 추가'} data-group={key}>
               <option value="">＋ {name} 추가</option>
-              {options.map(({ id, title }) => <option value={id}>{title}</option>)}
+              {options.map(({ id, title, private: hidden }) =>
+                <option value={id} data-private-title={hidden ? title : undefined}>{title}{hidden && ' · 비공개'}</option>)}
             </select>
           </div>
         ))}
@@ -170,7 +194,8 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
           <a href={'/write/?post=' + encodeURIComponent(doc.original) + '&original'}>원본 열기</a>
         </div>}
         {published && !draft && <div class="post-actions">
-          <a href={'https://musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">글 보기 ↗</a>
+          {publicPost && <a href={'https://musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">공개용 ↗</a>}
+          <a href={'https://my.musik.gallery/posts/' + post + '/'} target="_blank" rel="noopener noreferrer">개인용 ↗</a>
           <button type="button" id="unpublish" aria-haspopup="dialog" data-title={meta.title}>발행 취소</button>
         </div>}
       </aside>
@@ -220,6 +245,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
   {releasesRoot && <dialog id="publish-dialog" aria-labelledby="publish-title">
     <h2 id="publish-title">{published ? '수정한 내용을 발행할까요?' : '이 글을 발행할까요?'}</h2>
     <strong id="publish-name"></strong>
+    <p id="publish-visibility" class="note"></p>
     <p class="note" id="publish-address"></p>
     <div id="publish-report" role="status" hidden></div>
     <p id="publish-state" role="status">블로그를 다시 빌드합니다. 빌드에 실패하면 초안과 기존 블로그가 유지됩니다.</p>

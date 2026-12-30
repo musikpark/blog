@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join, relative, basename, sep } from 'node:path';
 import { contentRoot, draftsRoot, trashRoot, uploadsRoot, imagesRoot } from '../../paths.mjs';
 import { walk } from './asset-scan.mjs';
-import { archivedSlug, splitDocument } from './library.mjs';
+import { archivedSlug, postSlug, splitDocument } from './library.mjs';
 import { uploadName } from './images.mjs';
 
 export const kinds = ['gallery', 'minor-gallery'];
@@ -25,7 +25,7 @@ export async function* documents(archivesFirst = false) {
       catch { yield { label, source, error: '문서 앞부분의 YAML을 확인하세요.' }; continue; }
       const url = scope === '휴지통' ? '/trash/' : scope === '초안'
         ? '/write/?draft=' + basename(file, '.mdx')
-        : basename(file).startsWith('_') ? '' : '/write/?post=' + encodeURIComponent(file.replace(/\.mdx?$/, ''));
+        : basename(file).startsWith('_') ? '' : '/write/?post=' + encodeURIComponent(postSlug(path));
       const archived = scope === '휴지통' ? archivedSlug(file) : undefined;
       yield { label, url, scope, path, source, archived, ...parsed };
     }

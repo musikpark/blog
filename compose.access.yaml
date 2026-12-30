@@ -20,6 +20,7 @@ services:
       - ./package.json:/workspace/package.json:ro
       - ./tsconfig.json:/workspace/tsconfig.json:ro
       - ./astro.config.mjs:/workspace/astro.config.mjs:ro
+      - ./astro.private.config.mjs:/workspace/astro.private.config.mjs:ro
       - ../data/build:/workspace/build
       - ../live/releases:/releases
     networks:

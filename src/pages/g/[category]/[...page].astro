@@ -1,10 +1,10 @@
 ---
 import GalleryLayout from '../../../components/layouts/GalleryLayout.astro';
-import { getCollection } from 'astro:content';
+import { getSiteContent } from '../../../lib/site-content';
 import type { GetStaticPaths } from 'astro';
 import { createGalleryPaths, getGalleryHref, type GalleryPageProps } from '../../../lib/gallery';
 export const getStaticPaths = (async () => {
-  const [galleries, posts] = await Promise.all([getCollection('gallery'), getCollection('post')]);
+  const { galleries, posts } = await getSiteContent();
   return createGalleryPaths(galleries, posts, 'g');
 }) satisfies GetStaticPaths;
 interface Props extends GalleryPageProps {}

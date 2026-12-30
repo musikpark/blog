@@ -1,4 +1,4 @@
-import { getCollection } from 'astro:content';
+import { getSiteContent, oncePerBuild } from './site-content';
 
 function pages<T>(items: T[], size: number) {
   return Array.from({ length: Math.max(1, Math.ceil(items.length / size)) },
@@ -6,7 +6,7 @@ function pages<T>(items: T[], size: number) {
 }
 
 async function countPosts() {
-  const posts = await getCollection('post');
+  const { posts } = await getSiteContent();
   const formatter = new Intl.NumberFormat('ko-KR');
   let characters = 0;
   for (const post of posts) {
@@ -18,19 +18,13 @@ async function countPosts() {
 }
 
 async function sidebarPages() {
-  const [posts, galleries] = await Promise.all([getCollection('post'), getCollection('gallery')]);
-  posts.sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime() || a.id.localeCompare(b.id));
-  galleries.sort((a, b) => (a.data.yomi || a.data.title).localeCompare(b.data.yomi || b.data.title, 'ko'));
+  const { posts, galleries } = await getSiteContent();
+  const recent = [...posts].sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime() || a.id.localeCompare(b.id));
+  const sorted = [...galleries].sort((a, b) => (a.data.yomi || a.data.title).localeCompare(b.data.yomi || b.data.title, 'ko'));
   return {
-    recentPages: pages(posts.slice(0, 30), 6),
-    galleryPages: pages(galleries, 14),
+    recentPages: pages(recent.slice(0, 30), 6),
+    galleryPages: pages(sorted, 14),
   };
-}
-
-// Share work across static pages, but always pick up local edits in development.
-function oncePerBuild<T>(load: () => Promise<T>) {
-  let cached: Promise<T> | undefined;
-  return () => import.meta.env.DEV ? load() : (cached ??= load());
 }
 
 export const getSiteStats = oncePerBuild(countPosts);

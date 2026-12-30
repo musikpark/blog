@@ -15,9 +15,9 @@ export function positionKey(form) {
   return revision ? 'draft=' + id : original ? 'post=' + encodeURIComponent(original) : null;
 }
 
-export function rememberPosition(view, form, explicitLine) {
+export function rememberPosition(view, form, explicitLine, isPersonal = () => false) {
   let timer, touched = false;
-  const last = positions().find(p => p.key === positionKey(form));
+  const last = positions().find(p => p.key === positionKey(form) && !!p.personal === isPersonal());
   const { doc } = view.state;
   if (!explicitLine && last && Number.isInteger(last.pos) && last.pos >= 0 && last.pos <= doc.length) {
     const effects = [];
@@ -47,7 +47,7 @@ export function rememberPosition(view, form, explicitLine) {
     for (const it = foldedRanges(view.state).iter(); it.value && folds.length < 100; it.next()) {
       folds.push(doc.lineAt(it.from).number);
     }
-    const entry = { key, pos: selection.main.head, length: doc.length, folds,
+    const entry = { key, personal: isPersonal(), pos: selection.main.head, length: doc.length, folds,
       scroll: view.scrollDOM.scrollTop, page: window.scrollY };
     try { localStorage.setItem(storageKey, JSON.stringify([entry, ...positions().filter(p => p.key !== key)].slice(0, 30))); } catch {}
   }

@@ -2,7 +2,7 @@
 import { Image } from 'astro:assets';
 import type { GetStaticPaths } from 'astro';
 import type { CollectionEntry } from 'astro:content';
-import { getCollection } from 'astro:content';
+import { getSiteContent } from '../../lib/site-content';
 import BaseLayout from '../../components/layouts/BaseLayout.astro';
 import GalleryHeader from '../../components/GalleryHeader.astro';
 import GalleryPostList from '../../components/GalleryPostList.astro';
@@ -12,7 +12,7 @@ import { fixedThumbnail, getPostListPageSize, getPostListPage, getPostListPageHr
 type BlogPost = CollectionEntry<'post'>;
 
 export const getStaticPaths = (async () => {
-  const posts = (await getCollection('post')).sort(
+  const posts = [...(await getSiteContent()).posts].sort(
     (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime() || a.id.localeCompare(b.id),
   );
   const randomCandidates = [...posts];

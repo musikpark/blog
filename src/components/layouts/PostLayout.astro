@@ -6,6 +6,8 @@ import TableOfContents from '../TableOfContents.astro';
 import ImageLightbox from '../post/ImageLightbox.astro';
 import PostArticle from '../post/PostArticle.astro';
 import { collectPostImages } from '../../lib/post-images';
+import { getSiteContent } from '../../lib/site-content';
+import { filterArticle } from '../../lib/public-links.mjs';
 
 import type { MarkdownHeading } from 'astro';
 import type { CollectionEntry } from 'astro:content';
@@ -18,19 +20,22 @@ interface Props {
 }
 
 const { post, galleryContexts, headings } = Astro.props;
-const tocHeadings = headings.filter(
-  ({ depth }) => depth === 2 || depth === 3
-);
 const defaultContext = galleryContexts[0];
-const editHref = 'https://admin.musik.gallery/write/?post=' + encodeURIComponent(post.id);
+const edition = import.meta.env.MUSIK_EDITION;
+const editHref = edition === 'private'
+  ? 'https://admin.musik.gallery/write/?post=' + encodeURIComponent(post.id) + '&edition=personal'
+  : undefined;
 const categories = galleryContexts.map(({ gallery }) => ({
   title: gallery.data.title, href: getGalleryHref(gallery), minor: getGalleryKind(gallery) === 'm',
 }));
 const collectedImages = collectPostImages(Astro.locals);
 // Render once so all nested image components can register their original files.
-const postContent = await Astro.slots.render('default');
+const rawContent = await Astro.slots.render('default');
+const { isPublicLink } = await getSiteContent();
+const { html: postContent, headings: safeHeadings, originals } = filterArticle(rawContent, headings, isPublicLink, post.id);
+const tocHeadings = safeHeadings.filter(({ depth }: MarkdownHeading) => depth === 2 || depth === 3);
 const imageDownloads = [...new Map((await Promise.all(collectedImages))
-  .filter((image) => image.download)
+  .filter(({ download, href }) => download && (!originals || originals.has(href)) && (!isPublicLink || isPublicLink(href)))
   .map((image) => [image.href, image])).values()];
 ---
 

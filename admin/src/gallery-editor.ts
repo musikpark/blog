@@ -3,7 +3,7 @@ import { uploadImage } from './upload-image';
 
 type Site = { title: string; url: string; description?: string };
 type Entry = { kind: string; id?: string; title?: string; order?: number; description?: string;
-  group?: string; image?: string; yomi?: string; revision?: string; relatedSites?: Site[] };
+  group?: string; private?: boolean; image?: string; yomi?: string; revision?: string; relatedSites?: Site[] };
 
 const dialog = document.querySelector<HTMLDialogElement>('#gallery-dialog');
 if (dialog) setup(dialog);
@@ -34,7 +34,8 @@ function setup(dialog: HTMLDialogElement) {
     openSlugDialog({ kind: current.kind, from: current.id, revision: current.revision },
       () => location.replace('/galleries/?renamed=' + current.kind));
   };
-  if (new URLSearchParams(location.search).get('renamed') === 'minor-gallery') {
+  const params = new URLSearchParams(location.search);
+  if ((params.get('renamed') ?? params.get('saved')) === 'minor-gallery') {
     window.addEventListener('load', () => document.querySelector<HTMLButtonElement>('[data-filter="minor-gallery"]')?.click());
   }
   function addSite(data?: Site) {
@@ -55,6 +56,18 @@ function setup(dialog: HTMLDialogElement) {
     preview.hidden = !blob && !name;
     if (!preview.hidden) preview.src = blob || '/api/images/?scope=' + scope + '&name=' + encodeURIComponent(name);
   }
+  const visibility = field('visibility');
+  function showVisibility() {
+    const note = document.getElementById('gallery-visibility-note')!;
+    const hidden = visibility.value === 'private';
+    note.classList.toggle('privacy-notice', hidden || !!current.private);
+    note.textContent = hidden
+      ? '이 갤러리와 소속 글은 개인용에만 표시됩니다. 다른 공개 갤러리에 함께 속한 글도 포함됩니다.'
+      : current.private
+        ? '재빌드하면 이 갤러리와 다른 비공개 설정이 없는 소속 글이 공개용에 포함됩니다.'
+        : '글 자체나 다른 소속 갤러리가 비공개이면 해당 글은 공개되지 않습니다.';
+  }
+  visibility.onchange = showVisibility;
   function refresh() {
     const group = kind.value === 'group', minor = kind.value === 'minor-gallery';
     form.querySelector('h2')!.textContent = (group ? '마이너 그룹' : minor ? '마이너 갤러리' : '일반 갤러리') + (current.id ? ' 편집' : ' 추가');
@@ -75,6 +88,8 @@ function setup(dialog: HTMLDialogElement) {
     remove.hidden = !entry.id;
     for (const key of ['id','title','description','yomi','group'] as const) field(key).value = entry[key] ?? '';
     field('order').value = String(entry.order ?? 0);
+    visibility.value = entry.private ? 'private' : 'public';
+    showVisibility();
     thumb.value = entry.image ?? '';
     entry.relatedSites?.forEach(addSite);
     refreshPreview();
@@ -94,6 +109,9 @@ function setup(dialog: HTMLDialogElement) {
     if (group) payload.order = field('order').valueAsNumber;
     else {
       if (kind.value === 'minor-gallery') payload.group = field('group').value;
+      payload.private = visibility.value === 'private';
+      if (action === 'save' && current.private && !payload.private &&
+          !confirm('이 갤러리를 공개할까요? 재빌드하면 별도 비공개 설정이 없는 소속 글도 공개됩니다.')) return;
       payload.description = field('description').value;
       payload.yomi = field('yomi').value;
       payload.thumbnail = thumb.value;
@@ -111,7 +129,7 @@ function setup(dialog: HTMLDialogElement) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       if (result.status !== 204) throw new Error((await result.json()).error || '저장 결과를 확인하지 못했습니다.');
-      location.replace('/galleries/?saved');
+      location.replace('/galleries/?saved=' + kind.value);
     } catch (e) {
       status.textContent = e instanceof Error ? e.message : '저장 결과를 확인하지 못했습니다.';
       status.hidden = false;

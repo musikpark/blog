@@ -1,27 +1,30 @@
 import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { releasesRoot } from '../../paths.mjs';
 import { liveSlugs } from './publish.mjs';
-import { draftTitles, draftTitleVersion, postListVersion, mapFiles, originals, splitDocument } from './library.mjs';
+import { draftTitles, draftTitleVersion, postListVersion, mapFiles, originals, splitDocument, postPath, galleries } from './library.mjs';
 import { linkCatalog } from './article-links.mjs';
 
 // A deployment replaces the html symlink even when a previous slot is reused.
 // Share the HTML parsing promises across headings, backlinks and preflight.
 let current;
+function releaseCache(version) {
+  return { version, public: new Map(), private: new Map() };
+}
 async function release() {
-  if (!releasesRoot) return { articles: new Map() };
+  if (!releasesRoot) return releaseCache();
   const stat = await lstat(join(releasesRoot, 'html'), { bigint: true });
   const version = stat.ino + '-' + stat.ctimeNs;
-  if (current?.version !== version) current = { version, articles: new Map() };
+  if (current?.version !== version) current = releaseCache(version);
   return current;
 }
 
-export async function preflightLinks(posts) {
-  return linkCatalog(posts, (await release()).articles);
-}
-
 async function buildPosts(cache) {
-  const [files, live] = await Promise.all([originals(), liveSlugs()]);
+  const [files, live, visible, regular, minor] = await Promise.all([
+    originals(), liveSlugs(), liveSlugs('public'), galleries('gallery'), galleries('minor-gallery'),
+  ]);
+  const allowed = list => new Set(list.filter(g => !g.private).map(g => g.id));
+  const g = allowed(regular), m = allowed(minor);
   // After the short list cache expires, check for direct edits from VS Code
   // without loading every unchanged article and parsing its YAML again.
   const next = new Map();
@@ -34,10 +37,16 @@ async function buildPosts(cache) {
       if (!previous || previous.ino !== stat.ino || previous.ctime !== stat.ctimeNs) {
         const { meta } = splitDocument(await readFile(path, 'utf8'), true);
         if (typeof meta.title !== 'string') return;
-        item = { ino: stat.ino, ctime: stat.ctimeNs, title: meta.title, date: String(meta.updDate ?? meta.pubDate ?? '') };
+        item = { ino: stat.ino, ctime: stat.ctimeNs, title: meta.title,
+          personal: meta.personal?.title, hidden: meta.private, categories: meta.categories ?? [],
+          mcategories: meta.mcategories ?? [], date: String(meta.updDate ?? meta.pubDate ?? '') };
       }
       next.set(path, item);
-      return { path, slug, title: item.title, date: item.date, visible: !live || live.has(slug) };
+      const published = live ? live.has(slug) : path === postPath(slug, extname(path), true);
+      // Exclude pending privacy changes immediately, even before the next build.
+      const isPublic = published && (!visible || visible.has(slug)) && !item.hidden &&
+        item.categories.every(id => g.has(id)) && item.mcategories.every(id => m.has(id));
+      return { path, slug, title: item.title, personal: item.personal, date: item.date, visible: published, isPublic };
     } catch {
       // A malformed or concurrently removed file shouldn't hide other posts.
     }
@@ -45,7 +54,10 @@ async function buildPosts(cache) {
   cache.metadata = next;
   const entries = posts.filter(Boolean).sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
   return {
-    catalog: linkCatalog(entries.filter(p => p.visible), cache.articles),
+    regular, minor,
+    public: linkCatalog(entries.filter(p => p.isPublic), cache.public, 'public'),
+    private: linkCatalog(entries.filter(p => p.visible).map(p => ({ ...p, title: p.personal ?? p.title })),
+      cache.private, 'private'),
     choices: entries.map(({ title, slug, visible }) => ({
       key: 'post=' + encodeURIComponent(slug), title: title || slug,
       hint: (visible ? '발행됨' : '미발행') + ' · ' + slug,
@@ -70,8 +82,14 @@ function posts(cache) {
   return cached(cache, 'posts', postListVersion(), () => buildPosts(cache));
 }
 
-export async function publishedLinks() {
-  return (await posts(await release())).catalog;
+export async function linkContext(edition) {
+  const data = await posts(await release());
+  return { catalog: edition === 'private' ? data.private : data.public,
+    main: data.regular, minor: data.minor };
+}
+
+export async function publishedLinks(edition = 'public') {
+  return (await linkContext(edition)).catalog;
 }
 
 export async function switchPosts() {

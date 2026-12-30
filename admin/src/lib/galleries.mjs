@@ -4,7 +4,7 @@ import { join, posix } from 'node:path';
 import { isMap, isSeq, parseDocument } from 'yaml';
 import { z } from 'astro/zod';
 import { contentRoot } from '../../paths.mjs';
-import { DraftError, galleryFiles, documentRevision, galleryDeleted } from './library.mjs';
+import { DraftError, galleryFiles, documentRevision, galleryChanged } from './library.mjs';
 import { uploadName, copyUploads } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
 import { isPublishing } from './publish.mjs';
@@ -20,7 +20,7 @@ const identity = { kind: z.enum(['gallery', 'minor-gallery', 'group']), id: slug
 export const galleryChange = z.discriminatedUnion('action', [
   z.object({ ...identity, action: z.literal('delete') }),
   z.object({ ...identity, action: z.literal('save'), title, create: z.boolean().optional(), order: groupSchema.shape.order.optional(),
-    description: text.optional(), group: slug.optional(), yomi: text.optional(), thumbnail: text.optional(),
+    private: z.boolean().optional(), description: text.optional(), group: slug.optional(), yomi: text.optional(), thumbnail: text.optional(),
     upload: z.string().regex(uploadName).optional(), relatedSites: z.array(site).default([]) }),
 ]);
 const hash = source => createHash('sha256').update(source).digest('hex');
@@ -60,7 +60,7 @@ export async function galleryEntries() {
     for (const { id, path } of await galleryFiles(kind)) {
       const { data, revision } = decode(read(path));
       const { title, yomi, description, thumbnail, relatedSites, group } = data;
-      galleries.push({ kind, id, title, yomi, description, thumbnail, relatedSites, group, revision,
+      galleries.push({ kind, id, title, private: data.private === true, yomi, description, thumbnail, relatedSites, group, revision,
         image: thumbnail ? posix.normalize(kind + '/' + thumbnail) : '' });
     }
   }
@@ -149,7 +149,7 @@ export async function changeGallery(change) {
       }
       if (isPublishing() || version !== documentRevision() || read(path) !== source) throw conflict();
       rmSync(path);
-      galleryDeleted();
+      galleryChanged();
       return;
     }
     if (!change.description) throw new DraftError('갤러리 설명을 입력하세요.');
@@ -165,6 +165,8 @@ export async function changeGallery(change) {
     } else if (kind === 'gallery') throw new DraftError('일반 갤러리에는 썸네일이 필요합니다.');
     const { doc } = decode(source || '{}');
     doc.contents.flow = false;
+    if (change.private === true) doc.set('private', true);
+    else if (change.private === false) doc.delete('private');
     const values = { title: change.title, yomi: change.yomi, description: change.description,
       group: kind === 'minor-gallery' ? change.group : undefined, thumbnail,
       relatedSites: change.relatedSites.length ? change.relatedSites : undefined };
@@ -174,6 +176,7 @@ export async function changeGallery(change) {
     }
     if (isPublishing()) throw conflict();
     commit(path, source, doc);
+    galleryChanged();
     if (copied) cleanCopiedUploads(copied, dirs[kind]);
   } finally { saving = false; }
 }

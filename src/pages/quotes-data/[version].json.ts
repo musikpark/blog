@@ -1,8 +1,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
-import source from '../../content/quotes/quotes.yaml?raw';
-import { createQuoteData } from '../../lib/quotes.mjs';
+import { getSiteQuotes } from '../../lib/site-quotes';
 
-const { json, version } = createQuoteData(source);
+const { json, version } = await getSiteQuotes();
 
 export const getStaticPaths: GetStaticPaths = () => [{ params: { version } }];
 

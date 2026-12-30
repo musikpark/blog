@@ -17,6 +17,20 @@ export class DraftError extends Error {
 }
 
 const folder = join(contentRoot, 'post');
+const privateFolder = join(folder, '_unpublished');
+
+export function postSlug(path) {
+  return relative(folder, path).split(sep).join('/').replace(/^_unpublished\//, '').replace(/\.mdx?$/, '');
+}
+
+export function postPath(slug, extension, visible) {
+  return join(visible ? folder : privateFolder, slug + extension);
+}
+
+export function ensurePrivateFolder() {
+  mkdirSync(privateFolder, { recursive: true, mode: 0o700 });
+  if (!lstatSync(privateFolder).isDirectory()) throw new DraftError('미발행 폴더를 확인하세요.', 409);
+}
 // A delete scans several folders asynchronously. Detect moves and autosaves
 // during that scan, and invalidate in-flight gallery checks after a delete.
 let documentVersion = 0;
@@ -26,7 +40,7 @@ export const postListVersion = () => postVersionNumber;
 export const draftTitleVersion = () => titleVersion;
 let galleryVersion = 0;
 export const documentRevision = () => documentVersion;
-export const galleryDeleted = () => { galleryVersion++; };
+export const galleryChanged = () => { galleryVersion++; postVersionNumber++; };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
@@ -56,8 +70,8 @@ async function files(dir, pattern) {
     .map(entry => join(entry.parentPath, entry.name));
 }
 
-export async function galleryFiles(group) {
-  const root = join(contentRoot, group);
+export async function galleryFiles(group, base = contentRoot) {
+  const root = join(base, group);
   const paths = await files(root, /\.ya?ml$/);
   return paths.map(path => ({
     path, id: relative(root, path).split(sep).join('/').replace(/\.ya?ml$/, ''),
@@ -66,8 +80,8 @@ export async function galleryFiles(group) {
 
 export async function galleries(group) {
   const choices = await Promise.all((await galleryFiles(group)).map(async ({ id, path }) => {
-    const { title } = parse(await readFile(path, 'utf8'));
-    return { id, title };
+    const { title, private: hidden } = parse(await readFile(path, 'utf8'));
+    return { id, title, private: hidden === true };
   }));
   return choices.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
 }
@@ -75,7 +89,7 @@ export async function galleries(group) {
 export async function originals() {
   const paths = await files(folder, /^[^_].*\.mdx?$/);
   return paths.map(path => ({
-    path, slug: relative(folder, path).split(sep).join('/').replace(/\.mdx?$/, ''),
+    path, slug: postSlug(path),
   }));
 }
 
@@ -245,7 +259,7 @@ function installCopy(path, contents) {
 // The timestamp identifies a particular deletion, not just a draft ID.
 export async function changeTrash({ action, id, revision, deletedAt }) {
   const post = postId.exec(id);
-  const active = post ? join(folder, post[1] + '.' + post[2]) : draftPath(id);
+  const active = post ? postPath(post[1], '.' + post[2], false) : draftPath(id);
   const moving = action === 'trash';
   if (moving && post) throw new DraftError('잘못된 휴지통 요청입니다.');
   if (moving) deletedAt = Date.now();
@@ -269,7 +283,9 @@ export async function changeTrash({ action, id, revision, deletedAt }) {
     return;
   }
   if (post) {
-    if (['md', 'mdx'].some(ext => lstatSync(join(folder, post[1] + '.' + ext), { throwIfNoEntry: false }))) {
+    ensurePrivateFolder();
+    if ([folder, privateFolder].some(dir => ['md', 'mdx'].some(ext =>
+      lstatSync(join(dir, post[1] + '.' + ext), { throwIfNoEntry: false })))) {
       throw new DraftError('같은 주소의 게시글이 있습니다. 기존 글을 덮어쓸 수 없습니다.', 409);
     }
     // The private trash and the source are separate Docker mounts.
@@ -324,7 +340,7 @@ export async function listDocuments() {
     if (draft.meta._draft.original) draft.meta.memo = memos.get(draft.meta._draft.original);
   }
   drafts.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  posts.sort((a, b) => String(b.meta.updDate ?? b.meta.pubDate).localeCompare(String(a.meta.updDate ?? a.meta.pubDate)));
+  posts.sort((a, b) => String(b.meta.pubDate ?? '').localeCompare(String(a.meta.pubDate ?? '')));
   return { posts, drafts };
 }
 
@@ -380,7 +396,7 @@ export function archivePost(request, path, version, activate) {
   try { rmSync(retired); } catch (error) { console.error('Post cleanup failed', error); }
 }
 
-async function validateChoices(group, ids) {
+export async function validateChoices(group, ids) {
   const available = new Set((await galleryFiles(group)).map(g => g.id));
   if (ids.some(id => !available.has(id))) throw new DraftError('선택한 갤러리를 찾을 수 없습니다.');
 }
@@ -392,6 +408,19 @@ export function serializePost(meta, body) {
     description: description?.trim(), image, pubDate, updDate, ...extra,
   };
   return '---\n' + stringify(ordered, { lineWidth: 0 }) + '---\n' + body;
+}
+
+function setImage(meta, value) {
+  if (value !== undefined && value !== meta.image) {
+    const src = value.trim();
+    if (!src) delete meta.image;
+    else if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) meta.image = src;
+    else {
+      const name = coverName(src);
+      if (!name) throw new DraftError('섬네일 파일명과 확장자를 확인하세요.');
+      meta.image = name;
+    }
+  }
 }
 
 export async function saveDraft(input) {
@@ -445,16 +474,16 @@ export async function saveDraft(input) {
     ...source?.meta, title, description, categories, mcategories,
     _draft: { slug, original, originalHash: source?.originalHash ?? '', savedAt },
   };
-  if (input.image !== undefined && input.image !== meta.image) {
-    const src = input.image.trim();
-    if (!src) delete meta.image;
-    else if (src.startsWith('uploads/') && uploadName.test(src.slice(8))) meta.image = src;
-    else {
-      const name = coverName(src);
-      if (!name) throw new DraftError('섬네일 파일명과 확장자를 확인하세요.');
-      meta.image = name;
-    }
+  setImage(meta, input.image);
+  if (input.personal === null) delete meta.personal;
+  else if (input.personal) {
+    const { title, description, body, image } = input.personal;
+    meta.personal = { title: title.trim(), description: description.trim(), body };
+    setImage(meta.personal, image);
   }
+  // Older editor tabs omit this field. Preserve the original setting in that case.
+  if (input.private === true) meta.private = true;
+  else if (input.private === false) delete meta.private;
   if (original) delete meta.memo;
   else if (input.memo !== undefined) {
     if (input.memo.trim()) meta.memo = input.memo.trim();

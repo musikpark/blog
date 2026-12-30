@@ -128,6 +128,24 @@ p[role=alert] { color: var(--color-danger); }
 }
 .summary { display: grid; gap: 3px; overflow-wrap: anywhere; }
 .summary strong { font-size: 16px; font-weight: 600; }
+.privacy-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 6px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: var(--color-warning);
+  font-size: 12px;
+  line-height: 1.4;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.visibility-field { display: grid; gap: 6px; min-width: 0; }
+.visibility-field :is(small, .note) { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.visibility-field .privacy-notice, #publish-visibility.privacy-notice, .tags .private-tag {
+  color: var(--color-warning);
+  font-weight: 600;
+}
 .entry small, .entry time { font-size: 13px; color: var(--color-muted); }
 .kind { font-size: 13px; color: var(--color-secondary); }
 .entry[data-kind=draft] .kind { color: var(--color-warning); }
@@ -161,6 +179,23 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
 .post-actions { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--color-border); padding-top: 12px; }
 .post-actions a { color: var(--color-link); font-size: 14px; }
 #unpublish { border: 0; color: var(--color-danger); }
+.edition-badge { color: var(--color-link); }
+#edition-bar {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--color-border);
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#edition-bar button, #edition-action { padding: 4px 10px; }
+#edition-bar [aria-pressed=true] {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  border-color: transparent;
+  font-weight: 700;
+}
+#edition-bar .note { margin: 0 4px; }
+#edition-action { margin-top: 8px; }
+#edition-action.remove { color: var(--color-danger); }
 #title, #description { display: block; width: 100%; border: none; border-radius: 0; padding: 18px 22px; }
 #title { font-weight: 700; font-size: 24px; }
 #description { padding-block: 2px 6px; line-height: 1.5; resize: vertical; }

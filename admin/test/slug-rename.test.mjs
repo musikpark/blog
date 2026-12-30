@@ -57,10 +57,10 @@ test('ignore HTML comments and code examples but update real anchors and literal
 
 test('post and gallery changes are staged, checked and switched together', { skip: process.platform === 'win32' }, async () => {
   for (const name of ['post', 'gallery', 'minor-gallery']) await mkdir(join(content, name), { recursive: true });
-  for (const name of ['package.json', 'tsconfig.json', 'astro.config.mjs']) await writeFile(join(root, name), '');
+  for (const name of ['package.json', 'tsconfig.json', 'astro.config.mjs', 'astro.private.config.mjs']) await writeFile(join(root, name), '');
   await mkdir(join(root, 'public'));
-  await mkdir(join(releases, 'blue/posts/old'), { recursive: true });
-  await writeFile(join(releases, 'blue/index.html'), 'home');
+  await mkdir(join(releases, 'blue/private/posts/old'), { recursive: true });
+  await writeFile(join(releases, 'blue/private/index.html'), 'home');
   await symlink('blue', join(releases, 'html'), 'dir');
   const yaml = 'title: Old\nrelatedSites:\n  - title: Site\n    url: https://musik.gallery/posts/old/';
   const source = "---\r\ntitle: Post\r\ncategories: ['old'] # hi\r\nmcategories: [old]\r\nmemo: old\r\npubDate: 2026-12-13T12:00:00\r\n---\r\n[[old]] [x](/g/old/) [y](/posts/old/?m=old)";
@@ -72,6 +72,7 @@ test('post and gallery changes are staged, checked and switched together', { ski
   const args = { ...input, revision: (await openPost('old')).originalHash };
   const id = randomUUID();
   const draft = { id, original: 'old', slug: 'old', originalHash: args.revision, title: 'draft', description: '',
+    personal: { title: 'Personal', description: '', body: 'Private\n\n[[old]]\n\nend', image: 'cover.png' },
     body: '[[old]]', categories: ['old'], mcategories: ['old'], revision: '' };
   const saved = await saveDraft(draft);
   const trash = join(data, 'trash', id + '.mdx');
@@ -79,8 +80,10 @@ test('post and gallery changes are staged, checked and switched together', { ski
   await writeFile(trash, (await readFile(join(data, 'drafts', id + '.mdx'), 'utf8')).replace(args.revision, 'stale'));
   async function build(dir) {
     const page = async path => {
-      await mkdir(join(dir, 'dist', path), { recursive: true });
-      await writeFile(join(dir, 'dist', path, 'index.html'), 'ok');
+      for (const edition of ['public', 'private']) {
+        await mkdir(join(dir, 'dist', edition, path), { recursive: true });
+        await writeFile(join(dir, 'dist', edition, path, 'index.html'), path ? 'ok' : '<meta name="musik-edition" content="' + edition + '">');
+      }
     };
     await page('');
     for (const [folder, route] of [['post', 'posts'], ['gallery', 'g'], ['minor-gallery', 'm']]) {
@@ -92,7 +95,7 @@ test('post and gallery changes are staged, checked and switched together', { ski
   await assert.rejects(renameSlug({ ...args, to: '../bad' }), { status: 400 });
   await assert.rejects(renameSlug({ ...args, kind: 'minor-gallery', to: 'new-2' }), { status: 400 });
   const preview = await renameSlug(args);
-  assert.deepEqual(preview.counts, { posts: 2, drafts: 1, trash: 1, galleries: 2, links: 8 });
+  assert.deepEqual(preview.counts, { posts: 2, drafts: 1, trash: 1, galleries: 2, links: 10 });
   const apply = { ...args, token: preview.token };
   await assert.rejects(renameSlug(apply, async () => { throw new Error('stop'); }), /stop/);
   await assert.rejects(renameSlug(apply, async dir => {
@@ -112,6 +115,8 @@ test('post and gallery changes are staged, checked and switched together', { ski
   assert.equal(openDraft(id).original, 'new');
   assert.equal(openDraft(id).slug, 'new');
   assert.equal(openDraft(id).body.trim(), 'Edited [[new]]');
+  assert.equal(openDraft(id).meta.personal.body, 'Private\n\n[[new]]\n\nend');
+  assert.equal(openDraft(id).meta.personal.image, 'cover.png');
   assert.equal(openDraft(id).originalHash, (await openPost('new')).originalHash);
   const retired = splitDocument(await readFile(trash, 'utf8')).meta._draft;
   assert.equal(retired.originalHash, 'stale');

@@ -2,28 +2,27 @@ import Slugger from 'github-slugger';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { releasesRoot } from '../../paths.mjs';
 import { readBlock } from '../media.mjs';
-import { preflightLinks } from './post-navigation.mjs';
+import { publicLinkPolicy } from '../../../src/lib/public-links.mjs';
+import { linkContext } from './post-navigation.mjs';
 import { inspectBody, localPath, exists } from './inspect.mjs';
-import { galleryFiles, originals, DraftError } from './library.mjs';
+import { originals, DraftError } from './library.mjs';
 import { parseBody } from './post-lint.mjs';
 import { imageFile, imagePath } from './preview.mjs';
-import { liveSlugs, slugPattern } from './publish.mjs';
+import { slugPattern } from './publish.mjs';
 
 const label = node => node.value ?? (node.children ?? []).map(label).join('');
 
 // Parse this snapshot once. No MDX execution, directory-wide media scans or external requests.
-export async function preflight({ title, slug, original, categories, mcategories, image, body }) {
+export async function preflight({ title, slug, original, categories, mcategories, image, body, edition = 'public' }) {
   const issues = [], warnings = [];
   function report(target, message, blocking = false) {
     const list = blocking ? issues : warnings;
     if (list.length < 60) list.push({ target, message: message.slice(0, 300), blocking });
   }
   const stop = (target, message) => report(target, message, true);
-  const [posts, live, main, minor] = await Promise.all([
-    originals(), liveSlugs(), galleryFiles('gallery'), galleryFiles('minor-gallery'),
-  ]);
+  const [posts, { catalog, main, minor }] = await Promise.all([originals(), linkContext(edition)]);
   const known = new Set(posts.map(p => p.slug));
-  const published = new Set(live ?? known);
+  const published = new Set(catalog.list.map(p => p.slug));
   const galleries = new Set([...main.map(g => 'gallery/' + g.id), ...minor.map(g => 'minor-gallery/' + g.id)]);
   if (!title.trim()) stop('title', '제목을 입력하세요.');
   if (!slugPattern.test(slug) || slug.length > 200) stop('slug', '슬러그를 영문 소문자, 숫자와 하이픈으로 입력하세요.');
@@ -95,11 +94,18 @@ export async function preflight({ title, slug, original, categories, mcategories
   for (const [name, { line, required }] of images) {
     if (!await imageFile(name)) report(line, '이미지를 찾을 수 없습니다 · ' + name, required);
   }
-  let catalog;
+  const allowed = list => new Set(list.filter(g => !g.private).map(g => g.id));
+  const visible = edition === 'public' && publicLinkPolicy({
+    posts: Array.from(published, id => ({ id })), galleriesById: allowed(main), minorsById: allowed(minor),
+  });
   for (const [href, { line, path }] of links) {
     if (warnings.length >= 60) break;
-    if (!await exists(path, published, galleries)) {
+    if (!await exists(path, published, galleries, edition)) {
       report(line, '연결되지 않는 내부 링크 · ' + href);
+      continue;
+    }
+    if (visible && !visible(href, 'https://musik.gallery/posts/' + encodeURIComponent(slug) + '/')) {
+      report(line, '공개용에서 제외되는 내부 링크 · ' + href);
       continue;
     }
     const post = /^\/posts\/([^/]+)\/?$/.exec(path)?.[1];
@@ -111,7 +117,6 @@ export async function preflight({ title, slug, original, categories, mcategories
       if (anchors.has(id)) continue;
     } else {
       if (!releasesRoot || !known.has(post)) continue;
-      catalog ??= await preflightLinks(posts);
       if ((await catalog.lookup(post, false)).some(h => h.slug === id)) continue;
     }
     report(line, '소제목을 확인하세요 · ' + href);

@@ -7,7 +7,7 @@ import { liveSlugs, isPublishing } from './lib/publish.mjs';
 import { backupStatus } from './lib/backup.mjs';
 import { sizeLabel, usage } from './lib/inventory.mjs';
 
-const live = await liveSlugs();
+const [live, visible] = await Promise.all([liveSlugs(), liveSlugs('public')]);
 const link = releasesRoot && join(releasesRoot, 'html');
 const backup = live && await backupStatus();
 const format = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium', hour12: false, timeZone: 'Asia/Seoul' });
@@ -20,8 +20,11 @@ if (Astro.url.searchParams.has('storage')) {
   ];
   if (link) {
     const slot = await readlink(link);
-    if (['blue','green'].includes(slot)) dirs.push(['현재 배포본', join(releasesRoot!, slot)]);
-    dirs.push(['빌드 캐시', join(privateRoot, 'build/node_modules/.astro')]);
+    if (['blue','green'].includes(slot)) {
+      dirs.push(['공개용 배포본', join(releasesRoot!, slot, 'public')], ['개인용 배포본', join(releasesRoot!, slot, 'private')]);
+    }
+    dirs.push(['공개용 캐시', join(privateRoot, 'build/node_modules/.astro')],
+      ['개인용 캐시', join(privateRoot, 'build/node_modules/.astro-private')]);
   }
   for (const [title, dir] of dirs) sizes.push([title, await usage(dir).then(sizeLabel).catch(() => '확인 불가')]);
 }
@@ -30,7 +33,7 @@ if (Astro.url.searchParams.has('storage')) {
   <dialog id="rebuild-dialog" aria-labelledby="rebuild-heading" aria-describedby="rebuild-info">
     <h2 id="rebuild-heading">블로그 전체를 다시 빌드하고 배포할까요?</h2>
     <p class="note" id="rebuild-info">서버에 저장한 코드와 현재 발행된 글의 원본을 반영합니다. 커밋하지 않은 변경 사항도 포함됩니다.</p>
-    <p class="note">초안과 미발행 글은 제외됩니다. 빌드에 실패하면 기존 블로그가 유지됩니다.</p>
+    <p class="note">공개용과 개인용을 순서대로 빌드합니다. 두 버전 모두 검사를 통과해야 함께 교체됩니다.</p>
     <p role="status" hidden>블로그를 빌드하고 있습니다. 배포가 끝날 때까지 기다려 주세요.</p>
     <p role="alert" hidden></p>
     <div class="tools">
@@ -52,7 +55,8 @@ if (Astro.url.searchParams.has('storage')) {
     </div>
     <dl>
       <dt>최근 배포</dt><dd id="deployed">{format.format((await lstat(link)).mtime)} KST</dd>
-      <dt>발행된 글</dt><dd>{live.size}개{isPublishing() && ' · 빌드 중'}</dd>
+      <dt><a href="https://musik.gallery/" target="_blank" rel="noopener noreferrer">공개용 ↗</a></dt><dd id="public-count">{visible?.size}개</dd>
+      <dt><a href="https://my.musik.gallery/" target="_blank" rel="noopener noreferrer">개인용 ↗</a></dt><dd id="private-count">{live.size}개{isPublishing() && ' · 빌드 중'}</dd>
     </dl>
     <p class="note">갤러리, 명언, 테마와 발행된 글의 변경 사항을 반영합니다. 초안과 미발행 글은 제외합니다.</p>
   </section>
@@ -111,7 +115,9 @@ if (Astro.url.searchParams.has('storage')) {
         });
         const data = await response.json();
         if (response.ok && Number.isInteger(data.postCount)) {
-          result.textContent = '블로그 배포 완료 · 발행된 글 ' + data.postCount + '개 · ' + ((performance.now() - start) / 1000).toFixed(1) + '초';
+          document.getElementById('public-count')!.textContent = data.publicCount + '개';
+          document.getElementById('private-count')!.textContent = data.postCount + '개';
+          result.textContent = '배포 완료 · 공개용 ' + data.publicCount + '개 · 개인용 ' + data.postCount + '개 · ' + ((performance.now() - start) / 1000).toFixed(1) + '초';
           document.getElementById('deployed')!.textContent = '방금 배포함';
           document.getElementById('backup-state')!.textContent = '백업 관리에서 갱신 상태를 확인하세요.';
           result.hidden = false;

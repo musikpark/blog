@@ -5,9 +5,9 @@ import { previewHeading, alignPreview, rememberPosition } from './editor-positio
 import { moveBlock } from './move-block.mjs';
 import { setupOutline, setupBacklinks } from './outline.mjs';
 import { writingTools, setupNavigation, insertFold } from './writing-tools.mjs';
-import { searchPanelOpen } from '@codemirror/search';
+import { closeSearchPanel, searchPanelOpen } from '@codemirror/search';
 import type { ViewUpdate } from '@codemirror/view';
-import { updateEditorMenu, completionKey } from './wiki-completion.mjs';
+import { updateEditorMenu, completionKey, setLinkEdition } from './wiki-completion.mjs';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
@@ -25,13 +25,18 @@ import { smartTypography } from './smart-typography.mjs';
 import { activeCellPosition, resumeTable, formatActiveCell, insertTable, liveTables } from './live-tables.mjs';
 import { liveImages, mediaFocus } from './live-images.mjs';
 import { setupMedia } from './media-editor';
-import { orderedCategories } from './post-categories.mjs';
+import { orderedCategories, privateMemberships } from './post-categories.mjs';
 import { setupThumbnail } from './post-thumbnail';
 
+const editionBar = document.getElementById('edition-bar')!;
+const editionAction = document.querySelector<HTMLButtonElement>('#edition-action')!;
+const publicTab = document.querySelector<HTMLButtonElement>('#edition-public')!;
+const personalTab = document.querySelector<HTMLButtonElement>('#edition-personal')!;
 const form = document.querySelector<HTMLFormElement>('#writer')!;
 const saveButton = form.querySelector<HTMLButtonElement>('[type=submit]')!;
 const renameButton = document.querySelector<HTMLButtonElement>('#rename-slug');
 const publishButton = document.querySelector<HTMLButtonElement>('#publish');
+const unpublishedButton = document.querySelector<HTMLButtonElement>('#save-unpublished');
 const keepDateButton = document.querySelector<HTMLButtonElement>('#publish-keep-date');
 const unpublishButton = document.querySelector<HTMLButtonElement>('#unpublish');
 const status = document.getElementById('status')!;
@@ -56,6 +61,7 @@ let contentVersion = 0;
 let savedContent = 0;
 
 function updateButtons() {
+  editionAction.disabled = personalTab.disabled = publicTab.disabled = uploadingCover || publishing || !!saving;
   const pendingContent = contentVersion !== savedContent;
   const memoOnly = !pendingContent && !!(form.dataset.original || form.dataset.revision);
   saveButton.textContent = memoOnly && generation !== clean ? '메모 저장' : '초안 저장';
@@ -69,6 +75,7 @@ function updateButtons() {
     const unchanged = !form.dataset.revision && !pendingContent;
     if (renameButton) renameButton.disabled = busy;
     publishButton.disabled = busy || (publishButton.dataset.live === 'yes' && unchanged);
+    if (unpublishedButton) unpublishedButton.disabled = busy || unchanged;
     if (keepDateButton) keepDateButton.disabled = busy || unchanged;
   }
 }
@@ -121,12 +128,11 @@ document.getElementById('insert-table')!.onclick = () => insertTable(editor);
 const blockCommands = { 'insert-table': insertTable, 'insert-fold': insertFold };
 let position: ReturnType<typeof rememberPosition>;
 let updateCodeBlock: (update: ViewUpdate) => void;
-let updateOutline: (update: ViewUpdate) => void;
+let updateOutline: (update?: ViewUpdate) => void;
 let updateNavigation: (update: ViewUpdate) => void;
-const editor = new EditorView({
-  parent: container,
-  state: EditorState.create({
-    doc: container.dataset.body,
+function createEditorState(doc = ''): EditorState {
+  return EditorState.create({
+    doc,
     extensions: [
       postMarkdownLanguage, history(), presentation.of(presentationMode(false)),
       Prec.high(EditorView.domEventHandlers({
@@ -168,11 +174,12 @@ const editor = new EditorView({
         }
       }),
     ],
-  }),
-});
+  });
+}
+const editor = new EditorView({ parent: container, state: createEditorState(container.dataset.body) });
 delete container.dataset.body;
 updateOutline = setupOutline(editor);
-setupBacklinks();
+const setBacklinkEdition = setupBacklinks();
 updateNavigation = setupNavigation(editor, (open: boolean) => [
   presentation.reconfigure(presentationMode(open)), mediaFocus(editor.hasFocus),
 ]);
@@ -215,14 +222,6 @@ calloutForm.onsubmit = event => {
   callout.close();
   editor.dispatch({ ...edit, annotations: isolateHistory.of('full'), scrollIntoView: true });
 };
-const targetLine = Number(new URLSearchParams(location.search).get('line'));
-if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state.doc.lines) {
-  const { from } = editor.state.doc.line(targetLine);
-  editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) });
-  editor.focus();
-  container.scrollIntoView({ block: 'center' });
-}
-position = rememberPosition(editor, form, targetLine);
 updateCodeBlock = setupCodeBlocks(editor);
 const refreshAttachments = setupMedia(editor);
 document.addEventListener('pointerdown', event => {
@@ -230,7 +229,7 @@ document.addEventListener('pointerdown', event => {
     if (!source.contains(event.target as Node)) source.open = false;
   }
 });
-const getThumbnail = setupThumbnail(editor, changed, state => {
+const { read: getThumbnail, show: showThumbnail } = setupThumbnail(editor, changed, state => {
   uploadingCover = state;
   updateButtons();
 });
@@ -238,20 +237,121 @@ count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
 memo.oninput = changed;
 for (const id of ['title', 'description', 'slug']) document.getElementById(id)!.oninput = changed;
 
+type Version = { title: string; description: string; image: string; body: string };
+type Inactive = Version & { state?: EditorState; scroll?: number };
+let other: Inactive | null = editionBar.dataset.personal ? JSON.parse(editionBar.dataset.personal) : null;
+delete editionBar.dataset.personal;
+let editingPersonal = false;
+
+function currentVersion(): Version {
+  return { title: value('title'), description: value('description'), image: getThumbnail(), body: editor.state.doc.toString() };
+}
+
+function versions() {
+  const current = currentVersion();
+  if (!other) return { ...current, personal: null, editingPersonal: false };
+  const { title, description, body, image = '' } = other;
+  const inactive = { title, description, body, image };
+  return editingPersonal ? { ...inactive, personal: current, editingPersonal }
+    : { ...current, personal: inactive, editingPersonal };
+}
+
+function showEditionControls() {
+  editionBar.hidden = !other;
+  publicTab.setAttribute('aria-pressed', String(!editingPersonal));
+  personalTab.setAttribute('aria-pressed', String(editingPersonal));
+  editionAction.textContent = other ? '개인용 삭제' : '개인용 추가';
+  editionAction.classList.toggle('remove', !!other);
+  document.getElementById('edition-note')!.textContent = other
+    ? '슬러그·갤러리·날짜·메모는 공유하며 두 버전을 함께 저장합니다.'
+    : '현재 글을 복사해 개인용 버전을 만듭니다.';
+  updateVisibility();
+}
+
+// Keep the inactive document's undo stack and selection separate. Reuse one
+// view so there is still just one set of listeners, dialogs and media widgets.
+function switchEdition(personal: boolean) {
+  if (!other || editingPersonal === personal || uploadingCover || publishing) return;
+  if (searchPanelOpen(editor.state)) closeSearchPanel(editor);
+  const next = other;
+  other = { ...currentVersion(), state: editor.state, scroll: editor.scrollDOM.scrollTop };
+  editingPersonal = personal;
+  document.querySelector<HTMLInputElement>('#title')!.value = next.title;
+  document.querySelector<HTMLTextAreaElement>('#description')!.value = next.description;
+  showThumbnail(next.image ?? '');
+  editor.setState(next.state ?? createEditorState(next.body));
+  refreshMode();
+  editor.scrollDOM.scrollTop = next.scroll ?? 0;
+  count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
+  refreshAttachments(next.body);
+  updateOutline();
+  showEditionControls();
+  needsFormat = true;
+  updateButtons();
+  const url = new URL(location.href);
+  url.searchParams.delete('line');
+  if (personal) url.searchParams.set('edition', 'personal');
+  else url.searchParams.delete('edition');
+  window.history.replaceState(null, '', url);
+}
+publicTab.onclick = () => switchEdition(false);
+personalTab.onclick = () => switchEdition(true);
+editionAction.onclick = () => {
+  if (other) {
+    if (!window.confirm('개인용 버전을 삭제할까요? 공개용 내용은 유지되며, 다음 발행부터 개인 사이트에도 같은 내용이 표시됩니다.')) return;
+    switchEdition(false);
+    other = null;
+    showEditionControls();
+  } else {
+    other = currentVersion();
+    switchEdition(true);
+  }
+  changed();
+};
+
+const visibility = document.querySelector<HTMLSelectElement>('#post-visibility')!;
+const privacyNote = document.getElementById('post-visibility-note')!;
+const hiddenGalleries = new Map<string, Map<string, string>>();
+function updateVisibility() {
+  const direct = visibility.value === 'private';
+  const inherited = privateMemberships(Object.fromEntries(selected), hiddenGalleries);
+  const hidden = direct || inherited.length > 0;
+  const edition = editingPersonal || (!other && hidden) ? 'private' : 'public';
+  setLinkEdition(edition);
+  setBacklinkEdition?.(edition);
+  visibility.options[0].text = inherited.length ? '갤러리 설정 따름 (비공개)' : '공개 (갤러리 설정 따름)';
+  privacyNote.classList.toggle('privacy-notice', hidden);
+  privacyNote.textContent = direct ? '이 글은 갤러리 설정과 관계없이 개인용에만 표시됩니다.'
+    : hidden ? '비공개 갤러리 소속으로 개인용에만 표시됩니다. (' + inherited.join(', ') + ')'
+    : other ? '공개 사이트에는 공개용, 개인 사이트에는 개인용이 표시됩니다.'
+      : '발행하면 공개용과 개인용에 모두 표시됩니다.';
+  return hidden;
+}
+visibility.onchange = () => { updateVisibility(); changed(); };
+
 for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group]')) {
   const key = select.dataset.group!;
   const tags = document.getElementById(key)!;
   let ids: string[] = JSON.parse(tags.dataset.selected!);
-  const names = new Map(Array.from(select.options, option => [option.value, option.text] as const));
+  const names = new Map<string, string>();
+  const hidden = new Map<string, string>();
+  for (const option of select.options) {
+    const title = option.dataset.privateTitle;
+    names.set(option.value, title ?? option.text);
+    if (title !== undefined) hidden.set(option.value, title);
+  }
+  hiddenGalleries.set(key, hidden);
   galleryNames.set(key, names);
   function render() {
     ids = orderedCategories(ids, key === 'mcategories');
     selected.set(key, ids);
+    updateVisibility();
     tags.replaceChildren();
     for (const option of select.options) option.disabled = ids.includes(option.value);
     for (const id of ids) {
       const button = document.createElement('button');
-      const name = names.get(id) ?? id;
+      const name = (names.get(id) ?? id) + (hidden.has(id) ? ' · 비공개' : '');
+      button.classList.toggle('private-tag', hidden.has(id));
       button.type = 'button';
       button.textContent = name + ' ×';
       button.setAttribute('aria-label', name + ' 제거');
@@ -273,6 +373,18 @@ for (const select of form.querySelectorAll<HTMLSelectElement>('select[data-group
     changed();
   };
 }
+
+showEditionControls();
+const openParams = new URLSearchParams(location.search);
+const targetLine = Number(openParams.get('line'));
+if (openParams.get('edition') === 'personal') switchEdition(true);
+if (Number.isInteger(targetLine) && targetLine > 0 && targetLine <= editor.state.doc.lines) {
+  const { from } = editor.state.doc.line(targetLine);
+  editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+  editor.focus();
+  container.scrollIntoView({ block: 'center' });
+}
+position = rememberPosition(editor, form, targetLine, () => editingPersonal);
 
 const blockFormats: Record<string, [string, string]> = {
   heading: ['## ', '소제목'], quote: ['> ', '인용문'], list: ['- ', '항목'],
@@ -371,13 +483,13 @@ async function saveVersion(version: number, manual: boolean) {
       return;
     }
     const doc = editor.state.doc;
-    const body = doc.toString();
+    const snapshot = versions();
     const response = await fetch('/api/drafts/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...form.dataset, format: manual ? (check ? 'check' : 'save') : undefined,
-        title: value('title'), description: value('description'),
-        slug: value('slug').trim(), body, image: getThumbnail(), memo: existing ? undefined : text,
+        ...snapshot, private: visibility.value === 'private',
+        slug: value('slug').trim(), memo: existing ? undefined : text,
         categories: selected.get('categories'), mcategories: selected.get('mcategories'),
       }),
     });
@@ -387,7 +499,7 @@ async function saveVersion(version: number, manual: boolean) {
     if (response.status === 413) throw new Error('저장할 내용이 너무 큽니다. 글의 길이를 확인하세요.');
     const data = await response.json();
     if (response.ok && check && (data.unchanged || data.skipped)) {
-      if (editor.state.doc === doc) needsFormat = false;
+      if (snapshot.editingPersonal === editingPersonal && editor.state.doc === doc) needsFormat = false;
       status.textContent = data.skipped ? '정리 생략 · 원문 유지' : '변경 사항 없음';
       return;
     }
@@ -397,7 +509,7 @@ async function saveVersion(version: number, manual: boolean) {
     form.dataset.revision = data.revision;
     savedContent = content;
     // Only apply offsets to the very document sent. Typing during a request wins.
-    const formatted = manual && editor.state.doc === doc && !editor.composing;
+    const formatted = manual && snapshot.editingPersonal === editingPersonal && editor.state.doc === doc && !editor.composing;
     if (formatted) {
       needsFormat = false;
       if (data.edits?.length) {
@@ -405,10 +517,10 @@ async function saveVersion(version: number, manual: boolean) {
           annotations: isolateHistory.of('full') });
       }
     }
-    if (contentVersion === content) refreshAttachments(editor.state.doc === doc ? body : editor.state.doc.toString());
+    if (contentVersion === content) refreshAttachments();
     if (!location.search.startsWith('?draft=')) {
       position.store();
-      window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id);
+      window.history.replaceState(null, '', '/write/?draft=' + form.dataset.id + (editingPersonal ? '&edition=personal' : ''));
       document.querySelector('h1')!.textContent = '초안 편집';
       document.title = '초안 편집 | 무식 갤러리 관리';
     }
@@ -451,32 +563,51 @@ if (publishButton) {
   const description = state.textContent;
   const wasLive = publishButton.dataset.live === 'yes';
   updateButtons();
-  type Action = 'publish' | 'keepDate' | 'withdraw';
+  type Action = 'publish' | 'keepDate' | 'withdraw' | 'unpublished';
   let action: Action;
-  const check = setupPreflight(editor, dialog, confirm);
+  const check = setupPreflight(editor, dialog, confirm, switchEdition);
   function ask(next: Action, only = false) {
     action = next;
     const withdraw = action === 'withdraw';
+    const hidden = action === 'unpublished';
+    const scope = document.getElementById('publish-visibility')!;
+    const isHidden = updateVisibility();
+    scope.hidden = withdraw;
+    scope.classList.toggle('privacy-notice', isHidden);
+    scope.textContent = (hidden ? '추후 발행 시 ' : '') + (isHidden
+      ? (visibility.value === 'private' ? '비공개 · 개인용에만 표시' : '비공개 갤러리 소속 · 개인용에만 표시')
+      : other ? '공개 · 두 사이트에 각 버전을 함께 배포합니다.'
+        : '공개 · 공개용과 개인용에 표시');
     const slug = withdraw ? form.dataset.original : value('slug').trim();
-    document.getElementById('publish-name')!.textContent = withdraw ? unpublishButton!.dataset.title! : value('title');
-    document.getElementById('publish-address')!.textContent = 'https://musik.gallery/posts/' + slug + '/';
-    title.textContent = withdraw ? '이 글의 발행을 취소할까요?'
+    const snapshot = versions();
+    document.getElementById('publish-name')!.textContent = withdraw ? unpublishButton!.dataset.title!
+      : snapshot.personal ? '공개용 · ' + snapshot.title + ' / 개인용 · ' + snapshot.personal.title : snapshot.title;
+    const path = '/posts/' + slug + '/';
+    document.getElementById('publish-address')!.textContent =
+      (isHidden ? '' : 'https://musik.gallery' + path + ' · ') + 'https://my.musik.gallery' + path;
+    title.textContent = hidden ? '미발행 글로 저장할까요?' : withdraw ? '이 글의 발행을 취소할까요?'
       : action === 'keepDate' ? '수정일을 변경하지 않고 발행할까요?' : publishTitle;
-    state.textContent = withdraw
+    state.textContent = hidden
+      ? '초안을 게시글 원본으로 저장하고 초안 목록에서 제거합니다. 블로그에는 공개되지 않으며 나중에 미발행 탭에서 발행할 수 있습니다.'
+      : withdraw
       ? '블로그 목록과 본문이 사라지고 기존 주소로도 열 수 없습니다. 원본과 초안은 남아 있어 같은 주소로 다시 발행할 수 있습니다.'
       : description;
     cancel.textContent = withdraw ? '돌아가기' : '취소';
-    confirm.textContent = withdraw ? '발행 취소하기' : '발행하기';
+    confirm.textContent = hidden ? '미발행 저장' : withdraw ? '발행 취소하기' : '발행하기';
     if (only) title.textContent = '발행 전 검사';
-    state.hidden = confirm.hidden = document.getElementById('publish-address')!.hidden = only;
+    state.hidden = confirm.hidden = only;
+    document.getElementById('publish-address')!.hidden = only || hidden;
     if (only) cancel.textContent = '닫기';
     dialog.showModal();
-    void check(withdraw ? null : {
-      title: value('title'), slug, original: form.dataset.original, image: getThumbnail(),
-      categories: selected.get('categories'), mcategories: selected.get('mcategories'),
-      body: editor.state.doc.toString(),
-    });
+    const fields = { slug, original: form.dataset.original,
+      categories: selected.get('categories'), mcategories: selected.get('mcategories') };
+    const input = ({ title, image, body }: Version, edition: 'private' | 'public') =>
+      ({ ...fields, title, image, body, edition });
+    const primary = isHidden && !snapshot.personal ? 'private' : 'public';
+    void check(withdraw ? null : [input(snapshot, primary),
+      ...(snapshot.personal ? [input(snapshot.personal, 'private')] : [])], hidden);
   }
+  if (unpublishedButton) unpublishedButton.onclick = () => ask('unpublished');
   if (unpublishButton) unpublishButton.onclick = () => ask('withdraw');
   publishButton.onclick = () => ask('publish');
   if (keepDateButton) keepDateButton.onclick = () => ask('keepDate');
@@ -486,6 +617,7 @@ if (publishButton) {
   confirm.onclick = async () => {
     if (publishing || confirm.disabled || confirm.hidden) return;
     const withdrawing = action === 'withdraw';
+    const hidden = action === 'unpublished';
     publishing = cancel.disabled = confirm.disabled = true;
     updateButtons();
     error.hidden = true;
@@ -496,24 +628,25 @@ if (publishButton) {
       }
       const useOriginal = !!form.dataset.original && !form.dataset.revision;
       if (withdrawing && !useOriginal) throw new Error('목록에서 발행된 원본을 열어 다시 시도하세요.');
-      if (!useOriginal && !form.dataset.revision) throw new Error('초안을 먼저 저장하세요.');
-      state.textContent = status.textContent = '블로그를 빌드하고 있습니다…';
+      if ((hidden || !useOriginal) && !form.dataset.revision) throw new Error('초안을 먼저 저장하세요.');
+      state.textContent = status.textContent = hidden ? '미발행 글을 저장하고 있습니다…' : '블로그를 빌드하고 있습니다…';
       const { id, revision, original, originalHash } = form.dataset;
+      const expectedPrivate = updateVisibility();
       const response = await fetch('/api/publish/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(useOriginal
-          ? { slug: original, originalHash, visible: !withdrawing }
-          : { id, revision, wasLive, keepUpdatedDate: action === 'keepDate' }),
+        body: JSON.stringify(hidden ? { action: 'unpublished', id, revision } : useOriginal
+          ? { slug: original, originalHash, visible: !withdrawing, expectedPrivate }
+          : { id, revision, wasLive, expectedPrivate, keepUpdatedDate: action === 'keepDate' }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || '발행하지 못했습니다.');
+      if (!response.ok) throw new Error(result.error || (hidden ? '미발행 글을 저장하지 못했습니다.' : '발행하지 못했습니다.'));
       publishing = false;
-      location.replace((withdrawing ? '/?unpublished=' : '/?published=') + encodeURIComponent(result.slug));
+      location.replace((hidden ? '/?savedUnpublished=' : withdrawing ? '/?unpublished=' : '/?published=') + encodeURIComponent(result.slug));
     } catch (reason) {
       error.textContent = reason instanceof Error && !(reason instanceof SyntaxError) && !(reason instanceof TypeError)
-        ? reason.message : '연결이 끊겼습니다. 다시 발행하기 전에 새 탭에서 게시글 목록을 확인하세요.';
+        ? reason.message : '연결이 끊겼습니다. 다시 시도하기 전에 새 탭에서 게시글 목록을 확인하세요.';
       error.hidden = false;
-      status.textContent = withdrawing ? '발행 취소 실패' : '발행 실패';
+      status.textContent = hidden ? '미발행 저장 실패' : withdrawing ? '발행 취소 실패' : '발행 실패';
       publishing = cancel.disabled = confirm.disabled = false;
       updateButtons();
       dialog.close();

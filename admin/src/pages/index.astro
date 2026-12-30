@@ -1,4 +1,5 @@
 ---
+import { privateMemberships } from '../post-categories.mjs';
 import ListFilters from '../ListFilters.astro';
 import Shell from '../layouts/Shell.astro';
 import DraftDialog from '../DraftDialog.astro';
@@ -10,10 +11,16 @@ const [{ drafts, posts }, regular, minor, live] = await Promise.all([
 const published = Astro.url.searchParams.get('published');
 const restored = drafts.find(draft => draft.id === Astro.url.searchParams.get('restored'));
 const success = published && live?.has(published) && posts.find(post => post.slug === published);
-const hidden = Astro.url.searchParams.get('unpublished');
+const publicSuccess = success && (await liveSlugs('public'))?.has(success.slug);
+const savedUnpublished = Astro.url.searchParams.get('savedUnpublished');
+const hidden = savedUnpublished || Astro.url.searchParams.get('unpublished');
 const withdrawn = live && hidden && !live.has(hidden) && posts.find(post => post.slug === hidden);
 const labels = new Map(regular.map(g => [g.id, g.title]));
 const minors = new Map(minor.map(g => [g.id, g.title]));
+const hiddenGalleries = new Map([
+  ['categories', new Map(regular.filter(g => g.private).map(g => [g.id, g.title]))],
+  ['mcategories', new Map(minor.filter(g => g.private).map(g => [g.id, g.title]))],
+]);
 const count = live ? posts.filter(post => live.has(post.slug)).length : posts.length;
 const tabs = [
   ['all', '전체', posts.length + drafts.length],
@@ -24,6 +31,12 @@ const tabs = [
 const edits = new Map(drafts.filter(d => d.meta._draft.original).map(d => [d.meta._draft.original, d]));
 const recoveredSlug = Astro.url.searchParams.get('recovered');
 const recovered = recoveredSlug && posts.find(p => p.slug === recoveredSlug);
+function dateTitle(date: string, draft: boolean, updated?: string) {
+  const stamp = (value: string) => value.slice(0, 16).replace('T', ' ');
+  if (draft) return '마지막 저장 ' + stamp(date);
+  const created = date ? '작성일 ' + stamp(date) : '작성일 없음';
+  return updated ? created + '\n수정일 ' + stamp(updated) : created;
+}
 const rows = [
   ...drafts.map(draft => ({
     kind: 'draft', edit: undefined, revision: draft.revision, url: '/write/?draft=' + draft.id, meta: draft.meta, slug: draft.slug, draft,
@@ -31,7 +44,7 @@ const rows = [
   })),
   ...posts.map(post => ({
     ...post, draft: undefined, edit: edits.get(post.slug), kind: live && !live.has(post.slug) ? 'unpublished' : 'post', url: '/write/?post=' + encodeURIComponent(post.slug),
-    date: String(post.meta.updDate ?? post.meta.pubDate),
+    date: String(post.meta.pubDate ?? ''),
   })),
 ];
 ---
@@ -61,34 +74,46 @@ const rows = [
   </p>}
   {success && <p class="published" role="status">
     「{success.meta.title}」 발행 완료
-    <a href={'https://musik.gallery/posts/' + success.slug + '/'} target="_blank" rel="noopener noreferrer">블로그에서 보기 ↗</a>
+    {publicSuccess && <a href={'https://musik.gallery/posts/' + success.slug + '/'} target="_blank" rel="noopener noreferrer">공개용 ↗</a>}
+    <a href={'https://my.musik.gallery/posts/' + success.slug + '/'} target="_blank" rel="noopener noreferrer">개인용 ↗</a>
   </p>}
   {withdrawn && <p class="published" role="status">
-    「{withdrawn.meta.title}」 발행을 취소했습니다. 원본과 초안은 보관됩니다.
+    「{withdrawn.meta.title}」 {savedUnpublished ? '미발행 글로 저장했습니다.' : '발행을 취소했습니다. 원본과 초안은 보관됩니다.'}
     <a href={'/write/?post=' + encodeURIComponent(withdrawn.slug)}>미발행 글 열기</a>
   </p>}
   <ListFilters tabs={tabs} label="글" placeholder="제목, 설명, 슬러그, 갤러리, 메모 검색" />
   <div class="list">
-    <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span>최근 수정일</span></div>
-    {rows.map(({ kind, url, meta, date, slug, draft, revision, edit }) => (
-      <div class="entry" data-kind={kind} data-id={draft?.id ?? slug} data-revision={revision}
+    <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span title="게시글은 작성일, 초안은 마지막 저장일">작성일 · 저장일</span></div>
+    {rows.map(({ kind, url, meta, date, slug, draft, revision, edit }) => {
+      const inherited = privateMemberships(meta, hiddenGalleries);
+      return <div class="entry" data-kind={kind} data-id={draft?.id ?? slug} data-revision={revision}
         data-edit={edit?.id} data-edit-revision={edit?.revision}>
         <span class="kind">{kind === 'draft' ? '초안' : kind === 'unpublished' ? '미발행' : live ? '발행됨' : '게시글'}</span>
         <a class="summary" href={url}>
-          <strong>{meta.title || '제목 없음'}</strong>
+          <strong>
+            {(meta.private || inherited.length > 0) &&
+              <span class="privacy-badge" title={inherited.length ? '비공개 갤러리 · ' + inherited.join(', ') : '게시글에서 직접 설정'}>
+                {meta.private ? '비공개' : '갤러리 비공개'}
+              </span>}
+            {meta.personal && <span class="privacy-badge edition-badge" title="공개용과 개인용을 따로 작성한 글">버전 2개</span>}
+            {meta.title || '제목 없음'}
+          </strong>
           {meta.description && <small>{meta.description}</small>}
           {meta.memo && <small class="post-memo"><span>메모</span>{meta.memo}</small>}
         </a>
+        {meta.personal && <span hidden data-search>{meta.personal.title} {meta.personal.description}</span>}
         {slug && <span hidden data-search>{slug}</span>}
         <div class="tags">
           {meta.categories?.map((id: string) => <span>{labels.get(id) ?? id}</span>)}
           {meta.mcategories?.map((id: string) => <span>{minors.get(id) ?? id}ⓜ</span>)}
         </div>
-        <time datetime={date.slice(0,19)} title={date.slice(0,16).replace('T',' ')}>{date.slice(0,10).replaceAll('-', '.')}</time>
+        <time datetime={date.slice(0,19) || undefined} title={dateTitle(date, !!draft, meta.updDate)}>
+          {date.slice(0,10).replaceAll('-', '.') || '—'}
+        </time>
         {(draft || live) && <button data-action="trash" aria-haspopup="dialog"
           aria-label={(meta.title || '제목 없음') + (draft ? ' 초안 삭제' : ' 게시글 삭제')}>삭제</button>}
-      </div>
-    ))}
+      </div>;
+    })}
     <p id="empty" hidden={rows.length > 0}>표시할 글이 없습니다.</p>
   </div>
   <p class="note">수정 중인 초안이 있으면 해당 초안을 엽니다. 메모만 바꾸면 수정일은 유지됩니다. {live && '미발행 글은 직접 발행할 때까지 블로그에 표시되지 않습니다.'}</p>

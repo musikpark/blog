@@ -1,28 +1,32 @@
 import { execFile } from 'node:child_process';
+import { parse } from 'yaml';
 import { randomUUID, createHash } from 'node:crypto';
 import {
   lstatSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync, linkSync, symlinkSync,
 } from 'node:fs';
 import { chmod, cp, mkdir, readdir, readlink, rm, writeFile, stat, readFile } from 'node:fs/promises';
-import { join, resolve, relative } from 'node:path';
+import { join, resolve, relative, extname } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { lintBody } from './post-lint.mjs';
+import remarkPublish from '../../../src/lib/remark-publish.mjs';
+import { lintBody, parseBody } from './post-lint.mjs';
 import { contentRoot, imagesRoot, releasesRoot } from '../../paths.mjs';
-import { archivePost, checkRemoval, changeTrash, draftPath, DraftError, openDraft, originals, postVersion, serializePost, splitDocument } from './library.mjs';
+import {
+  archivePost, checkRemoval, changeTrash, galleryFiles, draftPath, DraftError, ensurePrivateFolder, openDraft,
+  originals, postPath, postVersion, renamedDocuments, serializePost, splitDocument, validateChoices,
+} from './library.mjs';
 import { copyUploads, publishImages } from './images.mjs';
 import { cleanCopiedUploads } from './cleanup.mjs';
 import { coverName } from '../../../src/lib/post-thumbnail.mjs';
 import { activateRename, planRename, stageRename, verifyRenameOutput } from './slug-rename.mjs';
-import { unusedOriginals } from './asset-scan.mjs';
 
 const root = resolve(contentRoot, '../..');
 const work = join(root, 'build');
-const buildInputs = ['src', 'public', 'package.json', 'tsconfig.json', 'astro.config.mjs'];
+const buildInputs = ['src', 'public', 'package.json', 'tsconfig.json', 'astro.config.mjs', 'astro.private.config.mjs'];
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // Keep reusable image and font caches. Clear interrupted builds on the next run.
 async function clearSnapshot() {
-  for (const name of [...buildInputs, 'dist', '.astro', 'node_modules/.astro/data-store.json']) {
+  for (const name of [...buildInputs, 'dist', '.astro', 'node_modules/.astro/data-store.json', 'node_modules/.astro-private/data-store.json']) {
     await rm(join(work, name), { recursive: true, force: true });
   }
 }
@@ -38,19 +42,20 @@ async function prepareRelease(dir) {
   }
 }
 
-async function postSlugs(dir) {
-  const posts = await readdir(join(dir, 'posts'), { withFileTypes: true }).catch(error => {
+async function routeIds(dir, section) {
+  const posts = await readdir(join(dir, section), { withFileTypes: true }).catch(error => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
   return new Set(posts.filter(e => e.isDirectory()).map(e => e.name));
 }
 
-export async function liveSlugs() {
+// The personal site contains every published post, even if the public site is empty.
+export async function liveSlugs(edition = 'private') {
   if (!releasesRoot) return null;
-  const dir = join(releasesRoot, 'html');
+  const dir = join(releasesRoot, 'html', edition);
   await stat(join(dir, 'index.html'));
-  return postSlugs(dir);
+  return routeIds(dir, 'posts');
 }
 
 function checkedDraft(id, revision) {
@@ -62,6 +67,9 @@ function checkedDraft(id, revision) {
   if (original && original !== slug) throw new DraftError('기존 글의 슬러그를 유지해 주세요. 원래 주소는 ' + original + '입니다.');
   if (!meta.categories?.length) throw new DraftError('일반 갤러리를 하나 이상 선택하세요.');
   if (!body.trim()) throw new DraftError('본문을 입력하세요.');
+  if (meta.personal && (!meta.personal.title?.trim() || !meta.personal.body?.trim())) {
+    throw new DraftError('개인용 제목과 본문을 입력하세요.');
+  }
   return draft;
 }
 
@@ -75,9 +83,16 @@ function verifySource(draft, path) {
   return meta?.memo;
 }
 
-export function buildSite(cwd) {
+export async function buildSite(cwd) {
+  // One snapshot and two sequential compilations keep peak memory bounded.
+  await buildEdition(cwd, 'public');
+  await buildEdition(cwd, 'private');
+}
+
+function buildEdition(cwd, edition) {
+  const config = edition === 'private' ? ['--config', 'astro.private.config.mjs'] : [];
   return new Promise((done, fail) => {
-    execFile(process.execPath, [join(root, 'node_modules/astro/bin/astro.mjs'), 'build'], {
+    execFile(process.execPath, [join(root, 'node_modules/astro/bin/astro.mjs'), 'build', ...config], {
       cwd, timeout: 180000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024,
       env: {
         PATH: process.env.PATH, HOME: cwd, ASTRO_TELEMETRY_DISABLED: '1',
@@ -89,7 +104,7 @@ export function buildSite(cwd) {
       console.error('Publication build failed:', lines.slice(-3000));
       const message = error.killed ? '빌드 시간 제한을 초과했습니다.' :
         lines.split('\n').filter(line => !/^\s*at /.test(line)).slice(0, 5).join('\n').slice(0, 500);
-      fail(new DraftError('빌드에 실패했습니다. MDX 문법과 첨부 파일을 확인하세요.\n' + message, 422));
+      fail(new DraftError((edition === 'public' ? '공개용' : '개인용') + ' 빌드에 실패했습니다. MDX 문법과 첨부 파일을 확인하세요.\n' + message, 422));
     });
   });
 }
@@ -105,13 +120,62 @@ function switchSite(slot) {
   }
 }
 
+// Both directories share the post mount. Never replace another original.
+function switchPost(path, target, slot) {
+  if (path === target) {
+    if (slot) switchSite(slot);
+    return;
+  }
+  linkSync(path, target);
+  try { rmSync(path); }
+  catch (error) { rmSync(target); throw error; }
+  if (slot) {
+    try { switchSite(slot); }
+    catch (error) { renameSync(target, path); throw error; }
+  }
+}
+
+async function prepareVersion(meta, body, path, destination) {
+  const coverUpload = meta.image?.startsWith('uploads/') ? meta.image.slice(8) : undefined;
+  const prepared = await publishImages(body, destination, coverUpload);
+  if (coverUpload) meta.image = coverUpload;
+  const name = coverName(meta.image ?? '');
+  if (name && !lstatSync(join(destination, name), { throwIfNoEntry: false })?.isFile()) {
+    throw new DraftError('섬네일 파일을 찾을 수 없습니다. ' + name);
+  }
+  return { body: lintBody(prepared.body, path), uploads: prepared.uploads };
+}
+
+async function preparePost(draft, path, destination, keepUpdatedDate) {
+  const { meta, original } = draft;
+  if (meta.personal) {
+    // An unpublished save skips the build. Still validate both versions.
+    const tree = parseBody(draft.body, path);
+    if (path.endsWith('.mdx')) remarkPublish()(tree, {
+      fail(message) { throw new DraftError('공개용 본문 · ' + message, 422); },
+    });
+    parseBody(meta.personal.body, path);
+  }
+  const { body, uploads } = await prepareVersion(meta, draft.body, path, destination);
+  if (meta.personal) {
+    const personal = await prepareVersion(meta.personal, meta.personal.body, path, destination);
+    meta.personal.body = personal.body;
+    for (const [name, version] of personal.uploads) uploads.set(name, version);
+  }
+  // First save as an article (published or not) records the wall-clock date in Japan time.
+  if (!original || !keepUpdatedDate) {
+    meta[original ? 'updDate' : 'pubDate'] = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
+  }
+  return { source: serializePost(meta, body), uploads };
+}
+
 // Only the final replacements run synchronously, so no other editor save can
 // interleave the revision check, source update and atomic nginx root switch.
-function activate(draft, path, source, slot) {
+function activate(draft, path, source, target, slot) {
   checkedDraft(draft.id, draft.revision);
   const memo = verifySource(draft, path);
   if (draft.original && (memo || '') !== (draft.meta.memo || '')) {
-    throw new DraftError('빌드 중 메모가 변경됐습니다. 다시 발행하세요.', 409);
+    throw new DraftError('메모가 변경됐습니다. 다시 시도하세요.', 409);
   }
   const temp = path + '.' + randomUUID();
   const previous = temp + '.previous';
@@ -127,7 +191,8 @@ function activate(draft, path, source, slot) {
     if (draft.original) renameSync(temp, path);
     else linkSync(temp, path);
     replaced = true;
-    switchSite(slot);
+    switchPost(path, target, slot);
+    renamedDocuments();
   } catch (error) {
     if (moved) renameSync(retired, draftFile);
     if (replaced) {
@@ -137,19 +202,26 @@ function activate(draft, path, source, slot) {
     throw error;
   } finally {
     try { rmSync(temp, { force: true }); } catch (error) { console.error(error); }
+    if (!replaced && draft.original) {
+      try { rmSync(previous, { force: true }); } catch (error) { console.error(error); }
+    }
   }
   for (const item of [retired, previous]) {
     try { rmSync(item, { force: true }); } catch (error) { console.error(error); }
   }
 }
 
-export function publish(id, revision, build = buildSite, { wasLive, keepUpdatedDate = false } = {}) {
-  return release({ id, revision, wasLive, keepUpdatedDate }, build);
+export function publish(id, revision, build = buildSite, { wasLive, keepUpdatedDate = false, expectedPrivate } = {}) {
+  return release({ id, revision, wasLive, keepUpdatedDate, expectedPrivate }, build);
 }
 
-// A visibility change rebuilds from the saved original without rewriting it or touching drafts.
-export function setPublished(slug, originalHash, visible, build = buildSite) {
-  return release({ slug, original: slug, originalHash, wasLive: !visible, visible }, build);
+export function saveUnpublished(id, revision) {
+  return release({ id, revision, wasLive: false, action: 'unpublished' });
+}
+
+// A visibility change moves the saved original without rewriting it or touching drafts.
+export function setPublished(slug, originalHash, visible, build = buildSite, expectedPrivate) {
+  return release({ slug, original: slug, originalHash, wasLive: !visible, visible, expectedPrivate }, build);
 }
 
 export async function postTrash(input, build = buildSite) {
@@ -178,6 +250,52 @@ export async function renameSlug(input, build = buildSite) {
   return (await planRename(input, await liveSlugs())).summary;
 }
 
+// Derive the allowlist independently from the staged YAML. Never infer
+// visibility from an already-built page or the editor's current form.
+async function expectedRoutes(base) {
+  const all = { posts: new Set(), g: new Set(), m: new Set() };
+  const visible = { posts: new Set(), g: new Set(), m: new Set() };
+  for (const [group, route] of [['gallery', 'g'], ['minor-gallery', 'm']]) {
+    for (const { id, path } of await galleryFiles(group, base)) {
+      all[route].add(id);
+      if (!parse(await readFile(path, 'utf8')).private) visible[route].add(id);
+    }
+  }
+  const dir = join(base, 'post');
+  for (const file of await readdir(dir)) {
+    if (!/^[^_].*\.mdx?$/.test(file)) continue;
+    const id = file.slice(0, -extname(file).length);
+    const { meta } = splitDocument(await readFile(join(dir, file), 'utf8'), true);
+    all.posts.add(id);
+    if (!meta.private && meta.categories.every(key => visible.g.has(key)) &&
+        (meta.mcategories ?? []).every(key => visible.m.has(key))) visible.posts.add(id);
+  }
+  return { private: all, public: visible };
+}
+
+async function verifyEdition(dir, expected, edition) {
+  const label = edition === 'public' ? '공개용' : '개인용';
+  async function verifyPage(name) {
+    const file = await stat(join(dir, name, 'index.html')).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!file?.isFile() || !file.size) throw new DraftError(label + ' 페이지가 없습니다. ' + name, 422);
+  }
+  await verifyPage('');
+  // A swapped build can have exactly the same routes in both editions.
+  const home = await readFile(join(dir, 'index.html'), 'utf8');
+  if (!home.includes('<meta name="musik-edition" content="' + edition + '"')) {
+    throw new DraftError(label + ' 빌드의 사이트 구분을 확인할 수 없습니다.', 422);
+  }
+  for (const [route, ids] of Object.entries(expected)) {
+    const generated = await routeIds(dir, route);
+    if (generated.size !== ids.size || [...generated].some(name => !ids.has(name))) {
+      throw new DraftError(label + ' 빌드의 ' + route + ' 목록이 공개 범위와 달라 배포를 중지했습니다.', 422);
+    }
+    for (const id of ids) await verifyPage(join(route, id));
+  }
+}
+
 let running = false;
 export const isPublishing = () => running;
 async function release(request, build) {
@@ -196,13 +314,18 @@ async function release(request, build) {
     const known = new Map(posts.map(post => [post.slug, post.path]));
     if (known.size !== posts.length) throw new DraftError('슬러그가 같은 게시글 원본이 있습니다.', 409);
     for (const name of live) {
-      if (!known.has(name)) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
+      const path = known.get(name);
+      if (!path) throw new DraftError('발행된 글의 원본이 없습니다. ' + name, 409);
+      if (path !== postPath(name, extname(path), true)) {
+        throw new DraftError('발행 중인 글이 미발행 폴더에 있습니다. ' + name, 409);
+      }
     }
 
     const removing = request.action === 'removePost';
     const plan = request.rename && await planRename(request.rename, live);
     // A full rebuild uses exactly the live set, even when it is empty.
-    let path;
+    const savingHidden = request.action === 'unpublished';
+    let path, target;
     if (!request.rebuild) {
       if (!slugPattern.test(slug)) throw new DraftError('슬러그를 확인하세요.');
       if (request.wasLive !== undefined && request.wasLive !== live.has(slug)) {
@@ -211,7 +334,7 @@ async function release(request, build) {
       if (original ? !known.has(slug) : known.has(slug) || live.has(slug)) {
         throw new DraftError('원본 또는 슬러그가 변경됐습니다.', 409);
       }
-      path = known.get(slug) ?? join(contentRoot, 'post', slug + '.mdx');
+      path = known.get(slug) ?? postPath(slug, '.mdx', !savingHidden);
       if (removing) {
         const version = await checkRemoval(request, path);
         if (!live.has(slug)) return archivePost(request, path, version, () => {});
@@ -220,6 +343,20 @@ async function release(request, build) {
       if (draft?.original) {
         if (memo) draft.meta.memo = memo;
         else delete draft.meta.memo;
+      }
+      if (savingHidden || request.visible === false || path === postPath(slug, extname(path), false)) ensurePrivateFolder();
+      target = postPath(slug, extname(path), !savingHidden && request.visible !== false);
+      if (savingHidden) {
+        // A private save never builds a site or activates a release. Validate even
+        // when the client skips preflight and the linter finds no whitespace to fix.
+        if (!draft.meta.personal) parseBody(draft.body, path);
+        await validateChoices('gallery', draft.meta.categories);
+        if (draft.meta.mcategories?.length) await validateChoices('minor-gallery', draft.meta.mcategories);
+        const { source, uploads } = await preparePost(draft, path, imagesRoot, false);
+        if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('발행 상태가 변경됐습니다.', 409);
+        activate(draft, path, source, target, null);
+        cleanCopiedUploads(uploads, imagesRoot);
+        return { slug };
       }
       if (request.visible === false) live.delete(slug);
       else live.add(slug);
@@ -239,44 +376,35 @@ async function release(request, build) {
       if (!live.has(post.slug) || post.slug === draft?.slug) continue;
       const bytes = await readFile(post.path);
       snapshot.set(post.path, createHash('sha256').update(bytes).digest('hex'));
-      await writeFile(staged(post.path), bytes);
+      await writeFile(staged(post.slug === slug ? target : post.path), bytes);
     }
     let source, uploads;
     if (draft) {
-      const coverUpload = draft.meta.image?.startsWith('uploads/') ? draft.meta.image.slice(8) : undefined;
-      const prepared = await publishImages(draft.body, staged(imagesRoot), coverUpload);
-      uploads = prepared.uploads;
-      if (coverUpload) draft.meta.image = coverUpload;
-      const name = coverName(draft.meta.image ?? '');
-      if (name && !lstatSync(join(staged(imagesRoot), name), { throwIfNoEntry: false })?.isFile()) {
-        throw new DraftError('섬네일 파일을 찾을 수 없습니다. ' + name);
-      }
-      // The collection expects unquoted wall-clock timestamps in Japan time.
-      // Edits inherit the original timestamps when the draft is created.
-      if (!original || !request.keepUpdatedDate) {
-        draft.meta[original ? 'updDate' : 'pubDate'] = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
-      }
-      source = serializePost(draft.meta, lintBody(prepared.body, path));
-      await writeFile(staged(path), source);
+      ({ source, uploads } = await preparePost(draft, path, staged(imagesRoot), request.keepUpdatedDate));
+      await writeFile(staged(target), source);
     }
     if (plan) await stageRename(plan, staged, live);
+    const routes = await expectedRoutes(staged(contentRoot));
+    if (routes.private.posts.size !== live.size || [...live].some(id => !routes.private.posts.has(id))) {
+      throw new DraftError('빌드할 원본이 발행 목록과 달라 배포를 중지했습니다.', 422);
+    }
+    if (request.expectedPrivate !== undefined && request.visible !== false &&
+        request.expectedPrivate !== !routes.public.posts.has(slug)) {
+      throw new DraftError('공개 범위가 변경됐습니다. 편집기를 새로 열고 확인하세요.', 409);
+    }
     await build(work);
     const output = join(work, 'dist');
-    if (plan) verifyRenameOutput(plan, output);
-    const generated = await postSlugs(output);
-    if (generated.size !== live.size || [...generated].some(name => !live.has(name))) {
-      throw new DraftError('빌드된 글 목록이 요청한 발행 상태와 달라 배포를 중지했습니다.', 422);
+    for (const edition of ['public', 'private']) {
+      await verifyEdition(join(output, edition), routes[edition], edition);
     }
-    for (const name of ['index.html', ...[...live].map(s => 'posts/' + s + '/index.html')]) {
-      const file = await stat(join(output, name));
-      if (!file.isFile() || !file.size) throw new DraftError('빌드 결과에 페이지가 없습니다. ' + name, 422);
-    }
+    if (plan) verifyRenameOutput(plan, join(output, 'private'));
 
-    const skip = await unusedOriginals(output, staged(imagesRoot));
     const standby = join(releasesRoot, slot);
     if (active !== await readlink(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
     await rm(standby, { recursive: true, force: true });
-    await cp(output, standby, { recursive: true, filter: file => !skip.has(file) });
+    for (const edition of ['public', 'private']) {
+      await cp(join(output, edition), join(standby, edition), { recursive: true });
+    }
     await prepareRelease(standby);
     for (const [file, hash] of snapshot) {
       const bytes = await readFile(file).catch(error => {
@@ -302,13 +430,15 @@ async function release(request, build) {
       if (active !== readlinkSync(join(releasesRoot, 'html'))) throw new DraftError('배포 상태가 변경됐습니다.', 409);
       archivePost(request, path, version, () => switchSite(slot));
     } else if (draft) {
-      activate(draft, path, source, slot);
+      activate(draft, path, source, target, slot);
       cleanCopiedUploads(uploads, imagesRoot);
-    } else {
-      if (!request.rebuild) verifySource(request, path);
-      switchSite(slot);
+    } else if (request.rebuild) switchSite(slot);
+    else {
+      verifySource(request, path);
+      switchPost(path, target, slot);
+      renamedDocuments();
     }
-    return request.rebuild ? { postCount: live.size } : { slug };
+    return request.rebuild ? { postCount: live.size, publicCount: routes.public.posts.size } : { slug };
   } finally {
     if (stagedBuild) await clearSnapshot().catch(error => console.error('Build cleanup failed:', error));
     running = false;

@@ -15,6 +15,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
       (writing && request.headers.get('origin') !== origin)) {
     return new Response('Forbidden', { status: 403 });
   }
+  // Nginx calls this endpoint before serving any personal page or asset.
+  // Never authorize it with a local editor session.
+  if (url.pathname === '/api/verify-access/') {
+    const allowed = access && request.method === 'GET' && await access(request.headers);
+    return new Response(null, { status: allowed ? 204 : 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   // In web mode local keys and session cookies never grant access.
   if (access) {
     if (!(await access(request.headers))) return new Response('Forbidden', { status: 403 });
@@ -28,7 +34,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (writing && url.pathname !== '/api/images/') {
     const length = request.headers.get('content-length');
     if (!length) return new Response(null, { status: 411 });
-    if (Number(length) > 2 * 1024 * 1024) return new Response(null, { status: 413 });
+    const limit = url.pathname === '/api/drafts/' ? 4 : 2;
+    if (Number(length) > limit * 1024 * 1024) return new Response(null, { status: 413 });
   }
   const response = await next();
   // Only authenticated preview images can be retained, with mandatory revalidation.

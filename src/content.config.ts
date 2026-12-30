@@ -1,6 +1,7 @@
 import { file, glob } from "astro/loaders";
 import { defineCollection, reference } from "astro:content";
 import { z } from "astro/zod";
+import { editionLoader } from "./lib/post-editions.mjs";
 import { coverPath } from "./lib/post-thumbnail.mjs";
 
 // Write unquoted YYYY-MM-DDTHH:mm:ss values without a timezone; they represent Japan time.
@@ -20,6 +21,7 @@ const gallery = defineCollection({
     base: './src/content/gallery',
   }),
   schema: ({ image }) => z.object({
+    private: z.boolean().default(false),
     title: z.string(),
     yomi: z.string().optional(),
     description: z.string(),
@@ -47,6 +49,7 @@ const minorGallery = defineCollection({
     },
   }),
   schema: ({ image }) => z.object({
+    private: z.boolean().default(false),
     title: z.string(),
     yomi: z.string().optional(),
     description: z.string(),
@@ -57,11 +60,12 @@ const minorGallery = defineCollection({
 });
 
 const post = defineCollection({
-  loader: glob({ 
-    pattern: '**/[^_]*.{md,mdx}',
+  loader: editionLoader(glob({
+    pattern: ['**/[^_]*.{md,mdx}', '!_unpublished/**'],
     base: './src/content/post',
-  }),
+  })),
   schema: ({ image }) => z.object({
+    private: z.boolean().default(false),
     title: z.string(),
     description: z.string(),
     image: z.string().transform(coverPath).pipe(image()).optional(),

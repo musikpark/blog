@@ -1,4 +1,5 @@
 ---
+import { getSiteContent } from '../lib/site-content';
 import { getGalleryHref, getGalleryKind, type GalleryEntry } from '../lib/gallery';
 
 type Props = (
@@ -10,7 +11,9 @@ const { gallery, postCount, editHref, title: customTitle, href: customHref } = A
 const title = gallery?.data.title ?? customTitle;
 const href = gallery ? getGalleryHref(gallery) : customHref;
 const isMinor = gallery && getGalleryKind(gallery) === 'm';
-const relatedSites = gallery?.data.relatedSites ?? [];
+const sites = gallery?.data.relatedSites ?? [];
+const isPublicLink = sites.length ? (await getSiteContent()).isPublicLink : undefined;
+const relatedSites = isPublicLink ? sites.filter(site => isPublicLink(site.url)) : sites;
 ---
 
 <header class="gallery-header">

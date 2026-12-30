@@ -1,8 +1,8 @@
 ---
 import BaseLayout from '../components/layouts/BaseLayout.astro';
-import { getCollection } from 'astro:content';
+import { getSiteContent } from '../lib/site-content';
 
-const allPosts = (await getCollection('post')).sort(
+const allPosts = [...(await getSiteContent()).posts].sort(
   (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime()
 );
 ---
