@@ -1,8 +1,7 @@
 import type { EditorView } from '@codemirror/view';
 import { coverName } from '../../src/lib/post-thumbnail.mjs';
-import { maxImageBytes, uploadName } from './image-options.mjs';
+import { uploadName } from './image-options.mjs';
 import { mediaBlocks } from './media.mjs';
-import { uploadImage } from './upload-image';
 
 export function previewUrl(src: string) {
   const name = coverName(src);
@@ -11,9 +10,10 @@ export function previewUrl(src: string) {
   return '';
 }
 
-export function setupThumbnail(editor: EditorView, changed: () => void, busy: (state: boolean) => void) {
+export function setupThumbnail(editor: EditorView, changed: () => void) {
   const root = document.getElementById('post-cover')!;
   const field = root.querySelector<HTMLInputElement>('#cover-name')!;
+  const manage = root.querySelector<HTMLButtonElement>('#cover-manage');
   const clear = root.querySelector<HTMLButtonElement>('#cover-clear')!;
   const picker = root.querySelector<HTMLInputElement>('#cover-file')!;
   const upload = root.querySelector<HTMLButtonElement>('#cover-upload')!;
@@ -26,6 +26,7 @@ export function setupThumbnail(editor: EditorView, changed: () => void, busy: (s
 
   function render() {
     const url = previewUrl(src);
+    if (manage) manage.hidden = !url;
     preview.hidden = true;
     message.textContent = '';
     if (!url) {
@@ -59,6 +60,7 @@ export function setupThumbnail(editor: EditorView, changed: () => void, busy: (s
   field.oninput = () => {
     closeOptions();
     src = field.value.trim();
+    if (manage) manage.hidden = true;
     clear.hidden = !src;
     preview.hidden = true;
     window.clearTimeout(timer);
@@ -98,27 +100,6 @@ export function setupThumbnail(editor: EditorView, changed: () => void, busy: (s
       options.append(button);
     }
   };
-  upload.onclick = () => picker.click();
-  picker.onchange = async () => {
-    const file = picker.files?.[0];
-    if (!file) return;
-    picker.value = '';
-    closeOptions();
-    if (file.size > maxImageBytes) {
-      message.textContent = '10MB 이하의 이미지를 선택하세요.';
-      return;
-    }
-    field.disabled = clear.disabled = upload.disabled = select.disabled = true;
-    busy(true);
-    message.textContent = '섬네일 업로드 중…';
-    try {
-      choose(await uploadImage(file));
-    } catch (error) {
-      message.textContent = error instanceof Error ? error.message : '업로드에 실패했습니다.';
-    } finally {
-      field.disabled = clear.disabled = upload.disabled = select.disabled = false;
-      busy(false);
-    }
-  };
-  return { read: () => src, show };
+  upload.onclick = () => { closeOptions(); picker.click(); };
+  return { read: () => src, show, choose };
 }

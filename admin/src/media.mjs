@@ -213,9 +213,31 @@ export function readBlock(text, from, progress) {
   }
 }
 
-export function formatCitation(values) {
+function citationUrl(value) {
+  return /^https?:\/\/[^\s<>\\]+$/i.test(value) && URL.canParse(value);
+}
+
+// Accept a copied Markdown title or a plain URL without nesting links.
+export function citationLink(text) {
+  const value = text.trim();
+  const link = value.match(/^\[(.+)\]\((https?:\/\/[^\s<>\\]+)\)$/i);
+  const url = link?.[2] ?? value;
+  if (citationUrl(url)) {
+    return { title: link?.[1] ?? "", url };
+  }
+}
+
+export function formatCitation(values, link = "") {
   let [author, title, journal, info, pages, date, note] = values.map(v => v.trim());
   title = title.replace(/^“(.+)”$|^"(.+)"$|^〈(.*)〉$/, (_, a, b, c) => (a ?? b ?? c).trim());
+  const url = link.trim();
+  if (url) {
+    if (!citationUrl(url)) throw new Error("제목 링크에 http 또는 https 주소를 입력하세요.");
+    title = citationLink(title)?.title || title;
+    if (!title.trim()) throw new Error("링크에 표시할 제목을 입력하세요.");
+    const href = url.replace(/[()|"{}]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
+    title = "[" + title + "](" + href + ")";
+  }
   journal = journal.replace(/^(\*{1,3})(.+?)\1$/, "$2");
   pages = pages.replace(/^pp?\.\s*/i, "").replace(/\s*[-–—~]\s*/g, "-");
   date = date.replace(/^\((.+)\)$/, "$1");

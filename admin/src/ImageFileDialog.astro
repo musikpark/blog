@@ -1,0 +1,29 @@
+<dialog id="file-dialog" aria-labelledby="file-heading">
+  <form autocomplete="off">
+    <h2 id="file-heading">이미지 원본 관리</h2>
+    <div class="file-info"><img alt="" width="64" height="64" /><strong></strong></div>
+    <label>새 파일명
+      <span><input spellcheck="false" autocapitalize="none" /><span></span></span>
+    </label>
+    <div role="status" aria-live="polite"></div>
+    <p class="note"></p>
+    <p role="alert" hidden></p>
+    <div class="tools">
+      <button type="button" class="danger" data-delete>원본 삭제</button>
+      <button type="button" data-cancel>취소</button>
+      <button type="submit" class="primary">변경 내용 확인</button>
+    </div>
+  </form>
+</dialog>
+<style>
+  form { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; font-size: 14px; overflow-wrap: anywhere; }
+  .file-info, label > span { display: flex; align-items: center; gap: 8px; }
+  img { object-fit: contain; background: var(--color-surface-muted); }
+  label { display: grid; gap: 6px; }
+  input { min-width: 0; flex: 1; }
+  p { margin: 0; }
+  [role=status], [role=alert] { white-space: pre-line; line-height: 1.65; }
+  [role=status]:empty { display: none; }
+  .tools { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  [data-delete] { margin-right: auto; }
+</style>

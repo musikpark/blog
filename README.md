@@ -88,7 +88,10 @@ confirmation. Existing posts and uploaded files are preserved.
 Use the image button, paste an image, or drop files into the editor. Choose
 individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
 accepts up to 10 JPEG, PNG, WebP, GIF, or AVIF files at a time (10 MiB each).
-It keeps the original bytes and filename under `~/.musik-admin/uploads/`.
+Edit the filename before uploading a post image or cover. The extension stays
+fixed. Each new body image uses the saved filename without its extension as
+alt text unless you edit or clear it. Use **원본 관리** to change existing filenames.
+The editor keeps the original bytes under `~/.musik-admin/uploads/`.
 A matching name and content reuse the file. Different content gets a suffix
 such as `photo-2.png`, including collisions in the publication folder.
 Unsafe characters, excessively long names and incorrect extensions are adjusted.
@@ -108,13 +111,25 @@ under `src/assets/imgs/` are independent and never deleted by this tool.
 
 The **블로그 원본** tab lists possible unused files under `src/assets/imgs/`.
 It checks literal references in the blog's `src/` tree, saved drafts and trash.
-The report is read-only. Dynamic paths may be missed and examples or comments
-can count as references. The editor needs the full blog source tree for this scan.
+Check for dynamic paths manually. Comments and examples may count as references.
+The server rechecks usage before permanently deleting a selected original.
+
+In the server editor, open **원본 관리** on an existing image or cover. Save any
+other open tabs first. Review the affected documents before confirming. A rename
+updates literal body and cover references across both editions, saved drafts
+and trash, including alt text that matches the former filename. The active sites
+keep serving the previous files until the next publish or full rebuild.
+Drafts stay unpublished. Deletion is blocked when another document needs the file.
+Deleting a file leaves the current article and active release untouched.
+Remove or replace its references before building again.
 
 Right-click a standalone `<Img />`, `<ImgCollage />`, or `<YouTube />` block
 or place the cursor inside it and choose **블록 수정**. Edit expressions and
 custom markup directly in MDX. **YouTube** accepts a video ID or a share URL.
-**인용** inserts a formatted citation at the cursor.
+**인용** inserts a formatted citation at the cursor. In the image dialog, use
+**참고 문헌 삽입** next to **출처** to add a citation to the source field.
+Enter an optional title URL or paste a URL into the title field to link the
+title. Pasting a Markdown link into an empty title fills both fields.
 
 **미리보기** renders the current editor contents on demand, including unsaved
 changes. Switch to **모바일** for a 390px viewport. Press Escape or choose
@@ -141,7 +156,7 @@ Quotes marked `private: true` appear only on the personal site. Public quotes ap
 **사이트 관리** opens with deployment, backup and storage controls.
 Use **참조 검사**, **중복 이미지** or **미사용 이미지** to run each check on demand.
 Upload images in the post or gallery editor. Review usage before removing files.
-Private uploads have a 24-hour grace period. Original media is read-only here.
+Bulk cleanup protects private uploads for 24 hours. Review unused originals individually.
 
 Under **사이트 관리**, the read-only **매뉴얼** tab loads `src/content/admin-manual.md` on request.
 Use level-two headings for its contents. Both files stay outside Git.
@@ -253,7 +268,7 @@ Dates use Japan time. Edits preserve the original publication date and URL.
 The editor checks for changes to other live articles during a build. It also
 omits unreferenced hashed originals from the new release by inspecting rendered
 pages, styles and scripts. Source images remain untouched. This output check
-is separate from the read-only image report, which also considers private drafts.
+is separate from the image usage report, which also considers private drafts.
 
 New posts in the editor default to **비공개**. Publish privately to show a post
 only on the personal site, or leave it as a draft to exclude it from both.

@@ -16,7 +16,7 @@ const duplicate = () => new DraftError('이미 사용 중인 슬러그입니다.
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // Replace scalar spans only. Keep dates, comments, key order and line endings.
-function editYaml(yaml, replacements) {
+export function editYaml(yaml, replacements) {
   if (!replacements.length) return yaml;
   const doc = parseDocument(yaml);
   const edits = replacements.map(([keys, value]) => {
@@ -27,10 +27,10 @@ function editYaml(yaml, replacements) {
       // A block value owns the final newline. Keep the following YAML key separate.
       return { start, end, text: JSON.stringify(value) + (yaml[end - 1] === '\n' ? '\n' : '') };
     }
-    if (node.type?.startsWith('BLOCK_')) throw new DraftError('슬러그나 URL을 YAML 한 줄로 작성하세요.', 422);
+    if (node.type?.startsWith('BLOCK_')) throw new DraftError('변경할 YAML 값을 한 줄로 작성하세요.', 422);
     let text = JSON.stringify(value);
     if (node.type === 'QUOTE_SINGLE') text = "'" + value.replaceAll("'", "''") + "'";
-    else if (node.type === 'PLAIN' && (keys[0] === 'relatedSites' || parse(value) === value)) text = value;
+    else if (node.type === 'PLAIN' && (keys[0] === 'relatedSites' || (keys.at(-1) !== 'image' && parse(value) === value))) text = value;
     return { start, end, text };
   });
   for (const { start, end, text } of edits.sort((a,b) => b.start - a.start)) {

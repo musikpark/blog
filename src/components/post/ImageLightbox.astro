@@ -24,7 +24,7 @@
     image.referrerPolicy = 'no-referrer';
     zoom.append(image);
     let items: HTMLButtonElement[] = [];
-    let current = 0;
+    let current = -1;
 
     function updateZoom() {
       const fits = image.naturalWidth <= stage.clientWidth && image.naturalHeight <= stage.clientHeight;
@@ -45,6 +45,13 @@
     function show(index: number) {
       const item = items[index];
       if (!item) return;
+      // Keep the opening position, then follow each change without moving focus out of the dialog.
+      if (current !== -1) {
+        for (let el = item.parentElement; el; el = el.parentElement) {
+          if (el instanceof HTMLDetailsElement) el.open = true;
+        }
+        item.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
       current = index;
       // Keep keyboard navigation inside the dialog if a control becomes disabled.
       const focused = document.activeElement;
@@ -72,13 +79,16 @@
       opener.focus({ preventScroll: true });
       dialog.showModal();
       observer.observe(stage);
+      current = -1;
       show(items.indexOf(opener));
     });
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
       observer.disconnect();
+      const target = items[current];
       items = [];
       image.removeAttribute('src');
+      target?.focus({ preventScroll: true });
     });
     dialog.addEventListener('click', (event) => {
       if (event.target === stage || event.target === dialog) dialog.close();

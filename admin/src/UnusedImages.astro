@@ -1,7 +1,9 @@
 ---
+import ImageFileDialog from './ImageFileDialog.astro';
+import { releasesRoot } from '../paths.mjs';
 import { scanUploads } from './lib/cleanup.mjs';
 import { scanAssets } from './lib/asset-scan.mjs';
-import { maxImageBytes } from './image-options.mjs';
+import { maxImageBytes, uploadName } from './image-options.mjs';
 import { sizeLabel } from './lib/inventory.mjs';
 
 const assets = Astro.url.searchParams.get('scope') !== 'uploads';
@@ -28,7 +30,7 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
   <a class="back" href={base}>다시 검사</a>
 </div>
 {assets ? <p class="note">src/assets/imgs/에서 블로그 소스와 게시글, 저장된 초안, 휴지통에 참조가 없는 파일을 찾습니다.
-  코드로 만든 경로는 놓칠 수 있어 미사용 후보만 표시합니다. 이 화면에서는 원본을 삭제할 수 없습니다.</p>
+  코드로 만든 경로는 놓칠 수 있습니다. 원본을 삭제하기 전에 다른 탭의 글을 저장하세요.</p>
   : <p class="note">저장된 초안과 휴지통, 게시글에서 사용하지 않는 비공개 업로드를 찾습니다.
   최근 24시간 안에 올린 사진은 보호합니다. 블로그에 복사한 이미지는 그대로 유지됩니다.</p>}
 {!result && <p role="alert">모든 파일을 확인하지 못해 검사를 중단했습니다. 저장 경로와 파일 권한을 확인하세요.</p>}
@@ -40,6 +42,7 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
   {page} / {pages}
   {page < pages && <a class="back" href={pageUrl(page + 1)}>다음 →</a>}
 </nav>}
+{assets && releasesRoot && batch.length > 0 && <ImageFileDialog />}
 {assets && batch.length > 0 && <div id="unused-assets" class="list images">
   {batch.map(({ name, modified, size }) => (
     <div>
@@ -47,6 +50,7 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
         ? <span class="no-preview">미리보기 없음</span>
         : <img src={'/api/images/?scope=assets&name=' + encodeURIComponent(name)} alt="" width="160" height="120" loading="lazy" decoding="async" />}
       <span>{name}</span>
+      {releasesRoot && uploadName.test(name) && <button type="button" class="danger" data-unused={name}>원본 삭제</button>}
       <small>{sizeLabel(size)} · {new Date(modified + 9 * 3600000).toISOString().slice(0, 10)}</small>
     </div>
   ))}
@@ -79,6 +83,10 @@ const bytes = unused.reduce((sum, item) => sum + item.size, 0);
 </div>}
 
 <script>
+  import { manageFile } from './image-file-dialog';
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#unused-assets [data-unused]')) {
+    button.onclick = () => manageFile('imgs/' + button.dataset.unused);
+  }
   for (const image of document.querySelectorAll<HTMLImageElement>('#unused-assets img')) {
     const fallback = () => {
       const label = document.createElement('span');

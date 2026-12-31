@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import sharp from 'sharp';
-import { formats, maxImageBytes } from '../src/image-options.mjs';
-import { formatCitation, formatImages, formatVideo, mediaAt, videoInput } from '../src/media.mjs';
+import { formats, imageAlt, maxImageBytes, selectedName, validBase } from '../src/image-options.mjs';
+import { citationLink, formatCitation, formatImages, formatVideo, mediaAt, videoInput } from '../src/media.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'musik-images-'));
 after(() => rm(root, { recursive: true, force: true }));
@@ -91,6 +91,28 @@ test('video time conversion, validation and citation match the editor convention
     '이름 〈제목〉 **잡지** pp. 1-4 (2026). 참고.');
 });
 
+test('editor filenames keep their extension and automatic alt follows the saved name', async () => {
+  const chosen = selectedName({ name: '여행.서울.JPEG', type: 'image/jpeg' });
+  assert.deepEqual(chosen, { base: '여행.서울', extension: '.JPEG' });
+  assert.deepEqual(selectedName({ name: 'image', type: 'image/png' }), { base: 'image', extension: '.png' });
+  assert.deepEqual(selectedName({ name: '봄#눈.avif', type: '' }), { base: '봄_눈', extension: '.avif' });
+  assert.equal(validBase('일본 여행.2'), true);
+  for (const name of ['', '.hidden', '../path', 'bad#name', '한'.repeat(71)]) assert.equal(validBase(name), false);
+  const long = selectedName({ name: '한'.repeat(69) + '😀.png', type: 'image/png' });
+  assert.equal(long.base, '한'.repeat(69));
+  const name = '바다.여름' + chosen.extension;
+  const first = await storeImage(await sample().jpeg().toBuffer(), name);
+  const second = await storeImage(await sample().resize(22).jpeg().toBuffer(), name);
+  assert.equal(imageAlt(first), '바다.여름');
+  assert.equal(imageAlt(second), '바다.여름-2');
+  for (const layout of ['single', '2', 'carousel']) {
+    const images = [first, second].map(src => ({ src, alt: imageAlt(src) }));
+    const mdx = formatImages(images, layout, '', '');
+    const block = mediaAt(mdx, mdx.indexOf(second));
+    assert.deepEqual(block.images ?? [block.props], layout === 'single' ? images.slice(1) : images);
+  }
+});
+
 test('preserves filenames and bytes, resolving collisions in private and published files', async () => {
   const png = await sample().png().toBuffer();
   const other = await sample().resize(30).png().toBuffer();
@@ -121,4 +143,29 @@ test('concurrent different uploads never replace each other', async () => {
   const paths = await Promise.all(inputs.map(bytes => storeImage(bytes, '동시.png')));
   assert.deepEqual(new Set(paths), new Set(['uploads/동시.png', 'uploads/동시-2.png', 'uploads/동시-3.png']));
   for (const [index, path] of paths.entries()) assert.deepEqual(await readFile(join(root, path)), inputs[index]);
+});
+
+test('citations accept plain titles, URLs and Markdown links without double wrapping', () => {
+  const url = 'https://example.org/news_(2026)?v=a&t=35#part';
+  const markdown = '[도시의 기억](' + url + ')';
+  const values = ['김하늘', '“도시의 기억”', '문화연구', '', '', '2026', ''];
+  assert.deepEqual(citationLink(' ' + url + ' '), { title: '', url });
+  assert.deepEqual(citationLink(markdown), { title: '도시의 기억', url });
+  assert.equal(citationLink('기존 출처 ' + markdown), undefined);
+  assert.equal(formatCitation(values), '김하늘 〈도시의 기억〉 **문화연구** (2026).');
+  const linked = formatCitation(values, url);
+  assert.equal(linked, '김하늘 〈[도시의 기억](https://example.org/news_%282026%29?v=a&t=35#part)〉 **문화연구** (2026).');
+  values[1] = markdown;
+  assert.equal(formatCitation(values, url), linked);
+  assert.equal(formatCitation(values), '김하늘 〈' + markdown + '〉 **문화연구** (2026).');
+  for (const address of ['javascript:alert(1)', 'broken', 'https://', 'https://test.com/a b']) {
+    assert.throws(() => formatCitation(values, address), /제목 링크/);
+  }
+  values[1] = '';
+  assert.throws(() => formatCitation(values, url), /표시할 제목/);
+  for (const layout of ['single', '2', 'carousel']) {
+    const images = [{ src: 'imgs/test.jpg' }, { src: 'imgs/second.jpg' }];
+    const block = formatImages(images, layout, '설명', linked, {});
+    assert.equal(mediaAt(block, 3).props.source, linked);
+  }
 });

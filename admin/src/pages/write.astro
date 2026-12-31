@@ -6,6 +6,7 @@ import Shell from '../layouts/Shell.astro';
 import { accept } from '../image-options.mjs';
 import SlugDialog from '../SlugDialog.astro';
 import CodeDialog from '../CodeDialog.astro';
+import ImageFileDialog from '../ImageFileDialog.astro';
 import MediaDialog from '../MediaDialog.astro';
 import { callouts } from '../callouts.mjs';
 import PostThumbnail from '../PostThumbnail.astro';
@@ -222,6 +223,7 @@ const heading = draft ? '초안 편집' : post ? '게시글 수정' : '새 글 �
   </dialog>
   {releasesRoot && doc?.original && <SlugDialog />}
   <MediaDialog />
+  {releasesRoot && <ImageFileDialog />}
   <CodeDialog />
   <dialog id="ruby-dialog" aria-labelledby="ruby-heading">
     <form method="dialog" autocomplete="off">

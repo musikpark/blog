@@ -5,12 +5,13 @@ import { dirname, join, relative, sep } from 'node:path';
 import { contentRoot, draftsRoot, imagesRoot, trashRoot } from '../../paths.mjs';
 
 const source = /\.(?:mdx?|astro|[cm]?[jt]sx?|css|s[ac]ss|less|html?|jsonc?|ya?ml|toml|svg|vue|svelte)$/i;
+export const isSourceFile = path => source.test(path);
 const image = /\.(?:avif|webp|png|jpe?g|gif|svg)$/i;
 const normalize = text => text.normalize('NFC').toLowerCase();
 
 // Index by filename once. A bare name protects all ambiguous matches, while a
 // path under imgs/ identifies the exact file. Never execute draft MDX.
-function markReferences(text, names, used) {
+export function markReferences(text, names, used) {
   const input = normalize(text.replaceAll('\\', '/'));
   for (const match of input.matchAll(/\.(?:avif|webp|png|jpe?g|gif|svg)\b/g)) {
     const end = match.index + match[0].length;
@@ -51,15 +52,19 @@ export async function scanAssets() {
   const used = new Set();
   for (const dir of [root, draftsRoot, trashRoot]) {
     for await (const path of walk(dir, dir !== root)) {
-      if (!source.test(path)) continue;
+      if (!isSourceFile(path)) continue;
       const text = await readFile(path, 'utf8');
       markReferences(text, names, used);
-      if (text.includes('%')) {
-        const decoded = text.replace(/(?:%[\da-f]{2})+/gi, part => {
+      let decoded = text;
+      if (/\.mdx?$/i.test(path) && text.includes('\\')) {
+        decoded = text.replace(/\\([!-/:-@[-\x60{-~])/g, '$1');
+      }
+      if (decoded.includes('%')) {
+        decoded = decoded.replace(/(?:%[\da-f]{2})+/gi, part => {
           try { return decodeURIComponent(part); } catch { return part; }
         });
-        if (decoded !== text) markReferences(decoded, names, used);
       }
+      if (decoded !== text) markReferences(decoded, names, used);
     }
   }
   const unused = [];

@@ -227,7 +227,7 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   .toolbar button { min-width: 34px; min-height: 36px; }
 }
 #media-tip { margin: 8px 16px; }
-#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
+#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #file-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog {
   width: min(460px, calc(100% - 28px));
   max-height: 90dvh;
   margin: auto;
@@ -239,8 +239,8 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   border-radius: 4px;
   overscroll-behavior: contain;
 }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog, #publish-dialog, #slug-dialog, #file-dialog, #draft-dialog, #cleanup-dialog, #rebuild-dialog, #backup-dialog, #quote-dialog, #gallery-dialog)::backdrop { background: rgb(0 0 0 / 48%); }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog) form, #media-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #ruby-dialog .ruby-preview {
   padding: 18px 12px;
   font-size: 24px;
@@ -250,20 +250,29 @@ aside .note { margin: 0; font-size: 13px; word-break: keep-all; overflow-wrap: a
   overflow: auto;
 }
 #ruby-dialog [data-remove] { margin-right: auto; }
-#media-dialog .note { margin: -10px 0 0; font-size: 13px; }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) :is(input, select) { width: 100%; font-weight: 400; }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .tools { justify-content: flex-end; gap: 8px; }
-:is(#media-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:is(#media-dialog, #citation-dialog) .note { margin: -10px 0 0; font-size: 13px; }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog) label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog) :is(input, select) { width: 100%; font-weight: 400; }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .tools { justify-content: flex-end; gap: 8px; }
+:is(#media-dialog, #citation-dialog, #callout-dialog, #ruby-dialog, #code-dialog) .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 :is(#media-dialog, #code-dialog) details > :not(summary) { margin-top: 12px; }
 :is(#media-dialog, #code-dialog) summary { cursor: pointer; font-size: 14px; color: var(--color-link); }
 :is(#media-dialog, #code-dialog) .check { display: flex; align-items: center; align-self: end; min-height: 38px; }
 :is(#media-dialog, #code-dialog) .check input { width: auto; }
-#media-dialog output { padding: 10px; overflow-wrap: anywhere; background: var(--color-surface-muted); }
-#citation-panel label:last-child, #image-list img[hidden] + label { grid-column: 1 / -1; }
+#citation-dialog output { padding: 10px; overflow-wrap: anywhere; background: var(--color-surface-muted); }
+#media-dialog #source-panel .tools { justify-content: space-between; margin-bottom: 6px; }
+#cite-source { padding: 0 2px; background: transparent; border: 0; color: var(--color-link); font-size: 13px; }
+#cite-source:hover { text-decoration: underline; }
+#citation-dialog .wide, #image-list img[hidden] + .image-fields { grid-column: 1 / -1; }
 #image-list { display: grid; gap: 12px; max-height: 32dvh; overflow-y: auto; padding: 4px; margin: -4px; }
 #image-list:empty { display: none; }
 #image-list > div { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 12px; align-items: center; }
+#image-list .image-fields { display: grid; min-width: 0; gap: 8px; }
+#image-list .image-fields label { grid-template-columns: minmax(0, 1fr); gap: 3px; font-size: 13px; }
+#image-list .image-filename { display: flex; align-items: center; gap: 4px; color: var(--color-secondary); font-weight: 400; }
+#image-list input { padding: 6px 8px; font-size: 14px; color: var(--color-text); }
+#image-list .image-src button { display: inline; padding: 0 4px; margin-left: 6px; border: 0; color: var(--color-link); background: transparent; font-size: 13px; }
+#image-list .image-src { font-size: 13px; overflow-wrap: anywhere; }
 #image-list img { width: 76px; height: 76px; object-fit: contain; background: var(--color-surface-muted); }
 #attachments summary { cursor: pointer; font-size: 14px; font-weight: 600; }
 #attachments > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-top: 10px; }

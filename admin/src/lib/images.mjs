@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { imagesRoot, uploadsRoot } from '../../paths.mjs';
 import { uploadsIn } from '../media.mjs';
-import { formats, maxImageBytes, uploadName } from '../image-options.mjs';
+import { formats, maxImageBytes, originalName, uploadName } from '../image-options.mjs';
 import { cachedImage, fileVersion } from './image-cache.mjs';
 
 export class ImageError extends Error {
@@ -43,22 +43,6 @@ async function checkImage(bytes) {
 const pending = new Map();
 export { uploadName };
 export const uploading = name => pending.has(name);
-
-function originalName(input, ext) {
-  const clean = input.normalize('NFC').trim().replace(/^[.\s]+/, '')
-    .replace(/[\\/:*?"<>|#%\x00-\x1f\x7f]/g, '_');
-  const suffix = clean.match(/\.[^.]+$/)?.[0] ?? '';
-  const stem = clean.slice(0, clean.length - suffix.length) || 'image';
-  const extension = suffix.slice(1).toLowerCase().replace(/^jpeg$/, 'jpg') === ext ? suffix : '.' + ext;
-  // Leave room for Astro's generated filenames and numbered duplicates.
-  let base = '';
-  if (Buffer.byteLength(stem) <= 210) return { base: stem, extension };
-  for (const char of stem) {
-    if (Buffer.byteLength(base + char) > 210) break;
-    base += char;
-  }
-  return { base, extension };
-}
 
 export async function storeImage(bytes, original = '', destination = imagesRoot) {
   const ext = await checkImage(bytes);

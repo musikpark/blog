@@ -1,4 +1,5 @@
 ---
+import { releasesRoot } from '../paths.mjs';
 import { accept } from './image-options.mjs';
 
 interface Props { image?: string }
@@ -14,6 +15,7 @@ interface Props { image?: string }
   <div class="tools">
     <button type="button" id="cover-select" aria-expanded="false" aria-controls="cover-options">본문에서 선택</button>
     <button type="button" id="cover-upload">업로드</button>
+    {releasesRoot && <button type="button" id="cover-manage" hidden>원본 관리</button>}
   </div>
   <p id="cover-message" class="note" role="status"></p>
   <div id="cover-options" hidden></div>

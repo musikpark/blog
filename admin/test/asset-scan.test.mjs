@@ -22,13 +22,13 @@ const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, backgrou
 const hashName = 'e'.repeat(32) + '.png';
 const names = ['a/one.png', 'b/one.png', 'a/same.png', 'b/same.png', 'cat.png', 'long cat.png',
   '사진 한 장.png', 'logo.png', 'bg.png', 'cover.png', 'wip.png', 'saved.png', 'draft.png',
-  'home.png', '한국어.png', hashName];
+  'home.png', '한국어.png', 'pic 1(1).png', hashName];
 for (const name of names) await writeFile(join(imagesRoot, name), bytes);
 
 test('indexes source imports, bare names, explicit nested paths, Markdown, drafts and trash', async () => {
   const sources = {
     'src/content/post/_hidden.mdx': 'image: "../../assets/imgs/cover.png"\n<Img src="long cat.png" />\n<ImgCollage images={[{ src: "imgs/a/one.png" }]} />\n![[same.png]]',
-    'src/content/post/post.md': '![](' + encodeURIComponent('사진 한 장.png') + ')',
+    'src/content/post/post.md': '![pic](imgs/pic%201\\(1\\).png)\n![](' + encodeURIComponent('사진 한 장.png') + ')',
     'src/styles/blog.css': 'background: url(../assets/imgs/bg.png)',
     'src/components/A.astro': "import logo from '../assets/imgs/logo.png'",
     'src/pages/index.astro': '<Img src="/src/assets/imgs/home.png" />',

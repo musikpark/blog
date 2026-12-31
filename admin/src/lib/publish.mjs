@@ -1,3 +1,4 @@
+import { planImage, activateImage } from './image-files.mjs';
 import { privateSections } from '../../../src/lib/inline-private.mjs';
 import { execFile } from 'node:child_process';
 import { parse } from 'yaml';
@@ -214,6 +215,20 @@ export async function postTrash(input, build = buildSite) {
 
 export function rebuildSite(build = buildSite) {
   return release({ rebuild: true }, build);
+}
+
+export async function manageImage(input) {
+  if (!releasesRoot) throw new DraftError('서버에서만 이미지 파일을 관리할 수 있습니다.', 403);
+  if (running) throw new DraftError('빌드가 끝난 뒤 다시 시도하세요.', 409);
+  running = true;
+  try {
+    const plan = await planImage(input);
+    if (!input.token) return plan.summary;
+    activateImage(plan);
+    return { done: true };
+  } finally {
+    running = false;
+  }
 }
 
 export async function renameSlug(input, build = buildSite) {

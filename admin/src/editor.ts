@@ -25,6 +25,7 @@ import { editorHighlights } from './editor-highlights.mjs';
 import { smartTypography } from './smart-typography.mjs';
 import { activeCellPosition, resumeTable, formatActiveCell, insertTable, liveTables } from './live-tables.mjs';
 import { liveImages, mediaFocus } from './live-images.mjs';
+import { manageFile } from './image-file-dialog';
 import { setupMedia } from './media-editor';
 import { orderedCategories, privateMemberships } from './post-categories.mjs';
 import { setupThumbnail } from './post-thumbnail';
@@ -52,7 +53,7 @@ let saving: Promise<void> | undefined;
 let manualQueued = false;
 let needsFormat = !!(form.dataset.revision || form.dataset.original);
 let publishing = false;
-let uploadingCover = false;
+let uploadingImage = false;
 
 const memo = document.querySelector<HTMLTextAreaElement>('#memo')!;
 let savedMemo = memo.value;
@@ -60,13 +61,13 @@ let contentVersion = 0;
 let savedContent = 0;
 
 function updateButtons() {
-  editionAction.disabled = personalTab.disabled = publicTab.disabled = uploadingCover || publishing || !!saving;
+  editionAction.disabled = personalTab.disabled = publicTab.disabled = uploadingImage || publishing || !!saving;
   const pendingContent = contentVersion !== savedContent;
   const memoOnly = !pendingContent && !!(form.dataset.original || form.dataset.revision);
   saveButton.textContent = memoOnly && generation !== clean ? '메모 저장' : '초안 저장';
   saveButton.disabled = !!saving || (generation === clean && !needsFormat);
   if (publishButton) {
-    const busy = uploadingCover || !!saving || publishing;
+    const busy = uploadingImage || !!saving || publishing;
     const unchanged = !form.dataset.revision && !pendingContent;
     if (renameButton) renameButton.disabled = busy;
     publishButton.disabled = busy || unchanged;
@@ -218,15 +219,25 @@ calloutForm.onsubmit = event => {
 };
 setupRuby(editor);
 updateCodeBlock = setupCodeBlocks(editor);
-const refreshAttachments = setupMedia(editor);
+const { read: getThumbnail, show: showThumbnail, choose: chooseCover } = setupThumbnail(editor, changed);
+function openFile(src: string) {
+  manageFile(src, async () => {
+    if (!await prepareNavigation()) return;
+    const { id, revision, original, originalHash } = form.dataset;
+    if (revision) return { draft: id!, revision };
+    if (original && originalHash) return { post: original, revision: originalHash };
+  });
+}
+const coverManage = document.querySelector<HTMLButtonElement>('#cover-manage');
+if (coverManage) coverManage.onclick = () => openFile(getThumbnail());
+const refreshAttachments = setupMedia(editor, chooseCover, openFile, state => {
+  uploadingImage = state;
+  updateButtons();
+});
 document.addEventListener('pointerdown', event => {
   for (const source of container.querySelectorAll<HTMLDetailsElement>('.live-source[open]')) {
     if (!source.contains(event.target as Node)) source.open = false;
   }
-});
-const { read: getThumbnail, show: showThumbnail } = setupThumbnail(editor, changed, state => {
-  uploadingCover = state;
-  updateButtons();
 });
 count.textContent = editor.state.doc.length.toLocaleString('ko-KR') + '자';
 memo.oninput = changed;
@@ -290,7 +301,7 @@ function showEditionControls() {
 // Keep the inactive document's undo stack and selection separate. Reuse one
 // view so there is still just one set of listeners, dialogs and media widgets.
 function switchEdition(personal: boolean) {
-  if (!other || editingPersonal === personal || uploadingCover || publishing) return;
+  if (!other || editingPersonal === personal || uploadingImage || publishing) return;
   if (searchPanelOpen(editor.state)) closeSearchPanel(editor);
   const next = other;
   other = { ...currentVersion(), state: editor.state, scroll: editor.scrollDOM.scrollTop };
@@ -563,8 +574,8 @@ async function saveVersion(version: number, manual: boolean) {
 
 form.onsubmit = event => { event.preventDefault(); void save(true); };
 async function prepareNavigation() {
-  if (publishing || uploadingCover) return false;
-  return await flushChanges() && !publishing && !uploadingCover;
+  if (publishing || uploadingImage) return false;
+  return await flushChanges() && !publishing && !uploadingImage;
 }
 setupPalette(editor, form, prepareNavigation, togglePreview);
 if (renameButton) renameButton.onclick = async () => {
@@ -742,11 +753,11 @@ preview.onclose = () => {
 window.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    if (!event.repeat && !event.isComposing && !publishing) void save(true);
+    if (!event.repeat && !event.isComposing && !publishing && !document.querySelector('#file-dialog[open]')) void save(true);
   }
 });
 window.addEventListener('beforeunload', event => {
-  if (generation !== clean || publishing || uploadingCover) {
+  if (generation !== clean || publishing || uploadingImage) {
     event.preventDefault();
     event.returnValue = true;
   }

@@ -1,17 +1,22 @@
 ---
 import { maxFiles, maxImageBytes } from './image-options.mjs';
 import { borders } from './media.mjs';
-
-const citation = [
-  ['작성자', '김하늘'], ['제목', '도시의 기억'], ['게재지', '문화연구'],
-  ['추가 정보', '제12권 제3호'], ['쪽수', '15-28'], ['날짜', 'YYYY-MM-DD'], ['기타 설명', '인터뷰 자료 참고'],
-];
 ---
 <dialog id="media-dialog" aria-labelledby="media-heading">
   <form>
     <h2 id="media-heading"></h2>
     <section id="image-panel" hidden>
       <p class="note">JPEG · PNG · WebP · GIF · AVIF　한 장당 {maxImageBytes / 1024 ** 2}MB, 최대 {maxFiles}장</p>
+      <template id="image-row">
+        <div>
+          <img alt="" />
+          <div class="image-fields">
+            <label>파일명<span class="image-filename"><input required autocomplete="off" spellcheck="false" /><span></span></span></label>
+            <span class="image-src" hidden></span>
+            <label>대체 텍스트<input class="image-alt" autocomplete="off" /></label>
+          </div>
+        </div>
+      </template>
       <div id="image-list"></div>
       <label hidden>배치
         <select id="image-layout">
@@ -29,12 +34,6 @@ const citation = [
         <label>종료 (초)<input name="end" type="number" min="1" placeholder="영상 끝까지" /></label>
       </div>
     </section>
-    <section id="citation-panel" hidden>
-      <div class="pair">
-        {citation.map(([label, hint]) => <label>{label}<input placeholder={hint} /></label>)}
-      </div>
-      <output class="note"></output>
-    </section>
     <div class="pair" id="dimensions">
       <label>너비 (px)<input name="width" type="number" min="1" placeholder="자동" /></label>
       <label>정렬<select name="align">
@@ -42,7 +41,13 @@ const citation = [
       </select></label>
     </div>
     <label>캡션<input name="caption" id="image-caption" placeholder="아래에 표시할 설명" /></label>
-    <label>출처<input name="source" id="image-source" placeholder="텍스트 또는 마크다운 링크" /></label>
+    <div id="source-panel">
+      <div class="tools">
+        <label for="image-source">출처</label>
+        <button type="button" id="cite-source">참고 문헌 삽입</button>
+      </div>
+      <input name="source" id="image-source" placeholder="텍스트 또는 마크다운 링크" />
+    </div>
     <details id="appearance">
       <summary>테두리 및 추가 설정</summary>
       <div class="pair">
@@ -68,6 +73,26 @@ const citation = [
       <label id="group-label">모음 이름<input name="label" placeholder="화면 낭독기용 이름" /></label>
     </details>
     <p role="alert" hidden></p>
+    <div class="tools">
+      <button type="button">취소</button>
+      <button class="primary" type="submit">본문에 삽입</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="citation-dialog" aria-labelledby="citation-heading">
+  <form autocomplete="off">
+    <h2 id="citation-heading">참고 문헌 삽입</h2>
+    <div class="pair">
+      <label>작성자<input name="author" placeholder="김하늘" /></label>
+      <label>게재지<input name="journal" placeholder="문화연구" /></label>
+      <label class="wide">제목<input name="title" placeholder="도시의 기억" /></label>
+      <label class="wide">제목 링크 (선택)<input name="url" type="url" placeholder="https://" spellcheck="false" /></label>
+      <label>추가 정보<input name="info" placeholder="제12권 제3호" /></label>
+      <label>쪽수<input name="pages" placeholder="15-28" /></label>
+      <label>날짜<input name="date" placeholder="YYYY-MM-DD" /></label>
+      <label>기타 설명<input name="note" placeholder="인터뷰 자료 참고" /></label>
+    </div>
+    <output class="note"></output>
     <div class="tools">
       <button type="button">취소</button>
       <button class="primary" type="submit">본문에 삽입</button>

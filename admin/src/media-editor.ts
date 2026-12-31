@@ -1,6 +1,6 @@
 import type { EditorView } from '@codemirror/view';
-import { accept, maxFiles, maxImageBytes } from './image-options.mjs';
-import { formatCitation, formatImages, formatVideo, mediaAt, uploadsIn, videoInput } from './media.mjs';
+import { accept, imageAlt, maxFiles, maxImageBytes, selectedName, validBase } from './image-options.mjs';
+import { citationLink, formatCitation, formatImages, formatVideo, mediaAt, uploadsIn, videoInput } from './media.mjs';
 
 import { imagePosition } from './live-images.mjs';
 import { previewUrl } from './post-thumbnail';
@@ -20,24 +20,74 @@ function insertBlock(editor: EditorView, pos: number, block: string) {
   editor.focus();
 }
 
+function openCitation(insert: (text: string) => void, link?: { title: string; url: string }, label = '본문에 삽입') {
+  const dialog = document.querySelector<HTMLDialogElement>('#citation-dialog')!;
+  const form = dialog.querySelector('form')!;
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const title = field('title');
+  const url = field('url');
+  const preview = form.querySelector('output')!;
+  const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  form.reset();
+  submit.textContent = label;
+  function fillLink(value: { title: string; url: string }) {
+    if (value.title) title.value = value.title;
+    url.value = value.url;
+  }
+  function update() {
+    const values = ['author', 'title', 'journal', 'info', 'pages', 'date', 'note'].map(name => field(name).value);
+    try {
+      const text = formatCitation(values, url.value);
+      preview.textContent = text || '빈 항목은 생략됩니다.';
+      submit.disabled = !text;
+      return text;
+    } catch (error) {
+      preview.textContent = (error as Error).message;
+      submit.disabled = true;
+    }
+  }
+  if (link) fillLink(link);
+  title.onpaste = event => {
+    const pasted = citationLink(event.clipboardData?.getData('text/plain') ?? '');
+    if (!pasted || (pasted.title && title.selectionEnd! - title.selectionStart! !== title.value.length)) return;
+    event.preventDefault();
+    fillLink(pasted);
+    update();
+  };
+  form.oninput = update;
+  form.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => dialog.close();
+  form.onsubmit = event => {
+    event.preventDefault();
+    const text = update();
+    if (!text) return;
+    dialog.close();
+    insert(text);
+  };
+  update();
+  dialog.showModal();
+  if (link && !link.title) title.focus();
+}
+
 type Props = Record<string, string | number | boolean>;
 type Block = { kind: string; props: Props; images?: Props[]; indent: string; from: number; to: number };
-type Mode = 'image' | 'video' | 'citation';
+type Mode = 'image' | 'cover' | 'video';
 
-export function setupMedia(editor: EditorView) {
+export function setupMedia(editor: EditorView, chooseCover: (src: string) => void, openFile: (src: string) => void, busy: (active: boolean) => void) {
   const dialog = document.querySelector<HTMLDialogElement>('#media-dialog')!;
   const form = dialog.querySelector('form')!;
   const list = form.querySelector('#image-list')!;
+  const template = form.querySelector<HTMLTemplateElement>('#image-row')!;
+  const rows: { filename: HTMLInputElement; extension: string; alt: HTMLInputElement }[] = [];
   const layout = form.querySelector<HTMLSelectElement>('#image-layout')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const panel = (id: string) => document.getElementById(id)!;
-  const cancel = form.querySelector<HTMLButtonElement>('[type=button]')!;
+  const cancel = form.querySelector<HTMLButtonElement>(':scope > .tools [type=button]')!;
   const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
   const error = form.querySelector<HTMLElement>('[role=alert]')!;
   const picker = document.querySelector<HTMLInputElement>('#image-files')!;
   const appearance = form.querySelector<HTMLDetailsElement>('#appearance')!;
-  const citation = form.querySelector('#citation-panel')!;
-  const cite = () => formatCitation(Array.from(citation.querySelectorAll('input'), el => el.value));
+  let dirty = false;
+  form.addEventListener('input', () => { dirty = true; });
   let files: File[] = [];
   let pos = 0;
   let editing: Block | undefined;
@@ -45,7 +95,7 @@ export function setupMedia(editor: EditorView) {
 
   function updateLayout() {
     const group = mode === 'image' && layout.value !== 'single';
-    panel('dimensions').hidden = group || mode === 'citation';
+    panel('dimensions').hidden = group || mode === 'cover';
     panel('single-options').hidden = group;
     panel('group-label').hidden = !group;
     for (const el of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
@@ -56,22 +106,23 @@ export function setupMedia(editor: EditorView) {
 
   function show(kind: Mode, block?: Block, problem = '') {
     panel('media-tip').hidden = true;
-    if (block || kind !== 'image') clearImages();
+    if (block || (kind !== 'image' && kind !== 'cover')) clearImages();
     mode = kind;
     editing = block;
     form.reset();
+    dirty = false;
     appearance.open = false;
     const props = block?.props ?? {};
     const group = block?.images;
     const video = mode === 'video';
     const image = mode === 'image';
-    const title = video ? 'YouTube' : image ? '이미지' : '인용';
-    panel('media-heading').textContent = title + (editing ? ' 수정' : ' 삽입');
-    panel('image-panel').hidden = !image;
+    const cover = mode === 'cover';
+    const title = video ? 'YouTube' : '이미지';
+    panel('media-heading').textContent = cover ? '섬네일 업로드' : title + (editing ? ' 수정' : ' 삽입');
+    panel('image-panel').hidden = !image && !cover;
     panel('video-panel').hidden = !video;
-    panel('citation-panel').hidden = mode !== 'citation';
-    field('caption').parentElement!.hidden = mode === 'citation';
-    field('source').parentElement!.hidden = appearance.hidden = !image;
+    field('caption').parentElement!.hidden = cover;
+    panel('source-panel').hidden = appearance.hidden = !image;
     field('width').min = video ? '200' : '1';
     field('caption').placeholder = files.length > 1 ? '선택한 이미지에 공통으로 적용됩니다' : '아래에 표시할 설명';
     layout.parentElement!.hidden = !group && files.length < 2;
@@ -84,40 +135,72 @@ export function setupMedia(editor: EditorView) {
       else if (input.type === 'checkbox') input.checked = value === true;
       else input.value = String(value);
     }
-    if (image) {
+    if (image || cover) {
       const items: Props[] = group ?? (block ? [props] : files.map(() => ({})));
       for (const [i, item] of items.entries()) {
         const file = files[i];
         const src = String(item.src ?? '');
-        const preview = new Image();
-        preview.alt = '';
-        if (file) preview.src = URL.createObjectURL(file);
-        else {
+        const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        const preview = row.querySelector('img')!;
+        const filename = row.querySelector<HTMLInputElement>('.image-filename input')!;
+        const alt = row.querySelector<HTMLInputElement>('.image-alt')!;
+        alt.closest('label')!.hidden = cover;
+        let extension = '';
+        if (file) {
+          preview.src = URL.createObjectURL(file);
+          const name = selectedName(file);
+          extension = name.extension;
+          filename.value = alt.value = name.base;
+          filename.nextElementSibling!.textContent = extension;
+          alt.oninput = () => { alt.dataset.manual = 'true'; };
+          filename.oninput = () => {
+            const base = filename.value.trim().normalize('NFC');
+            const valid = validBase(base);
+            filename.setCustomValidity(valid ? '' : '파일명을 확인하세요. 경로, 특수문자 또는 너무 긴 이름은 사용할 수 없습니다.');
+            if (!alt.dataset.manual) alt.value = base;
+          };
+        } else {
+          // Manage the shared file separately from local caption and alt edits.
+          filename.closest('label')!.hidden = true;
+          const source = row.querySelector<HTMLElement>('.image-src')!;
+          source.hidden = false;
+          source.textContent = src;
+          alt.value = String(item.alt ?? '');
           const url = previewUrl(src);
+          if (url && document.getElementById('file-dialog')) {
+            const manage = document.createElement('button');
+            manage.type = 'button';
+            manage.textContent = '원본 관리';
+            manage.onclick = () => {
+              if (dirty) {
+                error.hidden = false;
+                error.textContent = '수정 중인 이미지 설정을 먼저 적용하거나 취소하세요.';
+                return;
+              }
+              openFile(src);
+            };
+            source.append(manage);
+          }
           if (url) preview.src = url;
           else preview.hidden = true;
         }
-        const label = document.createElement('label');
-        const alt = document.createElement('input');
-        alt.value = String(item.alt ?? '');
-        alt.placeholder = '대체 텍스트';
-        alt.setAttribute('aria-label', (file?.name ?? src) + ' 대체 텍스트');
-        label.append(file?.name ?? src, alt);
-        const row = document.createElement('div');
-        row.append(preview, label);
+        rows.push({ filename, extension, alt });
         list.append(row);
       }
     }
     updateLayout();
-    submit.textContent = editing ? '수정 적용' : '본문에 삽입';
-    submit.disabled = !!problem || mode === 'citation';
+    submit.textContent = submitLabel();
+    submit.disabled = !!problem;
     error.hidden = !problem;
     error.textContent = problem;
-    if (mode === 'citation') citation.querySelector('output')!.textContent = '빈 항목은 생략됩니다.';
     dialog.showModal();
   }
 
-  function open(selection: FileList, at = editor.state.selection.main.to) {
+  function submitLabel() {
+    return mode === 'cover' ? '섬네일로 사용' : editing ? '수정 적용' : '본문에 삽입';
+  }
+
+  function open(selection: FileList, at = editor.state.selection.main.to, kind: 'image' | 'cover' = 'image') {
     if (!selection.length || dialog.open) return;
     clearImages();
     const items = Array.from(selection);
@@ -127,7 +210,7 @@ export function setupMedia(editor: EditorView) {
         ? '지원하지 않는 파일 형식입니다.' : '';
     pos = at;
     files = problem ? [] : items;
-    show('image', undefined, problem);
+    show(kind, undefined, problem);
   }
 
   panel('insert-video').onclick = () => {
@@ -135,14 +218,26 @@ export function setupMedia(editor: EditorView) {
     show('video');
   };
   panel('insert-citation').onclick = () => {
-    pos = editor.state.selection.main.to;
-    show('citation');
+    const from = editor.state.selection.main.to;
+    openCitation(text => {
+      editor.dispatch({ changes: { from, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true });
+      editor.focus();
+    });
   };
-  citation.addEventListener('input', () => {
-    const text = cite();
-    citation.querySelector('output')!.textContent = text || '빈 항목은 생략됩니다.';
-    submit.disabled = !text;
-  });
+  panel('cite-source').onclick = () => {
+    const source = field('source');
+    const selected = source.selectionStart !== source.selectionEnd;
+    const start = selected ? source.selectionStart! : 0;
+    const end = selected ? source.selectionEnd! : source.value.length;
+    const link = citationLink(source.value.slice(start, end));
+    const append = !selected && !link && !!source.value.trim();
+    openCitation(text => {
+      if (append) source.value = source.value.trimEnd() + ' ' + text;
+      else source.setRangeText(text, start, end, 'end');
+      dirty = true;
+      source.focus();
+    }, link, append ? '출처에 추가' : '출처에 적용');
+  };
   field('id').oninput = () => {
     const video = videoInput(field('id').value);
     if (!video || video.id === field('id').value.trim()) return;
@@ -171,6 +266,11 @@ export function setupMedia(editor: EditorView) {
   });
 
   document.getElementById('insert-images')!.onclick = () => picker.click();
+  const coverPicker = document.querySelector<HTMLInputElement>('#cover-file')!;
+  coverPicker.onchange = () => {
+    if (coverPicker.files) open(coverPicker.files, undefined, 'cover');
+    coverPicker.value = '';
+  };
   picker.onchange = () => {
     if (picker.files) open(picker.files);
     picker.value = '';
@@ -199,13 +299,20 @@ export function setupMedia(editor: EditorView) {
   function clearImages() {
     for (const image of list.querySelectorAll('img')) if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
     list.replaceChildren();
+    rows.length = 0;
     files = [];
   }
   dialog.onclose = () => {
     if (dialog.open) return;
     clearImages();
-    editor.focus();
+    if (mode === 'cover') panel('cover-upload').focus();
+    else editor.focus();
   };
+  function uploadRow(i: number) {
+    const { filename, extension } = rows[i];
+    return upload(files[i], 'assets', filename.value.trim() + extension);
+  }
+
   async function imageBlock() {
     const options: Props = {};
     if (field('border').value !== 'none') options.border = field('border').value;
@@ -221,14 +328,14 @@ export function setupMedia(editor: EditorView) {
     } else if (field('label').value.trim()) options.label = field('label').value.trim();
 
     const images = [];
-    const alts = list.querySelectorAll('input');
-    for (const [i, input] of alts.entries()) {
+    for (const [i, { alt }] of rows.entries()) {
       const item = { ...editing?.images?.[i] };
       if (files[i]) {
         submit.textContent = '저장 중 ' + (i + 1) + '/' + files.length;
-        item.src = await upload(files[i]);
+        item.src = await uploadRow(i);
       } else item.src = item.src ?? editing!.props.src;
-      if (input.value.trim()) item.alt = input.value.trim();
+      const text = files[i] && !alt.dataset.manual ? imageAlt(item.src) : alt.value.trim();
+      if (text) item.alt = text;
       else delete item.alt;
       images.push(item);
     }
@@ -252,10 +359,20 @@ export function setupMedia(editor: EditorView) {
     if (submit.disabled) return;
     error.hidden = true;
     submit.disabled = cancel.disabled = true;
+    if (files.length) {
+      busy(true);
+      form.inert = true;
+    }
     try {
-      const block = mode === 'image' ? await imageBlock() : mode === 'video' ? videoBlock() : cite();
-      if (editing || mode === 'citation') {
-        const { from, to, indent } = editing ?? { from: pos, to: pos, indent: '' };
+      if (mode === 'cover') {
+        submit.textContent = '저장 중…';
+        chooseCover(await uploadRow(0));
+        dialog.close();
+        return;
+      }
+      const block = mode === 'image' ? await imageBlock() : videoBlock();
+      if (editing) {
+        const { from, to, indent } = editing;
         const insert = block.replaceAll('\n', '\n' + indent);
         const nextLine = mode === 'image' && editor.state.doc.sliceString(to, to + 1) === '\n';
         editor.dispatch({
@@ -269,7 +386,9 @@ export function setupMedia(editor: EditorView) {
       error.textContent = reason instanceof Error ? reason.message : '본문에 삽입하지 못했습니다.';
       error.hidden = false;
     } finally {
-      submit.textContent = editing ? '수정 적용' : '본문에 삽입';
+      form.inert = false;
+      if (files.length) busy(false);
+      submit.textContent = submitLabel();
       submit.disabled = cancel.disabled = false;
     }
   };
