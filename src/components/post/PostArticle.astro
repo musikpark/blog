@@ -16,9 +16,8 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
 ---
 
 <header class="post-header">
-  <h1 id="post-title">{title}</h1>
-  <p class="post-description">{description}</p>
-  <div class="post-meta">
+  <div class="post-header-row">
+    <h1 id="post-title">{title}</h1>
     {categories.length > 0 && <nav class="post-categories" aria-label="속한 갤러리">
       <ul role="list">
         {categories.map(({ href, title, minor }) => (
@@ -28,6 +27,9 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
         ))}
       </ul>
     </nav>}
+  </div>
+  <div class="post-header-row">
+    <p class="post-description">{description}</p>
     <p class="post-dates">
       <time datetime={pubDate.toISOString()} title={fullDate.format(pubDate)}>{shortDate.format(pubDate)}</time>
       {updDate && <span>(갱신: <time datetime={updDate.toISOString()} title={fullDate.format(updDate)}>{shortDate.format(updDate)}</time>)</span>}
@@ -186,40 +188,47 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
 
   /* Post Header */
   .post-header {
+    container: post-header / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
     border-bottom: 1px solid var(--color-border);
-    padding: .5rem 0 .5rem 0;
+    padding: 0.5rem 0;
+  }
+  .post-header-row {
+    display: contents;
+  }
+  /* On narrow articles keep both text lines ahead of the tags and dates. */
+  .post-header h1,
+  .post-description {
+    order: -1;
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .post-header h1 {
-    margin: 0;
     color: var(--color-heading);
     font-size: var(--text-subheading);
     line-height: var(--leading-heading);
     font-weight: 600;
-    overflow-wrap: anywhere;
     scroll-margin-top: 4rem;
   }
   .post-description {
-    margin: 0.25em 0;
     color: var(--color-secondary);
     font-size: var(--text-ui);
   }
-  .post-meta {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.25em 1rem;
+  .post-categories,
+  .post-dates {
+    min-width: 0;
     font-size: var(--text-small);
     line-height: var(--leading-ui);
-  }
-  .post-categories {
-    min-width: 0;
   }
   .post-dates {
     display: flex;
     flex-wrap: wrap;
     gap: 0 0.35em;
-    margin: 0;
+    margin: 0 0 0 auto;
     color: var(--color-muted);
     white-space: nowrap;
   }
@@ -245,6 +254,26 @@ const fullDate = new Intl.DateTimeFormat('ko-KR', {
   .post-categories a:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  @container post-header (min-width: 34rem) {
+    /* Each line reserves only the space its own metadata needs. */
+    .post-header-row {
+      display: flex;
+      align-items: baseline;
+      flex-basis: 100%;
+      min-width: 0;
+      gap: 1rem;
+    }
+    .post-categories,
+    .post-dates {
+      flex-shrink: 0;
+      max-width: 40%;
+    }
+    .post-categories ul,
+    .post-dates {
+      justify-content: flex-end;
+    }
   }
 
   /* Post Content */
