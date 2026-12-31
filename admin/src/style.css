@@ -156,18 +156,25 @@ p[role=alert] { color: var(--color-danger); }
 }
 .entry small, .entry time { font-size: 13px; color: var(--color-muted); }
 .kind { font-size: 13px; color: var(--color-secondary); }
-.entry[data-kind=draft] .kind { color: var(--color-warning); }
-.kind.private-post { color: var(--color-danger); }
-.entry[data-kind=draft] .kind, .kind.private-post {
+.entry.labels > :first-child { text-align: center; }
+.entry .kind {
   justify-self: start;
-  padding: 3px 7px;
+  min-width: 4em;
+  padding-block: 3px;
+  text-align: center;
+  white-space: nowrap;
   border-radius: 3px;
   background: color-mix(in srgb, currentColor 9%, var(--color-surface));
   font-weight: 700;
 }
-:root[data-theme=ink] .kind.private-post {
+.entry[data-kind=draft] .kind { color: var(--color-warning); }
+.entry[data-kind=private] .kind { color: var(--color-danger); }
+:root[data-theme=ink] .entry .kind {
   background: transparent;
   box-shadow: inset 0 0 0 1px currentColor;
+}
+@media (min-width: 801px) {
+  .entry .kind { justify-self: center; }
 }
 .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .tags > * { font-size: 13px; padding: 3px 7px; color: var(--color-link); background: var(--color-selected); border: 0; border-radius: 3px; }

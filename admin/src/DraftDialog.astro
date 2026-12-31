@@ -22,12 +22,12 @@
     const button = event.target.closest<HTMLButtonElement>('button[data-action]');
     if (!button) return;
     const row = button.closest<HTMLElement>('[data-id]')!;
-    const { id, revision, deletedAt, kind, edit, editRevision, slug, entity } = row.dataset;
+    const { id, revision, deletedAt, edit, editRevision, slug, entity } = row.dataset;
     const action = button.dataset.action;
     const title = '「' + (row.querySelector('[data-post-title]') ?? row.querySelector('strong'))!.textContent + '」';
     const restore = action === 'restore';
     const purge = action === 'purge';
-    const post = kind === 'post' || entity === 'post';
+    const post = entity === 'post';
     const item = post ? '게시글을' : '초안을';
     heading.textContent = item + (restore ? ' 복원할까요?' : purge ? ' 영구 삭제할까요?' : ' 휴지통으로 옮길까요?');
     submit.textContent = restore ? '복원' : purge ? '영구 삭제' : '휴지통으로 이동';

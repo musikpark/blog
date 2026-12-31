@@ -18,11 +18,6 @@ const hiddenGalleries = new Map([
   ['categories', new Map(regular.filter(g => g.private).map(g => [g.id, g.title]))],
   ['mcategories', new Map(minor.filter(g => g.private).map(g => [g.id, g.title]))],
 ]);
-const tabs = [
-  ['all', '전체', posts.length + drafts.length],
-  ['post', live ? '발행됨' : '게시글', posts.length],
-  ['draft', '초안', drafts.length],
-];
 const edits = new Map(drafts.filter(d => d.meta._draft.original).map(d => [d.meta._draft.original, d]));
 const recoveredSlug = Astro.url.searchParams.get('recovered');
 const recovered = recoveredSlug && posts.find(p => p.slug === recoveredSlug);
@@ -34,13 +29,33 @@ function dateTitle(date: string, draft: boolean, updated?: string) {
 }
 const rows = [
   ...drafts.map(draft => ({
-    kind: 'draft', inlinePrivate: draft.inlinePrivate, edit: undefined, revision: draft.revision, url: '/write/?draft=' + draft.id, meta: draft.meta, slug: draft.slug, draft,
+    inlinePrivate: draft.inlinePrivate, edit: undefined, revision: draft.revision, url: '/write/?draft=' + draft.id, meta: draft.meta, slug: draft.slug, draft,
     date: new Date(Date.parse(draft.savedAt) + 9 * 3600000).toISOString(),
   })),
   ...posts.map(post => ({
-    ...post, draft: undefined, edit: edits.get(post.slug), kind: 'post', url: '/write/?post=' + encodeURIComponent(post.slug),
+    ...post, draft: undefined, edit: edits.get(post.slug), url: '/write/?post=' + encodeURIComponent(post.slug),
     date: String(post.meta.pubDate ?? ''),
   })),
+].map(row => {
+  const { meta, draft, slug } = row;
+  const inherited = privateMemberships(meta, hiddenGalleries);
+  const configuredPrivate = !!meta.private || inherited.length > 0;
+  const published = !draft && live?.has(slug);
+  // A gallery edit only takes effect after deployment. Show the actual audience until then.
+  const hidden = published && publicPosts ? !publicPosts.has(slug) : configuredPrivate;
+  const scope = inherited.length ? '비공개 갤러리 · ' + inherited.join(', ')
+    : meta.private ? '게시글에서 직접 비공개 설정' : '공개';
+  const hint = draft ? '초안 · 발행 설정은 ' + (configuredPrivate ? '비공개' : '공개')
+    : hidden !== configuredPrivate ? '현재 배포와 설정이 다릅니다. 재빌드 후 적용될 설정 · ' + scope : scope;
+  const status = draft ? '초안' : hidden ? '비공개' : published ? '공개' : '게시글';
+  return { ...row, published, hidden, hint, status, kind: draft ? 'draft' : hidden ? 'private' : 'post' };
+});
+const privateCount = rows.filter(row => row.kind === 'private').length;
+const tabs = [
+  ['all', '전체', rows.length],
+  ['post', live ? '공개' : '게시글', posts.length - privateCount],
+  ['private', '비공개', privateCount],
+  ['draft', '초안', drafts.length],
 ];
 ---
 <Shell title="게시글 관리">
@@ -75,20 +90,10 @@ const rows = [
   <ListFilters tabs={tabs} label="글" placeholder="제목, 설명, 슬러그, 갤러리, 메모 검색" />
   <div class="list">
     <div class="entry labels"><span>상태</span><span>제목</span><span>갤러리</span><span title="게시글은 작성일, 초안은 마지막 저장일">작성일 · 저장일</span></div>
-    {rows.map(({ kind, url, meta, date, slug, draft, revision, edit, inlinePrivate }) => {
-      const inherited = privateMemberships(meta, hiddenGalleries);
-      const configuredPrivate = !!meta.private || inherited.length > 0;
-      const published = !draft && live?.has(slug);
-      // A gallery edit only takes effect after deployment. Show the actual audience until then.
-      const hidden = published && publicPosts ? !publicPosts.has(slug) : configuredPrivate;
-      const scope = inherited.length ? '비공개 갤러리 · ' + inherited.join(', ')
-        : meta.private ? '게시글에서 직접 비공개 설정' : '공개';
-      const hint = draft ? '초안 · 발행 설정은 ' + (configuredPrivate ? '비공개' : '공개')
-        : hidden !== configuredPrivate ? '현재 배포와 설정이 다릅니다. 재빌드 후 적용될 설정 · ' + scope : scope;
-      const status = draft ? '초안' : hidden ? '비공개' : published ? '발행됨' : '게시글';
-      return <div class="entry" data-kind={kind} data-id={draft?.id ?? slug} data-revision={revision}
+    {rows.map(({ kind, url, meta, date, slug, draft, revision, edit, inlinePrivate, published, hidden, hint, status }) => (
+      <div class="entry" data-kind={kind} data-entity={draft ? 'draft' : 'post'} data-id={draft?.id ?? slug} data-revision={revision}
         data-live={published ? "yes" : "no"} data-edit={edit?.id} data-edit-revision={edit?.revision}>
-        <span class:list={['kind', { 'private-post': !draft && hidden }]} data-search>{status}</span>
+        <span class="kind" data-search>{status}</span>
         <a class="summary" href={url} title={hint}>
           <strong>
             {!hidden && inlinePrivate && <span class="privacy-badge" title="개인용에서만 보이는 본문이 있습니다">비공개</span>}
@@ -109,8 +114,8 @@ const rows = [
         </time>
         {(draft || live) && <button data-action="trash" aria-haspopup="dialog"
           aria-label={(meta.title || '제목 없음') + (draft ? ' 초안 삭제' : ' 게시글 삭제')}>삭제</button>}
-      </div>;
-    })}
+      </div>
+    ))}
     <p id="empty" hidden={rows.length > 0}>표시할 글이 없습니다.</p>
   </div>
   <p class="note">수정 중인 초안이 있으면 해당 초안을 엽니다. 메모만 바꾸면 수정일은 유지됩니다. 새 글의 기본 공개 범위는 비공개입니다.</p>
