@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import ImageSource from './ImageSource.astro';
-import { imageBorders, resolvePostImage, renderImageText, registerPostImage, type PostImage, type PreviewText } from '../../lib/post-images';
+import { imageBorders, preservePostImage, resolvePostImage, renderImageText, registerPostImage, type PostImage, type PreviewText } from '../../lib/post-images';
 
 interface Props extends PostImage {
   previewText?: PreviewText;
@@ -34,10 +34,7 @@ const { previewText } = Astro.props;
 const captionHtml = await (previewText ?? renderImageText)(caption);
 const original = typeof image === 'string' ? image : image.src;
 const imageProps = typeof image === 'string' ? { src: image, inferSize: false as const } : { src: image };
-// Preserve compressed AVIFs, vector images, and GIF animation without re-encoding.
-const preserveOriginal = typeof image === 'string'
-  ? /\.(avif|svg|gif)(?:[?#]|$)/i.test(image)
-  : ['avif', 'svg', 'gif'].includes(image.format);
+const preserveOriginal = previewText || await preservePostImage(image);
 ---
 
 <figure class="post-image" data-align={align} data-float={float}
@@ -46,7 +43,7 @@ const preserveOriginal = typeof image === 'string'
     <button type="button" class="image-open" data-original={original} data-border={borderStyle}
       aria-haspopup="dialog" aria-label={alt ? `원본 보기 — ${alt}` : '원본 이미지 보기'}
       disabled={spoiler} aria-hidden={spoiler ? 'true' : undefined}>
-      {previewText || preserveOriginal ? (
+      {preserveOriginal ? (
         <img src={original} alt={alt}
           width={intrinsicWidth} height={intrinsicHeight} loading={loading} decoding="async" />
       ) : (

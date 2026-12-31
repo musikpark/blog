@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { join } from 'node:path';
 import { contentRoot } from '../../../paths.mjs';
 import { maxImageBytes } from '../../image-options.mjs';
-import { ImageError, isAvifSequence, storeImage, thumbnail } from '../../lib/images.mjs';
+import { compareImages, ImageError, isAvifSequence, storeImage, thumbnail } from '../../lib/images.mjs';
 
 function galleryRoot(scope: string | null) {
   return scope === 'gallery' || scope === 'minor-gallery' ? join(contentRoot, scope) : undefined;
@@ -17,7 +17,20 @@ export const POST: APIRoute = async ({ request, url }) => {
     try { name = decodeURIComponent(request.headers.get('X-Image-Name') ?? ''); }
     catch { throw new ImageError('이미지 파일명을 확인하세요.', 400); }
     const bytes = Buffer.from(await request.arrayBuffer());
-    return Response.json({ src: await storeImage(bytes, name, galleryRoot(url.searchParams.get('scope'))) });
+    const compare = url.searchParams.get('compare');
+    if (compare !== null) {
+      const levels = compare.split(',');
+      const results = await compareImages(bytes, levels);
+      const body = new FormData();
+      for (const [i, item] of results.entries()) {
+        if ('reason' in item) body.set(levels[i], item.reason);
+        else body.set(levels[i], new Blob([new Uint8Array(item.bytes)], { type: 'image/' + item.ext }), item.quality + '.' + item.ext);
+      }
+      return new Response(body);
+    }
+    const level = url.searchParams.get('quality') || url.searchParams.get('compress') === '1';
+    const destination = galleryRoot(url.searchParams.get('scope'));
+    return Response.json({ src: await storeImage(bytes, name, destination, level) });
   } catch (error) {
     if (error instanceof ImageError) return Response.json({ error: error.message }, { status: error.status });
     console.error(error);

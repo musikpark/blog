@@ -1,10 +1,10 @@
 import type { EditorView } from '@codemirror/view';
-import { accept, imageAlt, maxFiles, maxImageBytes, selectedName, validBase } from './image-options.mjs';
+import { accept, imageAlt, maxFiles, maxImageBytes, maxImageMB, selectedName, validBase } from './image-options.mjs';
 import { citationLink, formatCitation, formatImages, formatVideo, mediaAt, uploadsIn, videoInput } from './media.mjs';
 
 import { imagePosition } from './live-images.mjs';
 import { previewUrl } from './post-thumbnail';
-import { uploadImage as upload } from './upload-image';
+import { setupUpload } from './upload-image';
 
 function insertBlock(editor: EditorView, pos: number, block: string) {
   const doc = editor.state.doc;
@@ -77,7 +77,7 @@ export function setupMedia(editor: EditorView, chooseCover: (src: string) => voi
   const form = dialog.querySelector('form')!;
   const list = form.querySelector('#image-list')!;
   const template = form.querySelector<HTMLTemplateElement>('#image-row')!;
-  const rows: { filename: HTMLInputElement; extension: string; alt: HTMLInputElement }[] = [];
+  const rows: { filename: HTMLInputElement; extension: string; alt: HTMLInputElement; upload?: ReturnType<typeof setupUpload> }[] = [];
   const layout = form.querySelector<HTMLSelectElement>('#image-layout')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const panel = (id: string) => document.getElementById(id)!;
@@ -120,6 +120,7 @@ export function setupMedia(editor: EditorView, chooseCover: (src: string) => voi
     const title = video ? 'YouTube' : '이미지';
     panel('media-heading').textContent = cover ? '섬네일 업로드' : title + (editing ? ' 수정' : ' 삽입');
     panel('image-panel').hidden = !image && !cover;
+    panel('compression-tip').hidden = !files.length;
     panel('video-panel').hidden = !video;
     field('caption').parentElement!.hidden = cover;
     panel('source-panel').hidden = appearance.hidden = !image;
@@ -184,7 +185,8 @@ export function setupMedia(editor: EditorView, chooseCover: (src: string) => voi
           if (url) preview.src = url;
           else preview.hidden = true;
         }
-        rows.push({ filename, extension, alt });
+        const upload = file ? setupUpload(row.querySelector<HTMLElement>('.image-fields')!, file) : undefined;
+        rows.push({ filename, extension, alt, upload });
         list.append(row);
       }
     }
@@ -205,8 +207,8 @@ export function setupMedia(editor: EditorView, chooseCover: (src: string) => voi
     clearImages();
     const items = Array.from(selection);
     const problem = items.length > maxFiles ? '한 번에 최대 ' + maxFiles + '장까지 선택하세요.'
-      : items.some(f => !f.size || f.size > maxImageBytes) ? '빈 파일이거나 10MB를 넘는 파일이 있습니다.'
-      : items.some(f => !accept.split(',').includes(f.type) && !(!f.type && /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name)))
+      : items.some(f => !f.size || f.size > maxImageBytes) ? '빈 파일이거나 ' + maxImageMB + 'MB를 넘는 파일이 있습니다.'
+      : items.some(f => !accept.split(',').includes(f.type) && !(!f.type && /\.(jpe?g|a?png|webp|gif|avif)$/i.test(f.name)))
         ? '지원하지 않는 파일 형식입니다.' : '';
     pos = at;
     files = problem ? [] : items;
@@ -309,8 +311,8 @@ export function setupMedia(editor: EditorView, chooseCover: (src: string) => voi
     else editor.focus();
   };
   function uploadRow(i: number) {
-    const { filename, extension } = rows[i];
-    return upload(files[i], 'assets', filename.value.trim() + extension);
+    const { filename, extension, upload } = rows[i];
+    return upload!('assets', filename.value.trim() + extension);
   }
 
   async function imageBlock() {

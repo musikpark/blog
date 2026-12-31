@@ -1,3 +1,4 @@
+import { open } from 'node:fs/promises';
 import type { ImageMetadata } from 'astro';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { imageMarkdown } from './post-markdown.mjs';
@@ -75,6 +76,36 @@ export async function resolvePostImage(src: PostImage['src']) {
   const image = await assets[matches[0]]();
   imageNames.set(image, matches[0].split('/').pop()!);
   return image;
+}
+
+// Inspect container headers only. Re-encoding an animation would flatten it to one frame.
+export async function preservePostImage(image: PostImage['src']) {
+  if (typeof image === 'string') return /\.(avif|svg|gif|webp)(?:[?#]|$)/i.test(image);
+  if (image.format !== 'webp' && image.format !== 'png') return ['avif', 'svg', 'gif'].includes(image.format);
+  if (!('fsPath' in image) || typeof image.fsPath !== 'string') return true;
+  const file = await open(image.fsPath, 'r');
+  try {
+    if (image.format === 'webp') {
+      const header = Buffer.alloc(21);
+      await file.read(header);
+      return header.toString('ascii', 12, 16) === 'VP8X' && (header[20] & 2) !== 0;
+    }
+    // PNG animation control precedes the first IDAT. Skip large metadata chunks by length.
+    const header = Buffer.alloc(1024);
+    let offset = 8;
+    while (true) {
+      const { bytesRead } = await file.read(header, 0, header.length, offset);
+      if (bytesRead < 8) return true;
+      let index = 0;
+      while (index + 8 <= bytesRead) {
+        const type = header.toString('ascii', index + 4, index + 8);
+        if (type === 'acTL') return true;
+        if (type === 'IDAT' || type === 'IEND') return false;
+        index += header.readUInt32BE(index) + 12;
+      }
+      offset += index;
+    }
+  } finally { await file.close(); }
 }
 
 // Reuse one processor; there is no Markdown parser in the visitor's browser.

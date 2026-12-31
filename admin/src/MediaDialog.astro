@@ -1,15 +1,16 @@
 ---
-import { maxFiles, maxImageBytes } from './image-options.mjs';
+import UploadCompression from './UploadCompression.astro';
+import { maxFiles, maxImageMB } from './image-options.mjs';
 import { borders } from './media.mjs';
 ---
 <dialog id="media-dialog" aria-labelledby="media-heading">
   <form>
     <h2 id="media-heading"></h2>
     <section id="image-panel" hidden>
-      <p class="note">JPEG · PNG · WebP · GIF · AVIF　한 장당 {maxImageBytes / 1024 ** 2}MB, 최대 {maxFiles}장</p>
+      <p class="note">JPEG · PNG · WebP · GIF · AVIF　한 번에 최대 {maxFiles}장 · 압축 전 한 장당 {maxImageMB}MB</p>
       <template id="image-row">
         <div>
-          <img alt="" />
+          <img alt="" loading="lazy" decoding="async" />
           <div class="image-fields">
             <label>파일명<span class="image-filename"><input required autocomplete="off" spellcheck="false" /><span></span></span></label>
             <span class="image-src" hidden></span>
@@ -18,6 +19,7 @@ import { borders } from './media.mjs';
         </div>
       </template>
       <div id="image-list"></div>
+      <small id="compression-tip" hidden>표준은 정지 이미지 AVIF 65, 움직이는 GIF WebP 80입니다. 용량이 줄면 압축본만 저장합니다.</small>
       <label hidden>배치
         <select id="image-layout">
           <option value="single">한 장씩 삽입</option>
@@ -60,7 +62,7 @@ import { borders } from './media.mjs';
       </div>
       <div id="single-options" class="pair">
         <label>높이 (px)<input name="height" type="number" min="1" placeholder="자동" /></label>
-        <label>변환 품질<input name="quality" type="number" min="1" max="100" placeholder="60" /></label>
+        <label title="본문용 이미지를 빌드할 때만 적용됩니다. 업로드 압축과는 별개입니다.">빌드 시 품질<input name="quality" type="number" min="1" max="100" placeholder="60" /></label>
         <label>글 감싸기<select name="float">
           <option value="">사용 안 함</option><option value="left">왼쪽 배치</option><option value="right">오른쪽 배치</option>
         </select></label>
@@ -79,6 +81,7 @@ import { borders } from './media.mjs';
     </div>
   </form>
 </dialog>
+<UploadCompression />
 <dialog id="citation-dialog" aria-labelledby="citation-heading">
   <form autocomplete="off">
     <h2 id="citation-heading">참고 문헌 삽입</h2>

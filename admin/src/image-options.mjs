@@ -1,9 +1,16 @@
-export const maxImageBytes = 10 * 1024 * 1024;
-export const maxFiles = 10;
+export const compressionLevels = {
+  fine: { label: '고화질', avif: 82, webp: 90 },
+  normal: { label: '표준', avif: 65, webp: 80 },
+  compact: { label: '강한 압축', avif: 45, webp: 60 },
+};
+
+export const maxImageMB = 50;
+export const maxImageBytes = maxImageMB * 1024 * 1024;
+export const maxFiles = 30;
 export const formats = {
   jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif',
 };
-export const accept = Object.keys(formats).map(type => 'image/' + type).join(',');
+export const accept = [...Object.keys(formats), 'apng'].map(type => 'image/' + type).join(',');
 // A single visible filename, safe for local paths, MDX attributes and Astro imports.
 export const uploadName = /^(?![.\s])[^\\/:*?"<>|#%\x00-\x1f\x7f]+\.(?:jpe?g|png|webp|gif|avif)$/i;
 
@@ -28,7 +35,8 @@ export function originalName(input, ext) {
 // Keep the extension out of the editable field. The server checks the actual bytes.
 export function selectedName(file) {
   const suffix = file.name.match(/\.(jpe?g|png|webp|gif|avif)$/i)?.[1].toLowerCase();
-  return originalName(file.name, formats[file.type.slice(6)] || suffix?.replace(/^jpeg$/, 'jpg') || 'png');
+  const format = file.type === 'image/apng' ? 'png' : formats[file.type.slice(6)];
+  return originalName(file.name, format || suffix?.replace(/^jpeg$/, 'jpg') || 'png');
 }
 
 export function imageAlt(src) {

@@ -87,11 +87,19 @@ confirmation. Existing posts and uploaded files are preserved.
 
 Use the image button, paste an image, or drop files into the editor. Choose
 individual `<Img />` blocks or an `<ImgCollage />` for multiple images. The editor
-accepts up to 10 JPEG, PNG, WebP, GIF, or AVIF files at a time (10 MiB each).
-Edit the filename before uploading a post image or cover. The extension stays
-fixed. Each new body image uses the saved filename without its extension as
-alt text unless you edit or clear it. Use **원본 관리** to change existing filenames.
-The editor keeps the original bytes under `~/.musik-admin/uploads/`.
+accepts up to 30 JPEG, PNG, WebP, GIF, or AVIF files at a time (50 MiB each
+before compression).
+Edit the filename before uploading a post image or cover. The extension follows
+the stored format. Each new body image uses the saved filename without its
+extension as alt text unless you edit or clear it. Use **원본 관리** to change existing filenames.
+Choose original, high quality, standard (default), strong compression or
+a custom quality from 1 to 100 per file. **비교** compares the original with
+two encodes at the same zoom and position. Derivatives stay in the browser
+until the dialog closes. The selected file is uploaded without re-encoding.
+The editor encodes one file at a time at full resolution, using AVIF for stills
+and animated WebP for animated GIFs. It stores only the smaller version.
+Still AVIFs, animated WebPs, animated PNGs and inputs above 16 MP across all
+frames or 200 frames skip conversion. Inputs above 50 MP are rejected. Choose **원본** to keep the original bytes for download.
 A matching name and content reuse the file. Different content gets a suffix
 such as `photo-2.png`, including collisions in the publication folder.
 Unsafe characters, excessively long names and incorrect extensions are adjusted.

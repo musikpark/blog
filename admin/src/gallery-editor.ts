@@ -1,5 +1,5 @@
 import { openSlugDialog } from './slug-dialog';
-import { uploadImage } from './upload-image';
+import { setupUpload } from './upload-image';
 
 type Site = { title: string; url: string; description?: string };
 type Entry = { kind: string; id?: string; title?: string; order?: number; description?: string;
@@ -18,6 +18,8 @@ function setup(dialog: HTMLDialogElement) {
   const preview = form.querySelector('img')!;
   let current: Entry;
   let blob = '';
+  const compression = document.getElementById('gallery-compression')!;
+  let upload: ReturnType<typeof setupUpload> | undefined;
   let busy = false;
   const rename = document.querySelector<HTMLButtonElement>('#rename-slug');
   const snapshot = () => JSON.stringify([...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')].map(el => el.value));
@@ -51,6 +53,9 @@ function setup(dialog: HTMLDialogElement) {
   function refreshPreview() {
     if (blob) URL.revokeObjectURL(blob);
     const selected = file.files?.[0];
+    compression.replaceChildren();
+    compression.hidden = !selected;
+    upload = selected ? setupUpload(compression, selected) : undefined;
     blob = selected ? URL.createObjectURL(selected) : '';
     const [scope, name] = thumb.value.split('/');
     preview.hidden = !blob && !name;
@@ -105,7 +110,6 @@ function setup(dialog: HTMLDialogElement) {
     const group = kind.value === 'group';
     const payload: Record<string, unknown> = { action, kind: kind.value, id: id.value,
       revision: current.revision ?? (group ? dialog.dataset.revision : ''), create: !current.id, title: field('title').value };
-    const selected = file.files?.[0];
     if (group) payload.order = field('order').valueAsNumber;
     else {
       if (kind.value === 'minor-gallery') payload.group = field('group').value;
@@ -124,7 +128,7 @@ function setup(dialog: HTMLDialogElement) {
     status.hidden = true;
     form.inert = true;
     try {
-      if (action === 'save' && !group && selected) payload.upload = (await uploadImage(selected, kind.value)).slice('uploads/'.length);
+      if (action === 'save' && !group && upload) payload.upload = (await upload(kind.value)).slice('uploads/'.length);
       const result = await fetch('/api/galleries/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
@@ -143,7 +147,12 @@ function setup(dialog: HTMLDialogElement) {
   document.getElementById('add-site')!.onclick = () => addSite();
   document.getElementById('cancel')!.onclick = () => dialog.close();
   dialog.oncancel = e => { if (busy) e.preventDefault(); };
-  dialog.onclose = () => { if (blob) URL.revokeObjectURL(blob); };
+  dialog.onclose = () => {
+    if (blob) URL.revokeObjectURL(blob);
+    upload = undefined;
+    compression.replaceChildren();
+    file.value = '';
+  };
   kind.onchange = refresh;
   thumb.onchange = () => { file.value = ''; refreshPreview(); };
   file.onchange = refreshPreview;

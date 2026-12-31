@@ -11,7 +11,7 @@ const root = await mkdtemp(join(tmpdir(), 'musik-images-'));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.MUSIK_ADMIN_DATA = root;
 process.env.MUSIK_CONTENT_DIR = join(root, 'src', 'content');
-const { ImageError, publishImages, storeImage, thumbnail } = await import('../src/lib/images.mjs');
+const { ImageError, compareImages, publishImages, storeImage, thumbnail } = await import('../src/lib/images.mjs');
 const sample = () => sharp({ create: { width: 300, height: 150, channels: 3, background: 'navy' } });
 
 test('accepted images retain original bytes and concurrent uploads share one file', async () => {
@@ -168,4 +168,94 @@ test('citations accept plain titles, URLs and Markdown links without double wrap
     const block = formatImages(images, layout, '설명', linked, {});
     assert.equal(mediaAt(block, 3).props.source, linked);
   }
+});
+
+test('compression keeps the stem, EXIF orientation and only the smaller file', async () => {
+  const photo = await sample().withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const path = await storeImage(photo, '풍경.jpg', undefined, true);
+  assert.equal(path, 'uploads/풍경.avif');
+  const avif = await readFile(join(root, path));
+  const info = await sharp(avif).metadata();
+  assert.equal(info.compression, 'av1');
+  assert.deepEqual([info.width, info.height], [150, 300]);
+  assert(avif.length < photo.length);
+  assert.equal(await storeImage(avif, '풍경.avif', undefined, true), path);
+  assert.equal(await storeImage(photo, '풍경.jpg', undefined, true), path);
+  const png = await sample().resize(1).png().toBuffer();
+  const tiny = await storeImage(png, 'tiny.png', undefined, true);
+  assert.equal(tiny, 'uploads/tiny.png');
+  assert.deepEqual(await readFile(join(root, tiny)), png);
+});
+
+test('animated uploads retain timing and loop count through publication', async () => {
+  const page = Buffer.from(Array.from({ length: 256 * 128 }, (_, i) => i % 256));
+  const frame = data => sharp(data, { raw: { width: 256, height: 128, channels: 1 } }).png().toBuffer();
+  const frames = [await frame(page), await frame(page.reverse())];
+  const gif = await sharp(frames, { join: { animated: true } }).gif({ delay: [90, 180], loop: 3 }).toBuffer();
+  const path = await storeImage(gif, 'motion.gif', undefined, true);
+  assert.equal(path, 'uploads/motion.webp');
+  const webp = await readFile(join(root, path));
+  assert(webp.length < gif.length);
+  const meta = await sharp(webp, { animated: true }).metadata();
+  assert.deepEqual([meta.pages, meta.delay, meta.loop], [2, [90, 180], 3]);
+  assert.equal(await storeImage(webp, 'motion.webp', undefined, true), path);
+  await publishImages(formatImages([{ src: path }], 'single', '', ''));
+  assert.deepEqual(await readFile(join(root, 'src/assets/imgs/motion.webp')), webp);
+});
+
+test('the compression queue rejects excess work and recovers after bad inputs', async () => {
+  const jobs = Array.from({ length: 5 }, () => storeImage(Buffer.from('bad'), '', undefined, true));
+  const results = await Promise.allSettled(jobs);
+  assert.deepEqual(results.map(r => r.reason.status), [415, 415, 415, 415, 429]);
+  const png = await sample().png().toBuffer();
+  assert.equal(await storeImage(png, 'ok.png', undefined, true), 'uploads/ok.avif');
+});
+
+test('comparison returns exact upload bytes without staging files and bounds quality choices', async () => {
+  const png = await sample().png().toBuffer();
+  const before = await readdir(join(root, 'uploads'));
+  const [fine, normal] = await compareImages(png, ['fine', 'normal']);
+  const [compact, custom] = await compareImages(png, ['compact', '76']);
+  assert.deepEqual([fine.quality, normal.quality, compact.quality, custom.quality], [82, 65, 45, 76]);
+  assert.deepEqual(await readdir(join(root, 'uploads')), before);
+  for (const levels of [['0'], ['101'], ['1e2'], ['__proto__'], ['fine', 'fine'], ['fine', 'normal', 'compact']]) {
+    await assert.rejects(compareImages(png, levels), { status: 400 });
+  }
+  const path = await storeImage(png, 'custom.png', undefined, '76');
+  assert.equal(path, 'uploads/custom.avif');
+  assert.deepEqual(await readFile(join(root, path)), custom.bytes);
+  const [skip] = await compareImages(custom.bytes, ['normal']);
+  assert.match(skip.reason, /AVIF/);
+  const [larger] = await compareImages(await sample().resize(1).png().toBuffer(), ['fine']);
+  assert.match(larger.reason, /원본/);
+});
+
+test('compression preserves clear, translucent and opaque areas and animated transparency', async () => {
+  const width = 256, height = 128;
+  function frame(shift, translucent = false) {
+    const pixels = Buffer.alloc(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const x = (i + shift) % width;
+      pixels[i * 4] = x;
+      pixels[i * 4 + 1] = Math.floor(i / width) * 2;
+      pixels[i * 4 + 3] = x < 64 ? 0 : translucent && x < 128 ? 128 : 255;
+    }
+    return sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  }
+  const alpha = input => sharp(input, { animated: true }).extractChannel('alpha').raw().toBuffer();
+  const png = await frame(0, true);
+  const [still] = await compareImages(png, ['normal']);
+  assert.equal(still.ext, 'avif');
+  const mask = await alpha(still.bytes);
+  assert.ok(mask[16] <= 1 && Math.abs(mask[96] - 128) <= 1 && mask[224] >= 254);
+
+  const frames = [await frame(0), await frame(128)];
+  const gif = await sharp(frames, { join: { animated: true } }).gif({ delay: [80, 140], loop: 3 }).toBuffer();
+  const [motion] = await compareImages(gif, ['normal']);
+  assert.equal(motion.ext, 'webp');
+  assert.deepEqual(await alpha(motion.bytes), await alpha(gif));
+  const path = await storeImage(motion.bytes, 'transparent.gif', undefined, 'fine');
+  assert.equal(path, 'uploads/transparent.webp');
+  assert.deepEqual(await readFile(join(root, path)), motion.bytes);
+  assert.equal(selectedName({ type: 'image/apng', name: 'motion.apng' }).extension, '.png');
 });

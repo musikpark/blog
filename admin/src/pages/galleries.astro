@@ -1,10 +1,11 @@
 ---
+import UploadCompression from '../UploadCompression.astro';
 import { releasesRoot } from '../../paths.mjs';
 import SlugDialog from '../SlugDialog.astro';
 import Shell from '../layouts/Shell.astro';
 import ListFilters from '../ListFilters.astro';
 import { catalog, references } from '../lib/galleries.mjs';
-import { accept } from '../image-options.mjs';
+import { accept, maxImageMB } from '../image-options.mjs';
 
 let problem = '';
 const data = await catalog().catch(error => { problem = error.message; });
@@ -85,7 +86,8 @@ const [initialKind, , initialCount] = tabs[0];
             </select></label>
             <input type="file" name="file" accept={accept} aria-label="새 썸네일" />
           </div>
-          <small>일반 갤러리는 필수입니다. 새 파일을 선택하면 기존 이미지 대신 사용합니다. 최대 10MB</small>
+          <small>일반 갤러리는 필수입니다. 새 파일을 선택하면 기존 이미지 대신 사용합니다. 압축 전 최대 {maxImageMB}MB</small>
+          <div id="gallery-compression" hidden></div>
           <div class="bar"><strong>관련 사이트</strong><button type="button" id="add-site">사이트 추가</button></div>
           <div id="sites"></div>
         </fieldset>
@@ -97,6 +99,7 @@ const [initialKind, , initialCount] = tabs[0];
         </div>
       </form>
     </dialog>
+    <UploadCompression />
     <template id="site-row">
       <div class="site-row">
         <input placeholder="사이트 이름" aria-label="사이트 이름" required />
