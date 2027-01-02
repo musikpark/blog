@@ -52,7 +52,7 @@ interface Props {
 const { posts, randomPosts, postCount, currentPage, totalPages, compactPage } = Astro.props;
 const compactPageHref = compactPage.currentPage !== currentPage
   ? getPostListPageHref('/all/', compactPage.currentPage) : undefined;
-const description = '카테고리에 관계없이 이 사이트의 모든 게시글을 최신 순으로 정리했습니다.';
+const description = '카테고리 관계없이 모든 게시글이 표시됩니다.';
 const pageTitle = currentPage === 1
   ? '전체 갤러리 | musik.gallery'
   : `전체 갤러리 - ${currentPage}페이지 | musik.gallery`;
