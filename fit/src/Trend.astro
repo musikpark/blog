@@ -1,0 +1,45 @@
+---
+import { fields, pressure } from './lib/fields.mjs';
+const { rows, kind = 'body', initial = 'weight', title = '체성분 추이' } = Astro.props;
+const options = Object.entries(fields[kind]).filter(([k]) => !k.endsWith('2'));
+const points = rows
+  .map((r) => [r.time, r.group, ...options.map(([k]) => (kind === 'health' ? pressure(r, k) : r[k]))])
+  .reverse();
+---
+
+<section class="panel trend" data-series={JSON.stringify(points)}>
+  <div class="line">
+    <h2>{title}</h2>
+    <select aria-label={title + ' 항목'} data-metric>
+      {options.map(([k, [name, unit]], i) => (
+        <option value={i + 2} data-unit={unit} data-key={k} selected={initial === k}>
+          {name}
+        </option>
+      ))}
+    </select>
+  </div>
+  <div class="line filters">
+    {kind === 'body' ? (
+      <select data-device aria-label="측정 기기">
+        <option value="">모든 기기</option>
+        <option>가정용</option>
+        <option>인바디</option>
+        <option>직접 입력</option>
+      </select>
+    ) : (
+      <small>아침 측정 · 혈압과 맥박은 평균</small>
+    )}
+    <div class="period">
+      {[30, 90, 180, 0].map((n) => (
+        <button data-days={n} aria-pressed={n === 0 ? 'true' : 'false'}>
+          {n ? n + '일' : '전체'}
+        </button>
+      ))}
+    </div>
+  </div>
+  <div class="plot"></div>
+  <div class="line caption">
+    <small data-summary></small>
+    <small data-legend></small>
+  </div>
+</section>

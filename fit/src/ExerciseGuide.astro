@@ -1,0 +1,79 @@
+---
+import {guides} from './lib/guides.mjs';
+import {demos} from './lib/demos.mjs';
+const videos=import.meta.glob<string>('./motions/*.mp4',{eager:true,query:'?url',import:'default'});
+const groups=[...new Set(guides.map(item=>item.group))];
+---
+<dialog data-instructions aria-labelledby="exercise-guide-title">
+  <div class="line instruction-header">
+    <h2 id="exercise-guide-title">운동법</h2>
+    <b data-guide-rest hidden></b>
+    <button type="button" data-close aria-label="운동법 닫기" autofocus>닫기</button>
+  </div>
+  <div class="instruction-body">
+    <select data-guide-select aria-label="운동법 종목 선택">
+      <option value="">종목을 선택하세요</option>
+      {groups.map(group=><optgroup label={group}>
+        {guides.filter(item=>item.group===group).map(item=>{
+          const [id,credit,cue]=demos[item.name];
+          return <option data-video={videos['./motions/'+id+'.mp4']} data-credit={credit} data-cue={cue}>{item.name}</option>
+        })}
+      </optgroup>)}
+    </select>
+    <p data-unknown hidden></p>
+    <div data-guide-personal hidden>
+      <span>내 기구 설정</span>
+      <p data-guide-note></p>
+    </div>
+    <figure data-demo hidden>
+      <video data-player muted playsinline loop preload="none" aria-describedby="exercise-caption"></video>
+      <p data-unavailable hidden>시범을 불러오지 못했습니다. 아래 설명과 참고 자료를 확인하세요.</p>
+      <div data-playback>
+        <input data-seek type="range" aria-label="시범 영상 위치" min="0" max="100" step="1" value="0" />
+        <div class="demo-controls">
+          <button type="button" data-toggle>재생</button>
+          <button type="button" data-restart>처음부터</button>
+          <button type="button" data-slow aria-pressed="false">0.5배속</button>
+        </div>
+      </div>
+      <figcaption id="exercise-caption" data-demo-caption></figcaption>
+    </figure>
+    <div data-guide-content hidden aria-live="polite">
+      <p data-focus-area></p>
+      <section><h3>기구 세팅</h3><p data-setup></p></section>
+      <section><h3>자세와 호흡</h3><p data-motion></p></section>
+      <section class="caution"><h3>주의사항</h3><p data-caution></p></section>
+    </div>
+    <button data-edit-setup type="button" hidden>내 좌석·그립 설정 열기 ›</button>
+    <small>모델에 따라 조절 방법이 다릅니다. 처음에는 기구 안내판과 잠금 상태를 확인하고, 사용법이 불확실하면 직원에게 물어보세요.</small>
+    <small>숨을 참지 마세요. 흉통이나 심한 숨참, 어지럼이 생기면 즉시 운동을 멈추고 도움을 요청하세요.</small>
+    <a data-guide-link target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden></a>
+    <small data-attribution hidden>
+      시범 · <a data-author target="_blank" rel="noopener noreferrer"></a>
+      <span data-license> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · MP4 변환 및 속도 조정</span>
+    </small>
+  </div>
+</dialog>
+<style>
+  :global(.gym) dialog[data-instructions] {width:min(94vw,490px);max-height:90dvh;overscroll-behavior:contain}
+  .instruction-header{position:sticky;top:0;z-index:1;background:var(--color-surface);padding:10px 16px;border-bottom:1px solid var(--color-border)}
+  .instruction-header b{font-size:14px;font-variant-numeric:tabular-nums;color:var(--color-link)}
+  .instruction-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:15px 16px 19px}
+  [data-demo]{margin:0}
+  [data-demo] video{width:100%;height:clamp(165px,34dvh,320px);object-fit:contain;background:#fff;border:1px solid var(--color-border);vertical-align:top}
+  [data-demo] [data-seek]{display:block;min-height:32px;width:100%;margin:0;padding:0;accent-color:var(--color-brand);cursor:pointer}
+  .demo-controls{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .demo-controls button{padding:4px 0;letter-spacing:-.03em}
+  .demo-controls [aria-pressed=true],[data-toggle]{background:var(--color-brand);color:var(--color-on-brand)}
+  figcaption{margin-top:10px;font-size:15px;line-height:1.45;font-weight:650;color:var(--color-heading)}
+  .instruction-body select{width:100%;font-size:16px;font-weight:650}
+  .instruction-body p{margin:0;font-size:15px;color:var(--color-text);line-height:1.62}
+  .instruction-body small,.instruction-body a{font-size:13px;line-height:1.55}
+  .instruction-body h3{margin:0 0 4px;color:var(--color-heading);font-size:16px}
+  .instruction-body section{padding:12px 0;border-top:1px solid var(--color-border)}
+  .instruction-body .caution{padding:12px;background:var(--color-surface-muted);border:0;border-left:3px solid var(--color-warning)}
+  .instruction-body [data-focus-area]{margin:0 0 10px;font-size:14px;font-weight:600;color:var(--color-link)}
+  [data-guide-personal]{background:var(--color-surface-muted);padding:9px 12px}
+  [data-guide-personal] span{color:var(--color-link);font-size:13px;font-weight:650}
+  [data-edit-setup]{color:var(--color-link)}
+</style>

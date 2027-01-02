@@ -1,0 +1,115 @@
+---
+import Shell from '../Shell.astro';
+import { store } from '../lib/store.mjs';
+import { kst } from '../lib/fields.mjs';
+import { medicationList } from '../lib/medications.mjs';
+const meds=medicationList(store());
+const today=kst().slice(0,10);
+---
+<Shell page="medications">
+  <div class="line heading"><h1>복약 관리</h1><button class="primary" data-add-med>＋ 약 추가</button></div>
+  <p class="hint">복용량과 횟수는 본인이 입력한 정보입니다. 평소 시간과 제품 설명은 처방과 다를 수 있으니 약 봉투와 의료진의 안내를 우선하세요.</p>
+  {[false,true].map(past=>{
+    const items=meds.filter(r=>r.past===past);
+    return <section class="block">
+      <h2>{past?'복용했던 약':'현재 복용 중'} <small>{items.length}종</small></h2>
+      {!items.length && <p>{past?'복용을 마친 약은 수정에서 종료 상태로 변경하세요.':'등록한 약이 없습니다.'}</p>}
+      {items.map(r=><article class="med">
+        <div class="line">
+          <strong>{r.name}</strong>
+          <div class="actions">
+            {past && <button data-renew-med={JSON.stringify(r)}>새 기간</button>}
+            <button data-edit-med={JSON.stringify(r)}>수정</button>
+          </div>
+        </div>
+        <div class="regimen">1회 {r.dose} · {r.frequency}</div>
+        {r.routine && <p>평소 시간 · {r.routine}</p>}
+        {(r.start || r.end) && <small>{r.start||'시작일 미상'} ~ {past?r.end||'종료일 미상':'현재'}</small>}
+        {r.features && <p>{r.features}</p>}
+        {r.cautions && <p class="hint"><b>주의사항</b>　{r.cautions}</p>}
+        {r.note && <p>메모 · {r.note}</p>}
+        {r.reference && <a href={r.reference} target="_blank" rel="noreferrer">약학정보원 제품 정보 ↗</a>}
+      </article>)}
+    </section>
+  })}
+  <p>처방이 바뀌면 기존 기록을 종료하고 새 기간을 추가하세요. 날짜가 확인된 변경은 <a href="/analytics/">분석</a>에 표시됩니다.</p>
+  <dialog id="med-edit" aria-labelledby="med-title">
+    <form>
+      <div class="line"><h2 id="med-title">약 추가</h2><button type="button" data-close aria-label="닫기">✕</button></div>
+      <label>약 이름과 함량<input name="name" required maxlength="180"/></label>
+      <div class="inputs">
+        <label>1회 복용량<input name="dose" placeholder="예) 1정" required maxlength="180"/></label>
+        <label>복용 횟수<input name="frequency" placeholder="예) 하루 1회" required maxlength="180"/></label>
+      </div>
+      <label>평소 복용 시간 · 선택<input name="routine" maxlength="180" placeholder="실제로 복용하는 시간대"/></label>
+      <label>복용 상태<select name="state"><option value="current">현재 복용 중</option><option value="past">복용 종료</option></select></label>
+      <div class="inputs">
+        <label>시작일 · 선택<input name="start" type="date" max={today}/></label>
+        <label data-end>종료일 · 선택<input name="end" type="date" max={today}/></label>
+      </div>
+      <label>약의 특징<textarea name="features" maxlength="800" rows="2"></textarea></label>
+      <label>주의사항<textarea name="cautions" maxlength="800" rows="3"></textarea></label>
+      <label>메모<textarea name="note" maxlength="800" rows="2"></textarea></label>
+      <div class="save"><span role="alert"></span><button class="primary">저장</button></div>
+    </form>
+  </dialog>
+</Shell>
+<style>
+  .med{padding:18px 10px;border-bottom:1px solid var(--color-border)}
+  .med:last-child{border:none}
+  .med strong{font-size:17px}
+  .med .actions{flex-shrink:0}
+  .med p,.med small,.med a {display:block;margin:8px 0 0;font-size:14px;white-space:pre-line}
+  .regimen {color:var(--color-link);font-weight:600;margin-top:4px}
+  textarea{width:100%;font:inherit;font-size:16px;line-height:1.5;padding:8px;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border);border-radius:3px}
+  form{grid-template-columns:minmax(0,1fr)}
+</style>
+<script>
+  import {guardEditor} from '../editorGuard';
+  const dialog=document.querySelector<HTMLDialogElement>('#med-edit')!;
+  const form=dialog.querySelector('form')!;
+  const status=form.querySelector('select')!;
+  const end=form.querySelector<HTMLInputElement>('[name=end]')!;
+  function toggle(){
+    const current=status.value==='current';
+    end.disabled=current;
+    end.parentElement!.hidden=current;
+  }
+  status.onchange=toggle;
+  function show(row:Record<string,any>={},renew=false){
+    form.reset();
+    const edit=!!row.id&&!renew;
+    for(const field of form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')){
+      field.value=renew && ['start','end','note'].includes(field.name)?'':row[field.name]||'';
+    }
+    status.value=edit && row.past?'past':'current';
+    toggle();
+    form.querySelector('h2')!.textContent=edit?'복약 정보 수정':renew?'새 복용 기간':'약 추가';
+    const warning=form.querySelector('[role=alert]')!;
+    warning.textContent='';
+    const submission=crypto.randomUUID();
+    const saved=guardEditor(form);
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const btn=form.querySelector<HTMLButtonElement>('.primary')!;
+      if(btn.disabled)return;
+      btn.disabled=true;
+      form.setAttribute('aria-busy','true');
+      const data=Object.fromEntries(new FormData(form));
+      try{
+        const response=await fetch('/api/medications/',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...data,submission,past:status.value==='past',action:edit?'edit':'create',id:row.id,revision:row.revision,
+            reference:data.name===row.name?row.reference:''})});
+        const result=await response.json();
+        if(result.ok){saved();location.reload();return}
+        warning.textContent=result.error;
+      }catch{warning.textContent='로그인과 네트워크를 확인해 주세요.'}
+      btn.disabled=false;
+      form.removeAttribute('aria-busy');
+    };
+    dialog.showModal();dialog.scrollTop=0;
+  }
+  document.querySelector('[data-add-med]')!.addEventListener('click',()=>show());
+  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-edit-med],[data-renew-med]'))
+    b.onclick=()=>show(JSON.parse((b.dataset.editMed||b.dataset.renewMed)!),!!b.dataset.renewMed);
+</script>

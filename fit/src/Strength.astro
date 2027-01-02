@@ -1,0 +1,32 @@
+---
+import {liftingStats} from './lib/training.mjs';
+const {rows,analytics}=Astro.props;
+const stats=liftingStats(rows);
+const points=stats.flatMap(({name,days})=>days.map(d=>[d.date,name,d.load,d.reps,d.volume,d.sets]))
+  .sort((a,b)=>a[0].localeCompare(b[0]));
+---
+{stats.length>0&&<section class="panel trend strength" data-series={JSON.stringify(points)}>
+  <div class="line">
+    <h2>근력 추이 {analytics&&<small>최근 28일</small>}</h2>
+    <select aria-label="근력 지표" data-metric>
+      <option value="2" data-unit="kg">최고 중량</option>
+      <option value="3" data-unit="회">최다 반복</option>
+      <option value="4" data-unit="kg">하루 볼륨</option>
+      <option value="5" data-unit="세트">세트 수</option>
+    </select>
+  </div>
+  <select data-device aria-label="근력 종목">{stats.map(({name,assisted})=><option data-assisted={String(assisted)}>{name}</option>)}</select>
+  <div class="plot"></div>
+  <div class="line caption"><small data-summary></small><small data-legend hidden></small></div>
+  <details class="optional" open>
+    <summary>종목별 최고 기록 {analytics?'· 최근 28일':'· 전체 기간'}</summary>
+    <small>한 세트의 최대 중량과 최다 반복, 하루 최대 볼륨을 각각 표시합니다.</small>
+    {stats.map(({name,best,assisted})=><div class="pair"><span>{name}</span><b>{assisted?'최소 보조 ':''}{best.load} kg · {best.reps}회{!assisted&&' · '+best.volume.toLocaleString('ko-KR')+' kg'}</b></div>)}
+  </details>
+</section>}
+<style>
+.strength{margin-top:18px}
+.strength [data-device]{margin:12px 0;width:100%;max-width:100%}
+.strength .pair{flex-wrap:wrap;padding:12px 0;gap:5px;font-size:14px}
+.strength b{color:var(--color-link)}
+</style>

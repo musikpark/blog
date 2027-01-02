@@ -1,0 +1,146 @@
+---
+import Food from './Food.astro';
+import Morning from './Morning.astro';
+import {defaultMealStart,hourText,mealEntryTime} from './lib/mealDay.mjs';
+import { fields, labels, choices } from './lib/fields.mjs';
+const { kind, previous = [], day, now, waistDue, settings = {}, exerciseHelp=false } = Astro.props;
+const workout = kind === 'workout',
+  diet = kind === 'diet',
+  profile = kind === 'settings';
+const recent = previous;
+const health = kind === 'health';
+const primary = ['weight','smm','fatMass','fatPct','waist'];
+const inputs = Object.entries(fields[kind]);
+const mealStart=settings.mealStart??defaultMealStart;
+const actual = diet ? mealEntryTime(now,day,undefined,mealStart) : now.slice(0, 10) === day ? now : day + 'T12:00';
+---
+
+<dialog id={'edit-' + kind} aria-labelledby={'title-' + kind}>
+  <form data-kind={kind} data-revision={profile ? settings.revision??0 : undefined}
+    data-meal-start={diet?mealStart:undefined} data-meal-day={diet?day:undefined}>
+    <div class="line">
+      <h2 id={'title-' + kind}>
+        {health ? '아침 측정' : labels[kind] + (profile ? ' 변경' : ' 기록')}
+      </h2>
+      <button type="button" data-close aria-label="닫기">
+        ✕
+      </button>
+    </div>
+    {recent.length > 0 && !diet && (
+      <label>
+        최근 {diet ? '음식' : '종목'} 불러오기
+        <select data-recent>
+          <option value="">직접 입력</option>
+          {recent.map((r) => (
+            <option value={JSON.stringify(r)}>
+              {r.name} · {r.time.slice(0, 10)}
+            </option>
+          ))}
+        </select>
+      </label>
+    )}
+    {!profile && (
+      <div class="inputs">
+        <label>
+          {diet?'섭취 일시':'일시'} (한국 시간)
+          <input name="time" type="datetime-local" required value={actual} />
+        </label>
+        {choices[kind] && (
+          <label>
+            구분
+            <select name="group">
+              {choices[kind].map((g) => (
+                <option selected={kind==='body' && g==='인바디'}>{g}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    )}
+    {diet && <div>
+      <div class="meal-clock">
+        <label>집계일
+          <select name="mealOverride" aria-label="식단 집계일">
+            <option value="">자동</option>
+            <option value="same">섭취일</option>
+            <option value="previous">전날</option>
+          </select>
+        </label>
+        <button type="button" data-now>지금</button>
+      </div>
+      <small data-day-hint aria-live="polite"></small>
+    </div>}
+    {profile && <label>식단 하루 시작 시각 (한국 시간)
+      <select name="mealStart">
+        {Array.from({length:24},(_,h)=><option value={h} selected={mealStart===h}>{hourText(h)}</option>)}
+      </select>
+      <small>변경하면 기존 식단에도 적용합니다. 직접 지정한 집계일은 유지됩니다.</small>
+    </label>}
+    {workout && (
+      <label>
+        {diet ? '음식명' : '운동 종목 · 기구'}
+        <input
+          name="name"
+          required
+          maxlength="80"
+          placeholder={diet ? '예) 현미밥' : '예) 체스트 프레스 1번'}
+        />
+      </label>
+    )}
+    {workout && <small data-last></small>}
+    {workout && exerciseHelp && <button type="button" data-open-guide data-form-help aria-haspopup="dialog">이 종목 운동법 보기</button>}
+    {profile && <p class="hint">하루 영양 목표는 선택 사항입니다. 비워 두면 섭취량만 표시합니다.</p>}
+    {diet ? <Food/> : health ? <Morning waistDue={waistDue} /> : <div class="inputs">
+      {inputs.filter(([k])=>kind!=='body'||primary.includes(k)).map(([k, [label, unit]]) => (
+        <label data-key={k}>
+          {workout&&k==='load'?<span data-load-label>중량 (kg)</span>:label+' ('+unit+')'}{k==='waist' && ' · 2주마다'}
+          <input
+            type="number"
+            inputmode={['reps', 'sets'].includes(k) ? 'numeric' : 'decimal'}
+            name={k}
+            min={
+              ['reps', 'sets'].includes(k)
+                ? '1'
+                : ['weight', 'basis', 'amount', 'height', 'goal'].includes(k)
+                  ? '0.01'
+                  : '0'
+            }
+            max={unit === '%' ? '100' : '100000'}
+            step={['reps', 'sets'].includes(k) ? 1 : 'any'}
+            required={['height', 'goal', 'basis', 'amount'].includes(k) || (diet && k === 'kcal')}
+            value={profile ? settings[k] : { basis: 100, amount: 100, sets: 1 }[k]}
+            placeholder="—"
+          />
+        </label>
+      ))}
+    </div>}
+    {kind==='body' && <details class="optional">
+      <summary>상세 체성분 <small>선택 입력</small></summary>
+      <div class="inputs">
+        {inputs.filter(([k])=>!primary.includes(k)).map(([k,[label,unit]])=>(
+          <label>{label}{unit && ' ('+unit+')'}
+            <input type="number" name={k} inputmode="decimal" min="0.001" step="any" max={unit==='%'?100:100000} placeholder="—"/>
+          </label>
+        ))}
+      </div>
+    </details>}
+    {!profile && !diet && (
+      <label>
+        메모
+        <input
+          name="note"
+          maxlength="500"
+          placeholder={workout ? '좌석 높이, 그립, 컨디션 등' : '선택 사항'}
+        />
+      </label>
+    )}
+    <div class="save">
+      <div>{diet && <div data-meal-summary role="status"></div>}<span role="alert"></span></div>
+      <button class="primary">{diet?'식사 기록':'저장'}</button>
+    </div>
+  </form>
+</dialog>
+<style>
+  .meal-clock,.meal-clock label{display:flex;align-items:center;gap:8px}
+  .meal-clock label,.meal-clock select{flex:1;min-width:0}
+</style>

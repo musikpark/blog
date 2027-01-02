@@ -1,0 +1,100 @@
+.gym {scroll-margin-top:8px; font-variant-numeric:tabular-nums}
+.gym :where(button,input,select){min-height:42px}
+.gym button{font-size:14px;touch-action:manipulation}
+.gym .primary{font-size:15px}
+.gym button:disabled{opacity:.6;cursor:wait}
+.gym .line{flex-wrap:wrap}
+.gym .guide,.gym .routine-summary small,.gym-history small{display:block;margin-top:6px}
+.gym .guide{margin-top:16px;line-height:1.6}
+.gym .guide-book{margin-top:12px;padding-block:8px}
+.gym-back{display:block;padding:12px 0}
+.week,.gym-tabs,.live-layout,.set-fields,.settings-grid,.moves{display:grid;gap:8px}
+.week{grid-template-columns:repeat(7,minmax(0,1fr));margin:18px 0 10px;gap:4px}
+.week a:any-link{display:grid;justify-items:center;gap:3px;background:var(--color-surface-muted);border-radius:3px;padding:8px 0;font-size:13px}
+.week a[aria-current]:any-link,.gym-tabs [aria-pressed=true]{background:var(--color-brand);color:var(--color-on-brand)}
+.week a[aria-current] small{color:inherit}
+.gym-tabs,.set-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gym-tabs{margin-top:6px}
+.gym-tabs button{font-weight:650}
+.gym .dose,.gym .last-log{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;font-size:14px}
+.gym .dose select{font-size:15px;max-width:68%;font-weight:600;color:var(--color-link)}
+.gym [data-advice]{display:block;margin:6px 0 0;line-height:1.5}
+.gym .last-log{margin-top:5px;border-top:1px solid var(--color-border);padding-top:4px}
+.gym .last-log button{flex:none;color:var(--color-link);min-height:36px;padding:4px 7px;font-size:13px}
+.gym .tap-row{display:flex;align-items:center;gap:5px}
+.gym .tap-row small{min-width:32px}
+.gym .tap-row button{flex:1;padding:6px 2px;min-height:40px;font-size:15px;font-weight:600}
+.gym .tap-row button[aria-pressed=true]{background:var(--color-brand);color:var(--color-on-brand)}
+.gym .live-head [data-feedback]:not(:empty){display:block;margin:4px 0 0;color:var(--color-link)}
+.gym .live-head [data-feedback]:empty{display:none}
+.gym .live-head [data-progress-label]{display:block}
+.gym [data-return]{color:var(--color-link)}
+.routine-summary{margin:14px 0;color:var(--color-link)}
+.gym .moves{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;list-style:none;counter-reset:mov;padding:0;margin:0}
+.moves li{counter-increment:mov;border-top:1px solid var(--color-border)}
+.gym .moves button{display:grid;grid-template-columns:20px 1fr auto 10px;width:100%;gap:4px;align-items:center;border:0;padding:8px 0;text-align:left;color:var(--color-link);font-weight:600}
+.moves button::before{content:counter(mov,decimal-leading-zero);color:var(--color-secondary);font-size:12px}
+.moves button::after{content:'›';font-size:18px;text-align:right}
+.gym .how-tip{display:block;margin:0 0 5px}
+.exercise-heading{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.gym .exercise-heading button{padding-inline:9px}
+.gym .how-button{color:var(--color-link);background:var(--color-selected);font-weight:700}
+.gym .how-library{margin-top:10px;width:100%;color:var(--color-link)}
+.gym .cardio-help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.gym .cardio-help button{padding:8px 4px;color:var(--color-link)}
+.gym .moves small{white-space:nowrap;margin:0}
+.gym .begin{width:100%;min-height:48px;margin-top:12px}
+.gym dialog{width:min(94vw,580px)}
+.gym [data-finish] form{padding-bottom:18px}
+.gym [data-condition]{display:grid;gap:14px}
+.gym .check{display:flex;align-items:center;gap:8px}
+.gym .check input{width:19px;height:19px;min-height:0}
+.move-config{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--color-border)}
+.move-config .actions{gap:5px}
+.move-config button{flex:none}
+.settings-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.settings-grid input{padding-inline:6px}
+.gym [data-append]{margin-top:10px}
+.gym [data-gym-error]{padding:10px;position:sticky;top:0;z-index:3;background:var(--color-surface);border:1px solid var(--color-danger)}
+.gym-history .pair b{white-space:nowrap}
+.gym .live-head{position:sticky;top:0;z-index:2;border-top:2px solid var(--color-accent-border)}
+.gym-rest{background:var(--color-surface-muted);padding:8px;margin-top:10px}
+.gym-rest b{color:var(--color-link);font-size:18px}
+.gym .live-layout{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
+.gym .exercise-panel form{padding:12px 0;gap:10px}
+.gym .exercise-panel .primary{min-height:50px;font-size:17px}
+.gym .exercise-panel p{margin:8px 0;line-height:1.6}
+.gym .exercise-panel .hint{color:var(--color-link)}
+.gym .set-fields input{font-size:19px;font-weight:600;text-align:center;padding:10px 3px}
+.gym .set-fields input::placeholder{font-size:14px;font-weight:400}
+.gym .lineup h2{margin-bottom:5px}
+.gym [data-lineup]{display:grid;margin-top:10px}
+.gym [data-lineup] button{display:grid;align-items:center;grid-template-columns:20px 1fr auto;gap:6px;text-align:left;border:0;border-top:1px solid var(--color-border);border-radius:0;min-height:46px}
+.gym [data-lineup] b{color:var(--color-link)}
+.gym [data-lineup] [aria-pressed=true]{background:var(--color-selected);font-weight:700;color:var(--color-link)}
+.gym [data-done] .line{padding:8px 0;border-top:1px solid var(--color-border);font-size:14px}
+.gym [data-done] .actions{gap:6px}
+@media(max-width:760px){
+  .gym .moves,.gym .live-layout{grid-template-columns:minmax(0,1fr)}
+  .gym .live-layout{gap:10px;margin-top:10px}
+  .gym .live-head{padding:7px 10px}
+  .gym .live-head .track{margin:5px 0}
+  .gym .live-head .last-log{margin-top:3px;padding-top:3px}
+  .gym-rest{gap:4px;padding:4px 0;justify-content:space-around;margin-top:5px}
+  .gym-rest b{font-size:16px}
+  .gym-rest .actions{gap:4px}
+  .gym-rest button,.gym .live-head button{font-size:13px;padding:6px}
+  .gym .week a:any-link{font-size:12px}
+  .gym .moves li{font-size:14px}
+  .gym .exercise-panel{padding:10px 12px}
+  .gym .exercise-panel p{margin:5px 0;font-size:13px}
+  .gym .exercise-panel .hint{padding:6px 8px}
+  .gym .exercise-panel form{padding:6px 0;gap:7px}
+  .gym .set-fields{gap:6px}
+  .gym .set-fields input{padding:6px 2px}
+  .gym .set-fields label{font-size:13px;gap:3px}
+  .gym .exercise-panel .primary{min-height:46px}
+  .gym .tap-row small{min-width:27px}
+  .gym [data-current]{font-size:16px}
+}
+@media(max-height:670px){.gym .live-head{position:static}}

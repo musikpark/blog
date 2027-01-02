@@ -1,0 +1,68 @@
+---
+import { Font } from 'astro:assets';
+import Title from '../../public/brand-title.svg';
+import icon from '../../public/favicon/favicon-96x96.png';
+import { themes } from '../../src/lib/themes';
+import '../../src/styles/global.css';
+import './fit.css';
+import { labels } from './lib/fields.mjs';
+const { page } = Astro.props;
+const {analytics,settings,...sections}=labels;
+const menu = { home: '종합 현황', ...sections, medications:'복약', analytics, settings };
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{menu[page]} | 무식 갤러리 건강 관리</title>
+    <link rel="icon" href={icon.src} />
+    {import.meta.env.DEV ? <Font cssVariable="--font-pretendard" /> : <link rel="stylesheet" href="/fonts.css" />}
+    <script is:inline>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('musik.theme') || 'light';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="/" class="brand" aria-label="무식 갤러리 건강 관리 홈">
+          <img src={icon.src} alt="" width="40" height="40" />
+          <Title fill="currentColor" aria-hidden="true" />
+          <span>건강 관리</span>
+        </a>
+        <div class="actions">
+          <select id="theme" aria-label="표시 테마">
+            {themes.map((t) => (
+              <option value={t.id}>{t.label}</option>
+            ))}
+          </select>
+          <a class="blog" href="https://musik.gallery/" rel="noreferrer" target="_blank">
+            블로그 ↗
+          </a>
+        </div>
+      </div>
+      <nav aria-label="건강 관리">
+        <div class="wrap">
+          {Object.entries(menu).map(([key, label]) => (
+            <a
+              href={key === 'home' ? '/' : '/' + key + '/'}
+              aria-current={page === key ? 'page' : undefined}
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      </nav>
+    </header>
+    <main class="wrap">
+      <slot />
+    </main>
+    <script>
+      import './client.ts';
+    </script>
+  </body>
+</html>

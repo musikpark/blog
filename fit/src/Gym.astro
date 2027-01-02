@@ -1,0 +1,213 @@
+---
+import {defaultPlan,program,schedule,titles,machines,liftingStats,levels,workload} from './lib/training.mjs';
+import {trainingRows} from './lib/gym.mjs';
+import {kst} from './lib/fields.mjs';
+import ExerciseGuide from './ExerciseGuide.astro';
+import './gym.css';
+const {rows,day,today,state,history}=Astro.props;
+const {plan,session}=state;
+const active=session&&(day===today||day===session.day);
+const finished=history.filter(h=>h.ended);
+const last=finished.find(h=>h.moves.length&&rows.some(r=>r.gym?.session===h.id&&r.group==='근력'));
+const target=schedule(plan,today,last?.type);
+const training=workload(plan,today,finished,rows);
+const selected=target.type==='rest'?'cardio':target.type;
+const stats=active?liftingStats(trainingRows(rows.filter(r=>r.time.slice(0,10)<session.day),finished))
+  .map(({name,last})=>({name,last:last.map(day=>day.map(({time,load,reps,rir,sets,clean})=>({day:time.slice(0,10),load,reps,rir,sets,clean})))})):[];
+const names=[...new Set([...Object.values(defaultPlan().routines).flat().map(m=>m.name),
+  ...Object.values(plan.routines).flat().map(m=>m.name),...rows.filter(r=>r.group==='근력').map(r=>r.name),
+  '보조 풀업','핵 스쿼트','백 익스텐션','케이블 로우','덤벨 컬'])];
+const types=['A','B','cardio'];
+const dayHistory=finished.filter(h=>h.day===day);
+---
+<div class="gym" data-gym={JSON.stringify({state,today,stats,training})}>
+  <ExerciseGuide/>
+  <datalist id="movements">{names.map(n=><option value={n}/>)}</datalist>
+  <datalist id="aerobics">{machines.map(n=><option value={n}/>)}</datalist>
+  <div role="alert" data-gym-error hidden></div>
+  {active ? <>
+    <section class="panel live-head">
+      <div class="line">
+        <div><small>{session.day} · {session.week}주차{session.moves.length&&session.level?' · '+levels[session.level]:''}</small><h2>{titles[session.type]} <b data-elapsed></b></h2></div>
+        <div class="actions">
+          <button data-pause></button>
+          <button data-end class="primary">종료</button>
+        </div>
+      </div>
+      <div class="track"><i data-meter></i></div>
+      <small data-progress-label></small>
+      <div class="line gym-rest" data-break hidden>
+        <b data-remaining></b>
+        <div class="actions"><button data-adjust="-15">−15초</button><button data-adjust="15">+15초</button><button data-adjust="0">건너뛰기</button></div>
+      </div>
+      <div class="last-log" hidden data-latest><small data-log-label></small><button data-fix>방금 기록 수정</button></div>
+      <small role="status" data-feedback></small>
+    </section>
+    <div class="hint" data-paused hidden>운동을 잠시 멈췄습니다. <button type="button" data-open-guide data-live-help>운동법 보기</button></div>
+    <div class="live-layout" data-live>
+      <section class="panel exercise-panel">
+        <div class="exercise-heading">
+          <h2 data-current></h2>
+          <button type="button" class="how-button" data-open-guide data-live-help aria-haspopup="dialog">운동법</button>
+          <button data-next aria-label="다음 종목">다음 ›</button>
+        </div>
+        <div data-lift>
+          <p data-prescription></p>
+          <small data-last-set></small>
+          <p class="hint" data-recommend></p>
+          <details class="optional" data-machine>
+            <summary>기구 설정 <small data-seat></small></summary>
+            <form data-task="profile">
+              <label>좌석 · 등받이 · 그립<input name="note" maxlength="300" placeholder="예) 좌석 4, 등받이 2"/></label>
+              <label>최소 증량 단위 (kg)<input name="increment" inputmode="decimal" type="number" min="0" max="100" step="any" placeholder="선택"/></label>
+              <button>기구 설정 저장</button>
+            </form>
+          </details>
+          <form data-task="set">
+            <div class="set-fields">
+              <label><span data-load-title>중량 (kg)</span><input required name="load" type="number" min="0" max="2000" step="any" inputmode="decimal" placeholder="직접 입력"/></label>
+              <label>반복 (회)<input required name="reps" type="number" min="1" max="1000" inputmode="numeric" placeholder="횟수"/></label>
+              <label>RIR (회)<input name="rir" type="number" min="0" max="10" inputmode="numeric" placeholder="선택"/></label>
+            </div>
+            <div class="tap-row" data-reps></div>
+            <div class="tap-row" data-rir></div>
+            <small>RIR은 더 할 수 있는 횟수입니다. 힘쓸 때 숨을 내쉬세요.</small>
+            <button class="primary" data-complete></button>
+          </form>
+          <details class="optional" data-replace>
+            <summary>오늘만 다른 기구로 대체</summary>
+            <form data-task="replace"><label>대체 종목<input name="name" list="movements" required maxlength="80"/></label><small>현재 목표 횟수와 휴식 시간을 그대로 사용합니다.</small><button type="button" data-form-help data-open-guide>대체 종목 운동법</button><button>종목 바꾸기</button></form>
+          </details>
+        </div>
+        <div data-aerobic hidden>
+          <p class="hint">오늘 목표 {session.minutes}분 · 편하게 대화할 수 있는 강도로 시작하세요.</p>
+          <form data-task="cardio">
+            <label>유산소 기구<input name="name" list="aerobics" required value={machines[0]} maxlength="80"/></label>
+            <div class="inputs">
+              <label>시간 (분)<input name="minutes" inputmode="decimal" type="number" min="0.1" max="1440" step="any" required placeholder={session.minutes}/></label>
+              {Object.entries({distance:'거리 (km)',speed:'속도 (km/h)',incline:'경사 (%)',level:'기구 강도 (단계)'}).map(([k,n])=>
+                <label>{n}<input name={k} type="number" inputmode="decimal" min="0" max={k==='incline'?100:100000} step="any" placeholder="선택"/></label>)}
+            </div>
+            <button class="primary">유산소 기록</button>
+          </form>
+        </div>
+        <div data-done></div>
+      </section>
+      <section class="panel lineup">
+        <h2>운동 순서</h2>
+        <small>원하는 종목을 눌러 순서를 바꿀 수 있어요.</small>
+        <div data-lineup></div>
+      </section>
+    </div>
+    <dialog data-finish aria-label="운동 마치기">
+      <form data-task="finish">
+        <div class="line"><h2>운동 마치기</h2><button type="button" data-close>취소</button></div>
+        <p class="hint" data-review></p>
+        <button type="button" data-return hidden>입력 중인 종목으로 돌아가기</button>
+        <div data-condition>
+          <div class="inputs">
+            <label>총 시간 (분)<input name="minutes" type="number" min="0" max="1440" required inputmode="numeric"/></label>
+            <label>피로도<select name="fatigue"><option value="">선택</option>{['1 · 가벼움','2 · 여유','3 · 보통','4 · 힘듦','5 · 매우 힘듦'].map((t,i)=><option value={i+1}>{t}</option>)}</select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="clean"/>자세와 호흡을 끝까지 유지했어요</label>
+          <label class="check"><input type="checkbox" name="soreness"/>근육통이 있어요</label>
+          <label class="check"><input type="checkbox" name="pain"/>관절이 불편했어요</label>
+          <label>운동 메모<input name="note" maxlength="500" placeholder="불편한 부위나 다음에 확인할 점"/></label>
+        </div>
+        <small role="alert"></small>
+        <button class="primary" data-finish-label>운동 종료</button>
+      </form>
+    </dialog>
+  </> : <>
+    {day===today&&!session ? <>
+      <section class="panel plan-head">
+        <div class="line">
+          <div><small>{plan.anchor?target.week+'주차':'첫 운동 · 1주차'} · {today}</small>
+            <h2>{dayHistory.length?'오늘 운동을 마쳤습니다':target.type==='rest'?'오늘은 휴식일입니다':'오늘의 운동 · '+titles[target.type]}</h2>
+          </div>
+          <button data-config>루틴 편집</button>
+        </div>
+        <div class="week" aria-label="주간 운동 일정">
+          {['월','화','수','목','금','토','일'].map((d,i)=>{
+            const offset=i-(new Date(today).getUTCDay()+6)%7;
+            const date=new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
+            const done=finished.some(h=>h.day===date);
+            return <a href={'?day='+date} aria-current={!offset?'date':undefined}><small>{d}</small><b>{done?'✓':i===6?'휴식':i%2?'유산소':'전신'}</b></a>;
+          })}
+        </div>
+        <details open={!dayHistory.length&&target.type!=='rest'} class="optional">
+          <summary>{dayHistory.length?'추가 운동 선택':target.type==='rest'?'가벼운 운동 선택':'오늘의 루틴 선택'}</summary>
+          <div class="gym-tabs">
+            {types.map(t=><button data-type={t} aria-pressed={t===selected?'true':'false'}>{titles[t]}</button>)}
+          </div>
+          <label class="dose" data-dose hidden={selected==='cardio'}>오늘의 세트 수
+            <select data-level>
+              {Object.entries(levels).map(([key,name])=><option value={key} selected={key===training.level}>{name}{key===training.level?' · 기본':''}</option>)}
+            </select>
+          </label>
+          <small data-advice hidden={selected==='cardio'}>{training.caution?'최근 불편이나 피로를 기록했습니다. 회복 상태를 먼저 확인하세요.':
+            '최근 21일 목표 달성 '+training.count+'일 · 그중 2세트 이상 진행 '+training.higher+'일'}</small>
+          {types.map(t=>{
+            const p=program(plan,today,t,training.level);
+            return <div data-preview-plan={t} hidden={t!==selected}>
+              <div class="routine-summary"><strong data-total>{p.moves.length?p.moves.length+'종목 · '+p.moves.reduce((s,m)=>s+m.sets,0)+'세트 · ':''}유산소 {p.minutes}분</strong>
+              <small data-goal>{p.moves.length?'RIR '+(p.rir===4?'4~5':'3')+'회 · 여유를 남기고 마치세요.':'누운 사이클이나 걷기 · 대화 가능한 강도'}</small></div>
+              {p.moves.length>0?<><small class="how-tip">종목을 누르면 세팅과 자세를 볼 수 있어요.</small>
+                <ol class="moves">{p.moves.map(m=><li>
+                  <button type="button" data-open-guide={m.name} aria-label={m.name+' 운동법'} aria-haspopup="dialog">
+                    <span>{m.name}</span><small>{m.sets}세트 × {m.min}~{m.max}회</small>
+                  </button>
+                </li>)}</ol></>:<div class="cardio-help">
+                {machines.map(name=><button type="button" data-open-guide={name} aria-haspopup="dialog">{name} 운동법</button>)}
+              </div>}
+              <button class="primary begin" data-begin={t}>{titles[t]} 시작</button>
+            </div>
+          })}
+        </details>
+        <small class="guide">준비운동 5~10분 · 마무리는 천천히 5분. 흉통이나 심한 숨참, 어지럼이 있으면 운동을 멈추세요.</small>
+      </section>
+      <details class="optional panel guide-book">
+        <summary>8주 계획과 중량 올리는 기준</summary>
+        <p>월·수·금은 전신 A와 B를 번갈아 진행합니다. 화·목·토는 유산소, 일요일은 휴식입니다. 쉬었다면 마지막으로 마친 근력 루틴의 다음 순서부터 시작하세요.</p>
+        <p>적응은 각 1세트, 점진은 첫 세 종목만 최대 2세트, 전체는 편집한 세트 수를 사용합니다. 오늘의 선택은 다음 루틴의 설정을 바꾸지 않습니다.</p>
+        <p>최근 21일 중 모든 종목의 목표 세트와 최소 반복 수를 채우고 자세·호흡을 확인한 날이 2일이면 점진을 제안합니다. 총 5일 이상 달성하고 그중 3일 이상은 2세트 목표를 마쳤다면 전체를 제안합니다. 근육통, 관절 불편, 피로 4 이상을 기록한 날은 제외합니다.</p>
+        <small>근력일 유산소 / 유산소 전용일</small>
+        {['1주차|10분 / 15분','2주차|15분 / 20분','3~4주차|20분 / 30분','5~8주차|20분 / 35분'].map(row=>
+          <div class="pair"><span>{row.split('|')[0]}</span><b>{row.split('|')[1]}</b></div>)}
+        <p>첫 운동일부터 7일마다 주차가 바뀝니다. 8주 이후에는 마지막 단계가 유지됩니다. 쉬는 기간이 길면 루틴 편집에서 시작일을 조정하세요.</p>
+        <p>이전 21일 동안 서로 다른 두 운동일에 연속으로 같은 무게에서 모든 목표 세트의 반복 상한과 여유 횟수를 채우고 자세·호흡을 확인하면 증량을 제안합니다. 최소 증량 폭이 현재 무게의 10%를 넘으면 무게 유지를 권합니다.</p>
+      </details>
+      <dialog data-planner aria-label="루틴 편집">
+        <form data-task="plan">
+          <div class="line"><h2>루틴 편집</h2><button type="button" data-close>취소</button></div>
+          <label>프로그램 시작일<input name="anchor" type="date" value={plan.anchor} max={today}/></label>
+          <small>비워 두면 다음 운동부터 1주차로 시작합니다. 아래 세트 수는 전체 단계 기준입니다.</small>
+          {['A','B'].map(t=><section>
+            <h2>{titles[t]}</h2>
+            <div data-moves={t}></div>
+            <button type="button" data-append={t}>＋ 종목 추가</button>
+          </section>)}
+          <div class="save"><span role="alert"></span><button class="primary">루틴 저장</button></div>
+        </form>
+      </dialog>
+    </> : <a class="gym-back" href="/workout/">{session?'진행 중인 운동으로 돌아가기':'오늘의 운동 보기'} ›</a>}
+    <button type="button" class="how-library" data-open-guide aria-haspopup="dialog">전체 종목 운동법 보기 ›</button>
+    {finished.length>0&&<section class="block gym-history">
+      <h2>{day===today?'최근 운동':'선택한 날의 운동'}</h2>
+      {(day===today?finished.slice(0,8):dayHistory).map(h=>{
+        const logs=rows.filter(r=>r.gym?.session===h.id);
+        const lifts=logs.filter(r=>r.group==='근력').length;
+        const minutes=Number(logs.reduce((n,r)=>n+(r.group==='유산소'?r.minutes:0),0).toFixed(3));
+        return <div class="pair">
+          <div><a href={'?day='+h.day}>{h.day} · {titles[h.type]}</a><small>{kst(h.started).slice(11)} 시작 · {lifts}세트 · 유산소 {minutes}분</small>
+          <small>{[h.fatigue&&'피로 '+h.fatigue+'/5',h.soreness&&'근육통',h.pain&&'관절 불편',h.note].filter(Boolean).join(' · ')}</small></div>
+          <b>{Math.round(h.elapsed/60000)}분</b>
+        </div>
+      })}
+      {day!==today&&!dayHistory.length&&<p>이날 마친 루틴이 없습니다.</p>}
+    </section>}
+  </>}
+</div>
+<script>
+  import './gym';
+</script>

@@ -1,0 +1,20 @@
+{
+  "name": "musik-fit",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24.14.0"},
+  "scripts": {
+    "build": "astro build",
+    "dev": "astro dev --background",
+    "start": "node dist/server/entry.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:smoke": "node test/scale-smoke.mjs",
+    "backup": "node tools/backup.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "11.2.1",
+    "astro": "7.5.0",
+    "jose": "6.3.1"
+  }
+}

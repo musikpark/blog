@@ -1,0 +1,44 @@
+# docker compose --env-file ~/.musik-admin/access.env -f compose.yaml -f compose.fit.yaml up -d --no-deps fit
+services:
+  fit:
+    image: node:24-bookworm-slim
+    user: "1000:1000"
+    working_dir: /workspace/fit
+    command: ["node","dist/server/entry.mjs"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4383"
+      NODE_ENV: production
+      FIT_DATA: /data
+      MALLOC_ARENA_MAX: "2"
+      CF_ACCESS_TEAM: ${CF_ACCESS_TEAM:?Set the team domain}
+      CF_ACCESS_EMAIL: ${CF_ACCESS_EMAIL:?Set the owner email}
+      # FIT and the editor share the musik.gallery Access application.
+      FIT_ACCESS_AUD: ${CF_ACCESS_AUD:?Set the shared application audience}
+    volumes:
+      - ./fit/dist:/workspace/fit/dist:ro
+      - ./fit/node_modules:/workspace/fit/node_modules:ro
+      - ./fit/tools:/workspace/fit/tools:ro
+      - ./fit/src/lib:/workspace/fit/src/lib:ro
+      - ../fit-data:/data
+    networks:
+      fit-tunnel:
+        aliases: [musik-fit]
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD","node","-e","require('node:http').get('http://127.0.0.1:4383/',{headers:{host:'fit.musik.gallery','x-forwarded-proto':'https'}},r=>process.exit(r.statusCode===403?0:1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+networks:
+  fit-tunnel:
+    external: true
+    name: cloudflare-tunnel_default

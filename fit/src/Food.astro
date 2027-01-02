@@ -1,0 +1,118 @@
+---
+import {units} from './lib/food.mjs';
+import {nutrients} from './lib/fields.mjs';
+const nutrientFields=Object.entries(nutrients);
+---
+<div data-meal hidden>
+  <div class="line"><b>담은 음식</b><small>먹은 양을 수정할 수 있어요</small></div>
+  <div data-items></div>
+</div>
+<div class="line" data-undo-box hidden>
+  <small role="status" data-undo-label></small>
+  <button type="button" data-undo>되돌리기</button>
+</div>
+<div class="food-box">
+  <div class="food-tools" data-recall>
+    <button type="button" data-previous aria-pressed="false">지난 식사</button>
+    <button type="button" data-frequent aria-pressed="false">자주 먹은 음식</button>
+  </div>
+  <div data-history hidden>
+    <small data-history-status role="status"></small>
+    <div class="food-results" data-history-list hidden></div>
+  </div>
+  <div class="actions">
+    <input type="search" data-search aria-label="식품명 또는 제조사 검색" placeholder="계란후라이, 전복, 닭가슴살…" maxlength="100" autocomplete="off" />
+    <button type="button" data-lookup>검색</button>
+    <button type="button" data-library>내 식품</button>
+  </div>
+  <div class="food-tools filters-food" aria-label="식품 분류">
+    {Object.entries({all:'전체',ingredients:'원재료',dishes:'음식',products:'가공식품'}).map(([k,label])=>
+      <button type="button" data-filter={k} aria-pressed={k==='all'?'true':'false'}>{label}</button>)}
+  </div>
+  <div class="food-results" data-results hidden></div>
+  <small role="status" data-report></small>
+  <div class="food-tools">
+    <button type="button" data-blank>직접 입력</button>
+    <button type="button" data-photo>영양표 촬영</button>
+    <button type="button" data-album>사진 선택</button>
+    <button type="button" data-scan hidden>바코드 촬영</button>
+  </div>
+  <input type="file" hidden data-capture accept="image/*" capture="environment"/>
+  <input type="file" hidden data-file accept="image/*"/>
+  <input type="file" hidden data-camera accept="image/*" capture="environment"/>
+  <div hidden data-reader>
+    <div class="line"><b>영양성분표</b><button type="button" data-cancel-photo>닫기</button></div>
+    <small>표만 드래그해 선택하거나 사진 전체를 읽으세요. 사진은 이 기기에서만 처리됩니다.</small>
+    <div class="preview"><canvas data-preview></canvas><div data-rect hidden></div></div>
+    <div class="line">
+      <button type="button" data-whole>전체 선택</button>
+      <button type="button" data-read>글자 인식</button>
+    </div>
+    <small role="status" data-progress></small>
+    <div data-confirm hidden>
+      <label>읽은 글자 · 틀린 내용은 고쳐 주세요
+        <textarea data-text rows="4" spellcheck="false"></textarea>
+      </label>
+      <p data-candidates class="hint"></p>
+      <small>포장지에서 기준량과 단위, 열량을 확인하세요. 적용하면 기존 영양성분을 교체하고 못 읽은 값은 비웁니다.</small>
+      <button type="button" data-apply>확인한 값 입력란에 적용</button>
+    </div>
+  </div>
+  <div class="actions">
+    <input name="barcode" aria-label="바코드" maxlength="80" inputmode="numeric" placeholder="바코드 번호 (선택)" />
+    <button type="button" data-find>내 바코드 조회</button>
+  </div>
+</div>
+<fieldset data-draft>
+<div class="line"><b data-source>직접 입력</b><button type="button" data-discard>입력 취소</button></div>
+<input type="hidden" name="code"/><input type="hidden" name="asOf"/><input type="hidden" name="source"/><input type="hidden" name="report"/>
+<label>식품명<input name="name" maxlength="80" required placeholder="제품명 또는 음식명"/></label>
+<div class="serving">
+  <input type="hidden" name="amount"/><input type="hidden" name="pieces"/><input type="hidden" name="pieceSize"/>
+  <div class="line"><b>먹은 양</b><div data-quantity></div></div>
+  <small data-portion-hint></small>
+  <div class="food-tools">
+    <button type="button" data-portion-size="basis">기준량</button>
+    <button type="button" data-portion-size="half">반 포장</button>
+    <button type="button" data-portion-size="pack">한 포장</button>
+  </div>
+  <output data-portion></output>
+  <button type="button" data-add-food>＋ 담고 다음 음식 찾기</button>
+</div>
+<div class="inputs">
+  <label>제조사 · 브랜드<input name="maker" maxlength="200" placeholder="선택 사항"/></label>
+  <label>영양표 단위<select name="unit">{units.map(u=><option>{u}</option>)}</select></label>
+  <label>영양표 기준량<input name="basis" type="number" min="0.001" max="100000" step="any" inputmode="decimal" value="100" required /></label>
+  <label>총내용량<input name="pack" type="number" min="0.001" max="100000" step="any" inputmode="decimal" placeholder="선택 사항" /></label>
+</div>
+{[nutrientFields.slice(0,4),nutrientFields.slice(4)].map((items,i)=>{
+  const Tag=i?'details':'div';
+  return <Tag class="optional">
+    {i===1 && <summary>상세 영양성분 <small>당류·나트륨·비타민 등</small></summary>}
+    <div class="inputs">
+      {items.map(([k,[label,unit]])=><label>{label} ({unit})
+        <input name={k} type="number" min="0" step="any" inputmode="decimal" max="100000" required={k==='kcal'} placeholder={k==='kcal'?'필수':'—'}/>
+      </label>)}
+    </div>
+  </Tag>
+})}
+<div class="line">
+  <label class="favorite"><input type="checkbox" data-favorite/>즐겨찾기</label>
+  <button type="button" data-save-food>내 식품에 저장</button>
+</div>
+<small data-save-status role="status"></small>
+<label>음식 메모<input name="note" maxlength="500" placeholder="선택 사항"/></label>
+</fieldset>
+<details class="optional" data-recipe>
+  <summary>나만의 레시피 만들기</summary>
+  <small>위에서 재료와 사용량을 입력하고 하나씩 추가하세요. 완성된 음식의 총량을 기준으로 계산합니다.</small>
+  <button type="button" data-add-ingredient>＋ 현재 식품을 재료로 추가</button>
+  <div data-ingredients></div>
+  <label>레시피 이름<input data-recipe-name maxlength="80"/></label>
+  <div class="inputs">
+    <label>조리 후 총량<input data-yield inputmode="decimal" placeholder="예) 450"/></label>
+    <label>단위<select data-yield-unit>{units.map(u=><option>{u}</option>)}</select></label>
+  </div>
+  <button type="button" data-combine>입력란에 레시피 적용</button>
+  <small data-recipe-status role="status"></small>
+</details>

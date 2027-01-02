@@ -1,0 +1,90 @@
+---
+import { store } from './lib/store.mjs';
+import { scaleLink } from './lib/link.mjs';
+import { kst } from './lib/fields.mjs';
+const s = store();
+const link = scaleLink(s);
+const when = (v) => v ? kst(v).replace('T',' ') : '수신 전';
+const counts = s.db.prepare("SELECT kind, count(*) AS n FROM entries WHERE origin LIKE 'os:%' AND removed=0 GROUP BY kind").all();
+const total = (kind) => counts.find(c => c.kind===kind)?.n ?? 0;
+const url = 'https://fit.musik.gallery/sync/openscale/';
+---
+<section class="block" id="openscale">
+  <h2>openScale 자동 동기화</h2>
+  <div class="pair"><span>연결 상태</span><b>{!link ? '설정 전' : link.synced ? '수신 확인' : link.tested ? '테스트 성공' : '테스트 대기'}</b></div>
+  <div class="pair"><span>연결 테스트</span><b>{when(link?.tested)}</b></div>
+  <div class="pair"><span>최근 동기화</span><b>{when(link?.synced)}</b></div>
+  <div class="pair"><span>저장된 기록</span><b>신체 {total('body')}건 · 건강 {total('health')}건</b></div>
+  <p class="hint">체중과 체성분만 자동 반영합니다. 혈당·혈압·맥박은 <a href="/health/">아침 측정</a>에서, 허리둘레는 2주마다 인바디와 함께 입력하세요. 기존 기록은 유지됩니다.</p>
+  {link?.problem && <p role="alert">{link.problem}</p>}
+  <div class="pair"><span>Webhook URL</span><code>{url}</code></div>
+  <details open={!link}>
+    <summary>{link ? '연결 설정 변경' : '기기 연결'}</summary>
+    <form id="scale-link" method="post" autocomplete="off">
+      <p class="hint">동기화 경로 전용 Cloudflare Access 앱의 AUD와 서비스 토큰 ID를 입력하세요. Client Secret은 스마트폰에서만 사용합니다.</p>
+      <label>Application Audience (AUD)
+        <input name="audience" value={link?.audience} required pattern="[a-f0-9]{64}" spellcheck="false" autocapitalize="none" placeholder="동기화 앱의 64자리 AUD" />
+      </label>
+      <label>서비스 토큰 Client ID
+        <input name="client" value={link?.client} required placeholder="… .access" spellcheck="false" autocapitalize="none"/>
+      </label>
+      {link?.profile ? <p>연결한 openScale 사용자 번호 · {link.profile}</p> :
+       <label class="check"><input type="checkbox" name="single" required checked={!!link}/>openScale에 내 프로필 하나만 있습니다. 첫 측정 수신 시 이 사용자 번호로 고정합니다.</label>}
+      <p class="hint">앱의 Webhook은 모든 프로필을 전송합니다. 프로필이 여러 개라면 전송을 시작하지 마세요. 설정을 저장한 뒤 휴대폰에서 연결을 테스트하고 이 페이지를 새로고침하세요.</p>
+      <div class="line">
+        {link && <button type="button" id="unlink">연결 해제</button>}
+        <button class="primary" type="submit">연결 설정 저장</button>
+      </div>
+      <span role="alert"></span>
+    </form>
+  </details>
+  <a class="refresh" href="/settings/#openscale">수신 상태 새로고침</a>
+</section>
+<style>
+  #openscale {scroll-margin-top:1rem}
+  summary,.refresh {display:block;cursor:pointer;padding:12px 10px;color:var(--color-link)}
+  summary {display:list-item;font-weight:600}
+  form {padding:0 10px 12px}
+  code {font-size:13px;word-break:break-all;text-align:right}
+  .pair span {flex-shrink:0}
+  .check {display:flex;align-items:flex-start;gap:9px}
+  .check input {width:18px;min-height:18px;flex-shrink:0;margin:2px 0}
+</style>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#scale-link')!;
+  const alert = form.querySelector('[role=alert]')!;
+  const submit = async (action:string) => {
+    if(form.hasAttribute('aria-busy'))return;
+    form.setAttribute('aria-busy','true');
+    const buttons=form.querySelectorAll('button');
+    buttons.forEach(b=>b.disabled=true);
+    const data = new FormData(form);
+    alert.textContent = '';
+    try {
+      const response = await fetch('/api/openscale/', {
+        method:'POST', redirect:'error', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(action==='connect'?{
+          action, audience:data.get('audience'),client:data.get('client'),
+          single:data.has('single')
+        }:{action})
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        alert.textContent = result.error || '설정 저장 실패';
+      }else{
+        location.reload();
+        return;
+      }
+    } catch {alert.textContent = '연결 또는 로그인 상태를 확인하세요.'}
+    form.removeAttribute('aria-busy');
+    buttons.forEach(b=>b.disabled=false);
+  };
+  form.onsubmit = event => {event.preventDefault(); void submit('connect')};
+  form.querySelector('#unlink')?.addEventListener('click',()=>{
+    if(confirm('기존 기록은 유지하고 새 측정 수신을 중지할까요?')) void submit('disconnect');
+  });
+  document.querySelector('.refresh')?.addEventListener('click',event=>{
+    event.preventDefault();
+    location.reload();
+  });
+</script>

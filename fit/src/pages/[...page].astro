@@ -1,0 +1,474 @@
+---
+import { medicationChanges, medicationList } from '../lib/medications.mjs';
+import { version } from '../../package.json';
+import Shell from '../Shell.astro';
+import Editor from '../Editor.astro';
+import Meals from '../Meals.astro';
+import Trend from '../Trend.astro';
+import ScaleSettings from '../ScaleSettings.astro';
+import Gym from '../Gym.astro';
+import Strength from '../Strength.astro';
+import {gymState,sessions,activeSession} from '../lib/gym.mjs';
+import { store } from '../lib/store.mjs';
+import {defaultMealStart,mealDay,mealWindow,mealsBetween,shiftDay as shift} from '../lib/mealDay.mjs';
+import { fields, labels, measurementViews, displayMetric, kst, totals, nutrients, pressure, round } from '../lib/fields.mjs';
+import {workoutTotals,isAssisted} from '../lib/training.mjs';
+const page = Astro.params.page || 'home';
+const home = page === 'home',
+  body = page === 'body',
+  health = page === 'health',
+  diet = page === 'diet',
+  workout = page === 'workout',
+  analytics = page === 'analytics';
+const now = kst(),
+  today = now.slice(0, 10),
+  date = Astro.url.searchParams.get('day') || '';
+const db = store(),
+  settings = db.list('settings')[0] || {};
+const mealStart=settings.mealStart??defaultMealStart;
+const mealToday=mealDay(now,mealStart);
+const pinned =
+  /^\d{4}-\d\d-\d\d$/.test(date) &&
+  Number.isFinite(Date.parse(date)) &&
+  new Date(date).toISOString().startsWith(date);
+const day=pinned?date:diet?mealToday:today;
+const foodDay=home&&!pinned?mealToday:day;
+if (page === 'morning' && ['GET','HEAD'].includes(Astro.request.method))
+  return Astro.redirect('/health/' + (day === today ? '' : '?day=' + day), 302);
+if (page !== 'home' && !Object.hasOwn(labels, page))
+  return new Response('페이지를 찾을 수 없습니다.', { status: 404 });
+const gym=workout?gymState(db):null;
+const active=gym?.session&&(day===today||gym.session.day===day);
+const continuing=home&&activeSession(db);
+const bodyRecords = db.list('body'), healthRecords = db.list('health');
+const {bodies, vitals} = measurementViews(bodyRecords,healthRecords,settings.height);
+const lastWaist = bodies.find(r=>r.waist);
+const lastHealth = vitals.find(r=>r.glucose || r.sys || r.pulse);
+const nextDate = (r,n) => {
+  if (!r) return '첫 측정 전';
+  const next = shift(r.time.slice(0,10),n);
+  return next<=today ? '측정할 때예요' : '다음 '+next.slice(5).replace('-','.');
+};
+const waistDue = lastWaist ? '최근 '+lastWaist.time.slice(0,10)+' · '+nextDate(lastWaist,14) : '첫 측정 전';
+const lifting = db.list(
+  'workout',
+  analytics ? shift(today, -27) : workout ? '' : day,
+  workout ? '9999' : shift(home ? day : today, 1),
+);
+const meals = analytics
+  ? mealsBetween(db,shift(mealToday,-27),shift(mealToday,1),mealStart)
+  : home || diet
+    ? mealsBetween(db,foodDay,shift(foodDay,1),mealStart)
+    : [];
+const onDay = (rows) => rows.filter((r) => r.time.startsWith(day));
+const food = meals,
+  exercise = onDay(lifting),
+  trainingDay = workoutTotals(exercise),
+  summary = totals(food);
+const weights = bodies.filter((r) => r.weight),
+  start = weights.at(-1)?.weight,
+  current = weights[0]?.weight;
+const loss = round(start - current),
+  remaining = round(current - settings.goal),
+  progress = start > settings.goal ? round((loss / (start - settings.goal)) * 100) : 0;
+const fmt = (v) => (Number.isFinite(v) ? round(v).toLocaleString('ko-KR') : '—');
+const dateText = (d) => d?.slice(0, 10).replaceAll('-', '.') || '';
+const groups = { body: bodyRecords, health: healthRecords, workout: exercise, diet: food };
+const selected = groups[page] || [];
+const entries = Object.keys(groups);
+const currentPage = entries.includes(page);
+const editorKinds = home ? entries : body ? ['body','health'] : currentPage || page === 'settings' ? [page] : [];
+const stats = health ? ['glucose', 'sys', 'dia', 'pulse'] : ['weight', 'smm', 'fatMass', 'fatPct'];
+const vitalsPage = health ? 'health' : 'body';
+const metricRows = health ? vitals : bodies;
+const header = home
+  ? '종합 현황'
+  : {
+      body: '체성분',
+      health: '아침 측정',
+      diet: '식단',
+      workout: '운동',
+      analytics: '변화 분석',
+      settings: '설정',
+    }[page];
+const label = { body: '신체 측정', health: '아침 측정', workout: '운동', diet: '식사' };
+const timer = workout;
+const days = new Set(meals.map((r) => r.mealDay));
+const sum = totals(meals);
+const extra = Object.keys(fields.body).filter(k=>!stats.includes(k));
+const detailsText = (r,keys) => keys.filter(k=>r[k]!=null).map(k=>
+  fields.body[k][0]+' '+displayMetric(k,r[k])+' '+fields.body[k][1]).join(' · ');
+const vitalText = r => [
+  r.glucose && '공복혈당 '+r.glucose+' mg/dL',
+  r.sys && '혈압 '+r.sys+'/'+r.dia+' mmHg',
+  r.pulse && '맥박 '+r.pulse+' bpm',
+  r.waist && '허리둘레 '+r.waist+' cm'
+].filter(Boolean).join(' · ');
+const inbody = bodyRecords.filter((r) => r.group === '인바디');
+const medEvents = analytics ? medicationChanges(medicationList(db)) : [];
+const first = inbody.at(-1),
+  latest = inbody[0];
+const dateLabel = day === today ? '오늘' : dateText(day);
+const foodLabel = foodDay === today ? '오늘' : dateText(foodDay);
+const macroKeys = ['kcal', 'carb', 'protein', 'fat'];
+---
+
+<Shell page={page}>
+  <div class="line heading">
+    <h1>{header}</h1>
+    {analytics ? (
+      <small>
+        {dateText(shift(today, -27))} – {dateText(today)}
+      </small>
+    ) : page === 'settings' ? (
+      <button class="primary" data-new="settings">
+        목표 수정
+      </button>
+    ) : (
+      <div class="actions">
+        {(home || diet || workout) && (
+          <div class="date">
+            <a aria-label="전날" href={'?day=' + shift(day, -1)}>
+              ‹
+            </a>
+            <input type="date" aria-label="기록일" data-day value={day} />
+            <a aria-label="다음 날" href={'?day=' + shift(day, 1)}>
+              ›
+            </a>
+          </div>
+        )}
+        {currentPage && !active && (
+          <button class="primary" data-new={page}>
+            {health ? '＋ 아침 측정' : diet ? '＋ 식사 기록' : '＋ 기록'}
+          </button>
+        )}
+      </div>
+    )}
+  </div>
+  {workout && <Gym state={gym} history={sessions(db)} rows={lifting} day={day} today={today}/>}
+  {(home || body || health) && (
+    <>
+      <div class="stats">
+        {stats.map((k) => {
+          const r = metricRows.find((r) => r[k] != null),
+            [name, unit] = fields[vitalsPage][k];
+          const v = r && (health ? pressure(r, k) : r[k]);
+          return (
+            <div>
+              <span>{name}</span>
+              <strong>
+                {fmt(v)} <small>{unit}</small>
+              </strong>
+              <small>{r ? dateText(r.time) + (r.group ? ' · ' + r.group : '') : '측정 전'}</small>
+            </div>
+          );
+        })}
+      </div>
+      {(home || body) && current && settings.goal && (
+        <section class="goal">
+          <div class="line">
+            <h2>
+              감량 진행률 <b>{fmt(progress)}%</b>
+            </h2>
+            <span>{remaining > 0 ? '목표까지 ' + fmt(remaining) + ' kg' : '목표 도달'}</span>
+          </div>
+          <div class="track">
+            <i style={'width:' + Math.min(100, Math.max(progress, 0)) + '%'}></i>
+          </div>
+          <div class="line">
+            <small>시작 {fmt(start)} kg</small>
+            <small>현재 {fmt(current)} kg</small>
+            <small>목표 {fmt(settings.goal)} kg</small>
+          </div>
+        </section>
+      )}
+    </>
+  )}
+
+  {(health || body || home) && (
+    <div class="schedule">
+      {home && <a href={'/workout/?day='+day}><b>{continuing&&day===today?'운동 이어하기':'운동 ›'}</b><small>{day===today?'오늘의 루틴':dateText(day)+' 기록'}</small></a>}
+      {home && <button data-new="diet"><b>＋ {label.diet}</b><small>{foodLabel} 기록</small></button>}
+      {(home || health) && <button data-new="health">
+        <b>＋ 아침 측정</b><small>3일마다 · {nextDate(lastHealth,3)}</small>
+      </button>}
+      <button data-new="health" data-tape>
+        <b>허리둘레 {lastWaist ? displayMetric('waist',lastWaist.waist)+' cm' : ''}</b>
+        <small>2주마다 · {nextDate(lastWaist,14)}</small>
+      </button>
+      {(home || body) && <button data-new="body">
+        <b>＋ 인바디</b><small>2주마다 · {nextDate(latest,14)}</small>
+      </button>}
+    </div>
+  )}
+  {body && <details class="composition block">
+    <summary>상세 체성분 <small>최근 측정값</small></summary>
+    <div class="detail-grid">
+      {extra.map(k=>{
+        const r=bodies.find(r=>r[k]!=null);
+        return <div class="pair">
+          <span>{fields.body[k][0]}<small>{r ? dateText(r.time)+' · '+r.group : '측정 전'}</small></span>
+          <b>{displayMetric(k,r?.[k])} {fields.body[k][1]}</b>
+        </div>
+      })}
+    </div>
+    <p class="hint">가정용 근육 비율(%)과 인바디 골격근량(kg)은 따로 표시합니다. BMI, 기초대사량, 일일 에너지 소비량과 허리둘레 신장비는 계산값입니다.</p>
+  </details>}
+  <div class:list={['grid', { wide: !home && !analytics }]}>
+    {(home || body || analytics) && <Trend rows={bodies} />}
+    {(home || diet) && (
+      <section class="panel">
+        <div class="line">
+          <h2>{foodLabel} 식단</h2>
+          <a href={pinned?'/diet/?day='+foodDay:'/diet/'}>
+            음식 {food.length}건 {home ? '보기 ›' : ''}
+          </a>
+        </div>
+        <small>집계 기준 {mealWindow(mealStart)}</small>
+        <div class="macros">
+          {macroKeys.map((k) => {
+            const [name, unit] = nutrients[k];
+            const missing = food.some((r) => r[k] == null);
+            return (
+              <div>
+                <div class="line">
+                  <span>{name}</span>
+                  <span>
+                    <b>
+                      {fmt(summary[k])}
+                      {missing && summary[k] != null ? '*' : ''}
+                    </b>
+                    {settings[k] > 0 ? ' / ' + fmt(settings[k]) : ''} {unit}
+                  </span>
+                </div>
+                {macroKeys.includes(k) && (
+                  <div class="track">
+                    <i
+                      style={
+                        'width:' +
+                        Math.min(100, ((summary[k] || 0) / (settings[k] || Infinity)) * 100) +
+                        '%'
+                      }
+                    ></i>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {diet && food.length>0 && <details class="optional">
+          <summary>상세 영양성분</summary>
+          {Object.keys(nutrients).filter(k=>!macroKeys.includes(k)).map(k=>
+            <div class="pair"><span>{nutrients[k][0]}</span>
+              <b>{fmt(summary[k])}{summary[k]!=null&&food.some(r=>r[k]==null)?'*':''} {nutrients[k][1]}</b>
+            </div>)}
+        </details>}
+        {food.length === 0 ? (
+          <small>아직 기록한 음식이 없습니다.</small>
+        ) : food.some((r) => macroKeys.some((k) => r[k] == null)) || diet ? (
+          <small>— 미입력 · * 일부 음식만 합산</small>
+        ) : null}
+        {!settings.kcal && (
+          <a class="sub" href="/settings/">
+            하루 목표 설정 ›
+          </a>
+        )}
+      </section>
+    )}
+    {(home || health || analytics) && (
+      <Trend kind="health" title="건강 추이" initial="glucose" rows={vitals} />
+    )}
+    {(home || workout) && !active && (
+      <section class="panel">
+        <div class="line">
+          <h2>{dateLabel} 운동</h2>
+          {home && <button data-new="workout">＋ 직접 기록</button>}
+          <a href={'/workout/?day=' + day}>
+            {exercise.length}건 {home ? '보기 ›' : ''}
+          </a>
+        </div>
+        <div class="facts">
+          {[
+            ['근력 운동', trainingDay.sets, '세트'],
+            ['총 볼륨', trainingDay.loadVolume, 'kg'],
+            ['유산소', trainingDay.minutes, '분'],
+          ].map(([key, v, u]) => (
+            <div>
+              <small>{key}</small>
+              <strong>
+                {fmt(v)} <small>{u}</small>
+              </strong>
+            </div>
+          ))}
+        </div>
+        {trainingDay.assisted&&<small>보조 풀업은 세트만 합산하고 보조 무게는 총 볼륨에서 제외합니다.</small>}
+        {timer ? (
+          <div class="line rest">
+            <span>
+              휴식 <b data-count>01:30</b>
+            </span>
+            <div class="actions">
+              <button data-rest="-15">−15초</button>
+              <button data-rest="15">+15초</button>
+              <button data-start>시작</button>
+            </div>
+          </div>
+        ) : exercise.length ? (
+          <small>{[...new Set(exercise.map((r) => r.name))].join(' · ')}</small>
+        ) : (
+          <small>아직 기록한 운동이 없습니다.</small>
+        )}
+      </section>
+    )}
+    {analytics && (
+      <>
+        <section class="panel">
+          <h2>최근 28일</h2>
+          <small>식단 {dateText(shift(mealToday,-27))} – {dateText(mealToday)} · {mealWindow(mealStart)}</small>
+          {[
+            ['운동한 날', new Set(lifting.map((r) => r.time.slice(0, 10))).size + '일'],
+            ['식단 기록일', days.size + '일'],
+            ['기록일 평균 열량', fmt(sum.kcal / days.size) + ' kcal'],
+            [
+              '기록일 평균 단백질',
+              meals.some((r) => r.protein == null) ? '미입력 포함' : fmt(sum.protein / days.size) + ' g',
+            ],
+            [
+              '유산소 합계',
+              fmt(lifting.filter((r) => r.group === '유산소').reduce((s, r) => s + r.minutes, 0)) + '분',
+            ],
+          ].map(([k, v]) => (
+            <div class="pair">
+              <span>{k}</span>
+              <b>{v}</b>
+            </div>
+          ))}
+        </section>
+        <section class="panel">
+          <h2>인바디 변화</h2>
+          {inbody.length > 1 ? (
+            <>
+              <small>
+                {dateText(first.time)} → {dateText(latest.time)}
+              </small>
+              {stats.map((k) => (
+                <div class="pair">
+                  <span>{fields.body[k][0]}</span>
+                  <b>
+                    {fmt(first[k])} → {fmt(latest[k])} {fields.body[k][1]}
+                  </b>
+                </div>
+              ))}
+            </>
+          ) : (
+            <p>인바디 기록이 두 건 이상이면 첫 측정과 최근 측정을 비교합니다.</p>
+          )}
+        </section>
+      </>
+    )}
+  </div>
+  {diet && <Meals food={food}/>}
+  {analytics && <section class="block">
+    <h2>복약 변경 이력 <small>전체 기간</small></h2>
+    {medEvents.length===0 && <p><a href="/medications/">복약 관리</a>에서 시작일이나 종료일을 입력하면 이곳에 표시됩니다.</p>}
+    {medEvents.map(event=><div class="pair">
+      <span>{dateText(event.time)} · {event.label}</span>
+      <b>{event.name} <small>{event.dose} · {event.frequency}</small></b>
+    </div>)}
+  </section>}
+  {(workout || analytics) && !active && <Strength rows={lifting} analytics={analytics}/>}
+  {currentPage && !diet && !active && (
+    <section class="block">
+      <h2>
+        기록 내역 <small>{selected.length}건</small>
+      </h2>
+      {!selected.length && <p>기록이 없습니다. 상단의 추가 버튼으로 기록해 보세요.</p>}
+      {selected.map((r) => (
+        <article class="entry">
+          <div>
+            <strong>{r.name || r.group || (r.waist && !r.glucose && !r.sys && !r.pulse ? '허리둘레' : '아침 공복')}</strong>
+            <small>
+              {r.time.replace('T', ' ').replace(/ 00:00$/, '')}
+              {r.synced ? ' · openScale' : ''}
+            </small>
+          </div>
+          <div>
+            {workout
+                ? r.group === '근력'
+                  ? (isAssisted(r.name)?'보조 ':'') + r.load +
+                    ' kg × ' +
+                    r.reps +
+                    '회 × ' +
+                    r.sets +
+                    '세트' +
+                    (r.rir != null ? ' · RIR ' + r.rir : '')
+                  : [r.minutes+'분',r.distance!=null&&r.distance+' km',r.speed!=null&&r.speed+' km/h',
+                    r.incline!=null&&'경사 '+r.incline+'%',r.level!=null&&'강도 '+r.level].filter(Boolean).join(' · ')
+                : body ? <>
+                    {detailsText(r,stats)}
+                    {detailsText(r,extra) && <details class="entry-details" open={!detailsText(r,stats)}>
+                      <summary>상세 체성분</summary>
+                      {detailsText(r,extra)}
+                    </details>}
+                  </> : <>
+                    {vitalText(r)}
+                    {r.readings?.length>1 && <details class="entry-details">
+                      <summary>평균에 사용한 측정값 · {r.readings.length}회</summary>
+                      {r.readings.map((v,i)=><small>{i+1}차 · {vitalText(v)}</small>)}
+                    </details>}
+                  </>}
+            {r.note && <small>{r.note}</small>}
+          </div>
+          <div class="actions">
+            {workout && <button data-copy={JSON.stringify(r)}>복사</button>}
+            {!r.synced && (
+              <>
+                <button data-edit={JSON.stringify(r)}>수정</button>
+                <button data-remove={JSON.stringify({ kind: page, id: r.id, revision: r.revision })}>
+                  삭제
+                </button>
+              </>
+            )}
+          </div>
+        </article>
+      ))}
+    </section>
+  )}
+  {page === 'settings' && (
+    <>
+      <section class="block">
+        <h2>기본 정보와 하루 목표</h2>
+        <div class="pair"><span>식단 집계 기준</span><b>{mealWindow(mealStart)}</b></div>
+        {Object.entries(fields.settings).map(([k, [n, u]]) => (
+          <div class="pair">
+            <span>{n}</span>
+            <b>
+              {fmt(settings[k])} {u}
+            </b>
+          </div>
+        ))}
+      </section>
+      <ScaleSettings />
+      <section class="block">
+        <div class="line"><h2>기록 관리</h2><small>FIT v{version}</small></div>
+        <div class="pair">
+          <span>전체 기록 내려받기</span>
+          <a href="/api/" download>
+            JSON 다운로드 ↓
+          </a>
+        </div>
+      </section>
+    </>
+  )}
+  {editorKinds.map((kind) => (
+    <Editor
+      kind={kind}
+      exerciseHelp={workout}
+      settings={settings}
+      waistDue={waistDue}
+      day={kind==='diet'?foodDay:day}
+      now={now}
+      previous={kind === 'workout' ? db.recent(kind) : []}
+    />
+  ))}
+</Shell>

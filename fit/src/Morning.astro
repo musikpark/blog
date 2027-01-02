@@ -1,0 +1,41 @@
+---
+import {fields, readingKeys} from './lib/fields.mjs';
+const {waistDue} = Astro.props;
+---
+<label>
+  공복혈당 (mg/dL)
+  <input name="glucose" type="number" inputmode="decimal" min="0.01" step="any" enterkeyhint="next" placeholder="선택 입력" />
+</label>
+<div class="measure">
+  <div class="line">
+    <b>혈압 · 맥박</b>
+    <small>mmHg · bpm</small>
+  </div>
+  <div class="reading columns" aria-hidden="true"><span>회차</span><span>수축기</span><span>이완기</span><span>맥박</span></div>
+  <div data-readings>
+    {[1,2].map(i =>
+    <div class="reading" data-reading>
+      <span>{i}차</span>
+      {readingKeys.map(k=>
+        <input data-value={k} aria-label={i+'차 '+fields.health[k][0]}
+          type="number" min="1" max="999" step="1" inputmode="numeric" enterkeyhint="next" placeholder="—" />
+      )}
+    </div>
+    )}
+  </div>
+  <!-- Keep the cells outside output: form.reset() can replace its children with text. -->
+  <div class="reading average" role="status" aria-live="polite" aria-atomic="true">
+    <span>평균</span>{readingKeys.map(key => <span data-avg={key}>—</span>)}
+  </div>
+  <div class="line">
+    <button type="button" data-more>＋ 측정 추가</button>
+    <button type="button" data-less>마지막 회차 삭제</button>
+  </div>
+</div>
+<details class="optional" data-waist>
+  <summary>허리둘레 <small>2주마다 · 인바디 측정일</small></summary>
+  <label>허리둘레 (cm)
+    <input name="waist" type="number" min="0.01" step="any" inputmode="decimal" placeholder="선택 입력" />
+  </label>
+  <small>{waistDue}</small>
+</details>

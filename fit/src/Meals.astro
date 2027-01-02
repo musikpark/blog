@@ -1,0 +1,48 @@
+---
+import {choices, round, totals} from './lib/fields.mjs';
+import {amountText,sourceText,isFriedEgg} from './lib/food.mjs';
+const {food}=Astro.props;
+const slots=choices.diet.map(group=>{
+  const rows=food.filter(r=>r.group===group).reverse();
+  const sum=totals(rows);
+  const show=k=>sum[k]==null?'—':round(sum[k])+(rows.some(r=>r[k]==null)?'*':'');
+  return {group,rows,show};
+});
+---
+<section class="block meal-log">
+  <h2>끼니별 기록</h2>
+  {slots.map(({group,rows,show})=>
+    <section data-meal-group>
+      <div class="line meal-heading">
+        <div>
+          <b>{group}</b> {rows.length>0 && <strong>{show('kcal')} kcal</strong>}
+          {rows.length>0 && <small>탄수화물 {show('carb')} · 단백질 {show('protein')} · 지방 {show('fat')} g</small>}
+        </div>
+        <div class="actions">
+          {rows.length>0 && <button data-meal-copy={group} aria-label={group+' 지금으로 복사'}>지금으로 복사</button>}
+          <button data-new="diet" data-group={group} aria-label={group+' 음식 추가'}>＋ 추가</button>
+        </div>
+      </div>
+      {rows.map(r=>
+        <article class="entry">
+          <div>
+            <strong>{r.name}</strong>
+            <small>{[(r.time.startsWith(r.mealDay)?'':'다음 날 ')+r.time.slice(11,16),amountText(r),sourceText(r)].join(' · ')}</small>
+            {isFriedEgg(r)&&r.unit==='개'&&r.basis===100&&<small>100개 기준으로 기록됨 · 수정에서 원재료를 다시 선택하세요.</small>}
+            {r.note && <small>{r.note}</small>}
+          </div>
+          <div>{round(totals([r]).kcal)} kcal</div>
+          <div class="actions">
+            <button data-copy={JSON.stringify(r)}>복사</button>
+            <button data-edit={JSON.stringify(r)}>수정</button>
+            <button data-remove={JSON.stringify({kind:'diet',id:r.id,revision:r.revision})}>삭제</button>
+          </div>
+        </article>)}
+    </section>)}
+</section>
+<details class="optional">
+  <summary>식품 검색과 자료 출처</summary>
+  <p>개수로 먹은 양을 입력하면 한 개당 양을 곱해 계산합니다. 달걀프라이는 미국 농무부 식품성분표의 큰 달걀 프라이 1개(46g)를 초기 추정값으로 사용합니다. 실제 크기에 맞게 바꿀 수 있습니다. 열량과 영양성분은 선택한 식품 자료를 따릅니다.</p>
+  <p>원재료는 <a href="https://www.nics.go.kr/food/kfi/fct/fctIntro/list?menuId=PS03361" rel="noreferrer" target="_blank">농촌진흥청 국가표준식품성분 DB 10.4</a>의 가식부 100g 기준입니다. 껍데기 등 먹지 않는 부분을 빼고 조리 상태에 맞춰 입력하세요.</p>
+  <p>음식과 가공식품은 <a href="https://www.data.go.kr/data/15100064/standard.do" rel="noreferrer" target="_blank">전국통합식품영양성분정보</a>를 사용합니다. 바코드는 직접 등록한 제품과 이전 기록에서 찾습니다.</p>
+</details>
